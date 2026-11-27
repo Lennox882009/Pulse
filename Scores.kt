@@ -1,0 +1,135 @@
+package app.pulse.data
+
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+data class SleepSummary(
+    val start: Instant,
+    val end: Instant,
+    val asleepMin: Int,
+    val inBedMin: Int,
+    val deepMin: Int,
+    val remMin: Int,
+    val lightMin: Int,
+    val awakeMin: Int,
+    val hasStages: Boolean,
+    val score: Int,
+)
+
+data class WorkoutItem(
+    val title: String,
+    val start: Instant,
+    val end: Instant,
+    val avgHr: Int?,
+    val maxHr: Int?,
+    val strain: Double,
+    val kcal: Int?,
+)
+
+data class DayMetrics(
+    val sleep: SleepSummary?,
+    val sleepHistory: List<Pair<LocalDate, Int>>,
+    val hrv: Double?,
+    val hrvBase: Double?,
+    val rhr: Double?,
+    val rhrBase: Double?,
+    val steps: Long,
+    val activeKcal: Int,
+    val strain: Double,
+    val recovery: Int?,
+    val workouts: List<WorkoutItem>,
+)
+
+object Scores {
+    private fun clamp01(v: Double): Double = max(0.0, min(1.0, v))
+
+    /** Punteggio sonno 0-100: durata (vs obiettivo), efficienza e quota di sonno profondo + REM. */
+    fun sleepScore(
+        asleepMin: Int,
+        inBedMin: Int,
+        deepMin: Int,
+        remMin: Int,
+        hasStages: Boolean,
+        targetMin: Int,
+    ): Int {
+        if (asleepMin <= 0) return 0
+        val duration = clamp01(asleepMin.toDouble() / max(targetMin, 1))
+        val efficiency = if (inBedMin > 0) asleepMin.toDouble() / inBedMin else 1.0
+        val effScore = clamp01((efficiency - 0.6) / 0.3)
+        val score = if (hasStages) {
+            val restorative = clamp01((deepMin + remMin).toDouble() / (0.4 * asleepMin))
+            0.5 * duration + 0.2 * effScore + 0.3 * restorative
+        } else {
+            0.75 * duration + 0.25 * effScore
+        }
+        return (score * 100).roundToInt().coerceIn(0, 100)
+    }
+
+    /** Recupero 0-100: HRV e FC a riposo rispetto alla tua media a 14 giorni + punteggio del sonno. */
+    fun recovery(
+        hrv: Double?,
+        hrvBase: Double?,
+        rhr: Double?,
+        rhrBase: Double?,
+        sleepScore: Int?,
+    ): Int? {
+        var weights = 0.0
+        var sum = 0.0
+        if (hrv != null && hrvBase != null && hrvBase > 0) {
+            weights += 0.5
+            sum += 0.5 * clamp01(0.5 + (hrv / hrvBase - 1.0) * 1.67)
+        }
+        if (rhr != null && rhrBase != null && rhrBase > 0) {
+            weights += 0.25
+            sum += 0.25 * clamp01(0.5 + (rhrBase - rhr) / rhrBase * 5.0)
+        }
+        if (sleepScore != null && sleepScore > 0) {
+            weights += 0.25
+            sum += 0.25 * (sleepScore / 100.0)
+        }
+        if (weights == 0.0) return null
+        return (100 * sum / weights).roundToInt().coerceIn(0, 100)
+    }
+
+    private fun zoneWeight(bpm: Int, maxHr: Int): Double {
+        val pct = bpm.toDouble() / max(maxHr, 1)
+        return when {
+            pct < 0.5 -> 0.0
+            pct < 0.6 -> 1.0
+            pct < 0.7 -> 2.0
+            pct < 0.8 -> 3.0
+            pct < 0.9 -> 4.0
+            else -> 5.0
+        }
+    }
+
+    /** TRIMP di Edwards: minuti nelle zone cardio pesati 1-5. */
+    fun trimp(samples: List<Pair<Instant, Int>>, maxHr: Int): Double {
+        if (samples.isEmpty()) return 0.0
+        val s = samples.sortedBy { it.first }
+        var total = 0.0
+        for (i in s.indices) {
+            val dtMin = if (i < s.lastIndex) {
+                min(Duration.between(s[i].first, s[i + 1].first).seconds / 60.0, 5.0)
+            } else {
+                1.0
+            }
+            total += zoneWeight(s[i].second, maxHr) * max(dtMin, 0.0)
+        }
+        return total
+    }
+
+    /** Sforzo su scala 0-21 (curva logaritmica sul TRIMP). */
+    fun strain(trimp: Double): Double = 21.0 * (1.0 - exp(-trimp / 200.0))
+
+    fun recoveryLabel(r: Int): String = when {
+        r >= 67 -> "Ottimo"
+        r >= 34 -> "Discreto"
+        else -> "Basso"
+    }
+}

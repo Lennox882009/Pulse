@@ -1,0 +1,157 @@
+package app.pulse
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.pulse.data.ChatMessage
+import app.pulse.data.DayMetrics
+import app.pulse.data.FoodEntry
+import app.pulse.data.GeminiClient
+import app.pulse.data.HealthRepository
+import app.pulse.data.NutritionStore
+import app.pulse.data.Prefs
+import app.pulse.data.Scores
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+
+enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY }
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    val prefs = Prefs(app)
+    private val repo = HealthRepository(app)
+    private val store = NutritionStore(app)
+
+    val permissions: Set<String> get() = repo.permissions
+
+    var status by mutableStateOf(HcStatus.CHECKING)
+        private set
+    var metrics by mutableStateOf<DayMetrics?>(null)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var food by mutableStateOf(store.all())
+        private set
+    var settingsRev by mutableIntStateOf(0)
+        private set
+    var sending by mutableStateOf(false)
+        private set
+    val chat = mutableStateListOf<ChatMessage>()
+
+    fun refresh() {
+        viewModelScope.launch {
+            loading = true
+            error = null
+            try {
+                if (!repo.isAvailable()) {
+                    status = HcStatus.UNAVAILABLE
+                } else if (!repo.hasAnyPermission()) {
+                    status = HcStatus.NEEDS_PERMISSION
+                } else {
+                    status = HcStatus.READY
+                    metrics = repo.load(prefs)
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Errore nella lettura dei dati"
+            }
+            loading = false
+        }
+    }
+
+    // ---------- Nutrizione ----------
+
+    fun foodToday(): List<FoodEntry> {
+        val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return food.filter { it.time >= start }.sortedByDescending { it.time }
+    }
+
+    fun addFood(name: String, kcal: Int, protein: Int, carbs: Int, fat: Int) {
+        val e = FoodEntry(System.currentTimeMillis(), name, kcal, protein, carbs, fat, System.currentTimeMillis())
+        food = store.add(e)
+    }
+
+    fun removeFood(id: Long) {
+        food = store.remove(id)
+    }
+
+    // ---------- Impostazioni ----------
+
+    fun saveSettings(
+        age: Int,
+        sleepH: Float,
+        kcal: Int,
+        protein: Int,
+        carbs: Int,
+        fat: Int,
+        key: String,
+        model: String,
+    ) {
+        prefs.age = age
+        prefs.sleepTargetH = sleepH
+        prefs.kcalGoal = kcal
+        prefs.proteinGoal = protein
+        prefs.carbsGoal = carbs
+        prefs.fatGoal = fat
+        prefs.geminiKey = key.trim()
+        prefs.geminiModel = model.trim().ifBlank { "gemini-flash-latest" }
+        settingsRev++
+        refresh()
+    }
+
+    // ---------- Coach AI ----------
+
+    private fun systemPrompt(): String {
+        val m = metrics
+        val today = foodToday()
+        return buildString {
+            appendLine("Sei Pulse Coach, un coach di salute e performance. Rispondi sempre in italiano, in modo conciso e concreto.")
+            appendLine("Usa i dati dell'utente qui sotto. Non fare diagnosi mediche: per sintomi o dubbi clinici consiglia di sentire un medico.")
+            appendLine()
+            appendLine("DATI DI OGGI:")
+            if (m == null) {
+                appendLine("- Dati di salute non disponibili.")
+            } else {
+                appendLine("- Recupero: ${m.recovery?.let { "$it/100 (${Scores.recoveryLabel(it)})" } ?: "n/d"}")
+                appendLine("- Sforzo: ${"%.1f".format(m.strain)}/21")
+                m.sleep?.let {
+                    appendLine("- Sonno: ${it.asleepMin / 60}h ${it.asleepMin % 60}m, punteggio ${it.score}/100, profondo ${it.deepMin} min, REM ${it.remMin} min")
+                } ?: appendLine("- Sonno: n/d")
+                appendLine("- HRV: ${m.hrv?.let { "%.0f ms".format(it) } ?: "n/d"} (media 14 giorni: ${m.hrvBase?.let { "%.0f ms".format(it) } ?: "n/d"})")
+                appendLine("- FC a riposo: ${m.rhr?.let { "%.0f bpm".format(it) } ?: "n/d"} (media 14 giorni: ${m.rhrBase?.let { "%.0f bpm".format(it) } ?: "n/d"})")
+                appendLine("- Passi: ${m.steps}, calorie attive: ${m.activeKcal} kcal")
+                if (m.workouts.isNotEmpty()) {
+                    appendLine("- Ultimi allenamenti:")
+                    m.workouts.take(5).forEach {
+                        appendLine("  * ${it.title}, sforzo ${"%.1f".format(it.strain)}, FC media ${it.avgHr ?: "n/d"}")
+                    }
+                }
+            }
+            appendLine("- Alimentazione oggi: ${today.sumOf { it.kcal }} kcal (obiettivo ${prefs.kcalGoal}), proteine ${today.sumOf { it.protein }} g, carboidrati ${today.sumOf { it.carbs }} g, grassi ${today.sumOf { it.fat }} g")
+        }
+    }
+
+    fun send(text: String) {
+        val t = text.trim()
+        if (t.isEmpty() || sending) return
+        chat.add(ChatMessage("user", t))
+        sending = true
+        viewModelScope.launch {
+            val result = GeminiClient.chat(prefs.geminiKey, prefs.geminiModel, systemPrompt(), chat.toList())
+            result
+                .onSuccess { chat.add(ChatMessage("model", it)) }
+                .onFailure { chat.add(ChatMessage("model", it.message ?: "Errore sconosciuto", error = true)) }
+            sending = false
+        }
+    }
+
+    fun clearChat() {
+        chat.clear()
+    }
+}

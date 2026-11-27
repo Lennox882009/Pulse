@@ -1,0 +1,85 @@
+package app.pulse.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class ChatMessage(
+    val role: String, // "user" oppure "model"
+    val text: String,
+    val error: Boolean = false,
+)
+
+/** Client minimale per l'API REST di Gemini (funziona con la chiave gratuita di Google AI Studio). */
+object GeminiClient {
+    suspend fun chat(
+        apiKey: String,
+        model: String,
+        system: String,
+        history: List<ChatMessage>,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(apiKey.isNotBlank()) { "Inserisci la API key di Gemini nelle Impostazioni." }
+            val name = model.trim().removePrefix("models/").ifBlank { "gemini-flash-latest" }
+
+            val contents = JSONArray()
+            history.filter { !it.error }.forEach { m ->
+                contents.put(
+                    JSONObject()
+                        .put("role", m.role)
+                        .put("parts", JSONArray().put(JSONObject().put("text", m.text)))
+                )
+            }
+            val body = JSONObject()
+                .put(
+                    "systemInstruction",
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system)))
+                )
+                .put("contents", contents)
+
+            val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$name:generateContent")
+                .openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 20000
+                conn.readTimeout = 60000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("x-goog-api-key", apiKey.trim())
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code !in 200..299) {
+                    val msg = try {
+                        JSONObject(text).getJSONObject("error").getString("message")
+                    } catch (e: Exception) {
+                        text.take(200)
+                    }
+                    throw IllegalStateException("Gemini ($code): $msg")
+                }
+
+                val parts = JSONObject(text)
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                if (parts == null) {
+                    "Il modello non ha restituito una risposta (potrebbe essere stata bloccata)."
+                } else {
+                    buildString {
+                        for (i in 0 until parts.length()) {
+                            append(parts.getJSONObject(i).optString("text"))
+                        }
+                    }.ifBlank { "Nessuna risposta." }
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+}

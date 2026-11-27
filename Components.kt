@@ -1,0 +1,196 @@
+package app.pulse.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.pulse.HcStatus
+import app.pulse.MainViewModel
+import app.pulse.data.DayMetrics
+
+fun fmtMin(m: Int): String = "${m / 60}h ${m % 60}m"
+
+@Composable
+fun PCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(C.card)
+            .padding(16.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun Ring(
+    progress: Float,
+    color: Color,
+    diameter: Dp,
+    stroke: Dp = 10.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = stroke.toPx()
+            val topLeft = Offset(w / 2, w / 2)
+            val arc = Size(this.size.width - w, this.size.height - w)
+            drawArc(
+                color = color.copy(alpha = 0.18f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arc,
+                style = Stroke(w, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = topLeft,
+                size = arc,
+                style = Stroke(w, cap = StrokeCap.Round),
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+fun StatTile(label: String, value: String, sub: String?, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(C.card)
+            .padding(16.dp),
+    ) {
+        Text(label, color = C.dim, fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(value, color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        if (sub != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(sub, color = C.dim, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+fun CenterMessage(title: String, body: String, buttonText: String? = null, onClick: () -> Unit = {}) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(body, color = C.dim, fontSize = 14.sp, textAlign = TextAlign.Center)
+        if (buttonText != null) {
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = onClick,
+                colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),
+            ) { Text(buttonText) }
+        }
+    }
+}
+
+/** Mostra caricamento, errore di disponibilita o richiesta permessi; altrimenti il contenuto. */
+@Composable
+fun HealthGate(vm: MainViewModel, onRequest: () -> Unit, content: @Composable (DayMetrics) -> Unit) {
+    when (vm.status) {
+        HcStatus.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = C.recovery)
+        }
+        HcStatus.UNAVAILABLE -> CenterMessage(
+            "Health Connect non disponibile",
+            "Questo telefono non ha Health Connect attivo. Aprilo da Impostazioni > Salute e Fitness (o installalo dal Play Store) e riprova.",
+        )
+        HcStatus.NEEDS_PERMISSION -> CenterMessage(
+            "Collega i tuoi dati",
+            "Pulse legge sonno, battito, HRV, passi e allenamenti da Health Connect (Samsung Health, Garmin, Fitbit, Oura, Pixel Watch...). I dati restano sul telefono.",
+            "Concedi i permessi",
+            onRequest,
+        )
+        HcStatus.READY -> {
+            val m = vm.metrics
+            if (m == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = C.recovery)
+                }
+            } else {
+                content(m)
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(
+        text,
+        color = C.text,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+fun LabeledBar(label: String, value: Int, goal: Int, color: Color, unit: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = C.text, fontSize = 14.sp)
+            Text("$value / $goal $unit", color = C.dim, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(color.copy(alpha = 0.18f)),
+        ) {
+            val frac = if (goal > 0) (value.toFloat() / goal).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier
+                    .fillMaxWidth(frac)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color),
+            )
+        }
+    }
+}

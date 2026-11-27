@@ -1,0 +1,99 @@
+package app.pulse.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.pulse.MainViewModel
+
+@Composable
+fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
+    val p = vm.prefs
+    var age by remember { mutableStateOf(p.age.toString()) }
+    var sleep by remember { mutableStateOf(p.sleepTargetH.toString()) }
+    var kcal by remember { mutableStateOf(p.kcalGoal.toString()) }
+    var prot by remember { mutableStateOf(p.proteinGoal.toString()) }
+    var carb by remember { mutableStateOf(p.carbsGoal.toString()) }
+    var fat by remember { mutableStateOf(p.fatGoal.toString()) }
+    var key by remember { mutableStateOf(p.geminiKey) }
+    var model by remember { mutableStateOf(p.geminiModel) }
+    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+    val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SectionTitle("Profilo")
+        OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Eta") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        Text("La FC massima stimata (220 - eta) serve a calcolare lo sforzo.", color = C.dim, fontSize = 12.sp)
+        OutlinedTextField(sleep, { sleep = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Obiettivo sonno (ore)") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth())
+
+        SectionTitle("Obiettivi nutrizione")
+        OutlinedTextField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+
+        SectionTitle("Coach AI (Gemini)")
+        Text(
+            "Crea una chiave gratuita su aistudio.google.com/apikey. Con il piano gratuito Google puo usare i messaggi per migliorare i suoi prodotti: non scrivere dati che non vuoi condividere.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        OutlinedTextField(
+            key,
+            { key = it },
+            label = { Text("API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(model, { model = it }, label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = { vm.clearChat() }) { Text("Cancella chat", color = C.text) }
+
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                vm.saveSettings(
+                    age = age.toIntOrNull()?.coerceIn(10, 100) ?: 30,
+                    sleepH = sleep.toFloatOrNull()?.coerceIn(3f, 14f) ?: 8f,
+                    kcal = kcal.toIntOrNull() ?: 2200,
+                    protein = prot.toIntOrNull() ?: 150,
+                    carbs = carb.toIntOrNull() ?: 250,
+                    fat = fat.toIntOrNull() ?: 70,
+                    key = key,
+                    model = model,
+                )
+                onDone()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),
+        ) { Text("Salva") }
+        Spacer(Modifier.height(16.dp))
+    }
+}

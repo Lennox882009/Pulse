@@ -1,0 +1,114 @@
+package app.pulse.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.pulse.MainViewModel
+import app.pulse.data.DayMetrics
+import app.pulse.data.Scores
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.size
+
+@Composable
+fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
+    HealthGate(vm, onRequest) { m ->
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThreeRings(m)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile(
+                    "HRV",
+                    m.hrv?.let { "%.0f ms".format(it) } ?: "--",
+                    m.hrvBase?.let { "media 14g: %.0f ms".format(it) },
+                    Modifier.weight(1f),
+                )
+                StatTile(
+                    "FC a riposo",
+                    m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
+                    m.rhrBase?.let { "media 14g: %.0f bpm".format(it) },
+                    Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("Passi", "%,d".format(m.steps), null, Modifier.weight(1f))
+                StatTile("Calorie attive", "${m.activeKcal} kcal", null, Modifier.weight(1f))
+            }
+            if (m.recovery == null) {
+                Text(
+                    "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo.",
+                    color = C.dim,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ThreeRings(m: DayMetrics) {
+    PCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top,
+        ) {
+            val rec = m.recovery
+            RingItem(
+                label = "Recupero",
+                progress = (rec ?: 0) / 100f,
+                color = rec?.let { C.recoveryColor(it) } ?: C.dim,
+                value = rec?.let { "$it%" } ?: "--",
+                caption = rec?.let { Scores.recoveryLabel(it) } ?: "",
+            )
+            RingItem(
+                label = "Sforzo",
+                progress = (m.strain / 21.0).toFloat(),
+                color = C.strain,
+                value = "%.1f".format(m.strain),
+                caption = "su 21",
+            )
+            val sl = m.sleep
+            RingItem(
+                label = "Sonno",
+                progress = (sl?.score ?: 0) / 100f,
+                color = C.sleep,
+                value = sl?.score?.toString() ?: "--",
+                caption = sl?.let { fmtMin(it.asleepMin) } ?: "",
+            )
+        }
+    }
+}
+
+@Composable
+private fun RingItem(label: String, progress: Float, color: Color, value: String, caption: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp) {
+            Text(value, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(caption, color = C.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+    }
+}
