@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -106,7 +107,14 @@ fun StatTile(label: String, value: String, sub: String?, modifier: Modifier = Mo
 }
 
 @Composable
-fun CenterMessage(title: String, body: String, buttonText: String? = null, onClick: () -> Unit = {}) {
+fun CenterMessage(
+    title: String,
+    body: String,
+    buttonText: String? = null,
+    onClick: () -> Unit = {},
+    secondaryButtonText: String? = null,
+    onSecondaryClick: () -> Unit = {},
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -124,6 +132,10 @@ fun CenterMessage(title: String, body: String, buttonText: String? = null, onCli
                 colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),
             ) { Text(buttonText) }
         }
+        if (secondaryButtonText != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onSecondaryClick) { Text(secondaryButtonText, color = C.text) }
+        }
     }
 }
 
@@ -137,12 +149,16 @@ fun HealthGate(vm: MainViewModel, onRequest: () -> Unit, content: @Composable (D
         HcStatus.UNAVAILABLE -> CenterMessage(
             "Health Connect non disponibile",
             "Questo telefono non ha Health Connect attivo. Aprilo da Impostazioni > Salute e Fitness (o installalo dal Play Store) e riprova.",
+            secondaryButtonText = "Prova con dati demo",
+            onSecondaryClick = vm::showDemoData,
         )
         HcStatus.NEEDS_PERMISSION -> CenterMessage(
             "Collega i tuoi dati",
-            "Pulse legge sonno, battito, HRV, passi e allenamenti da Health Connect (Samsung Health, Garmin, Fitbit, Oura, Pixel Watch...). I dati restano sul telefono.",
+            "Pulse legge sonno, battito, HRV, passi e allenamenti da Health Connect. I dati del Fitbit sincronizzati in Health Connect compaiono qui quando concedi i permessi.",
             "Concedi i permessi",
             onRequest,
+            secondaryButtonText = "Prova con dati demo",
+            onSecondaryClick = vm::showDemoData,
         )
         HcStatus.READY -> {
             val m = vm.metrics
@@ -152,6 +168,26 @@ fun HealthGate(vm: MainViewModel, onRequest: () -> Unit, content: @Composable (D
                 }
             } else {
                 content(m)
+            }
+        }
+        HcStatus.DEMO -> {
+            val m = vm.metrics
+            if (m == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = C.recovery)
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    PCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Text("Modalità demo", color = C.warn, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Questi valori sono di esempio, non provengono da te. Premi Aggiorna per tornare a Health Connect.",
+                            color = C.dim,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Box(Modifier.weight(1f)) { content(m) }
+                }
             }
         }
     }

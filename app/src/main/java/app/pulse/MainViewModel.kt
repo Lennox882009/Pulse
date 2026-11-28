@@ -8,8 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse.data.CalendarEvent
+import app.pulse.data.CalendarRepository
 import app.pulse.data.ChatMessage
 import app.pulse.data.DayMetrics
+import app.pulse.data.DemoData
 import app.pulse.data.FoodEntry
 import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
@@ -20,12 +23,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY }
+enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
     private val store = NutritionStore(app)
+    private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
 
@@ -37,13 +41,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    var food by mutableStateOf(store.all())
+    var food by mutableStateOf<List<FoodEntry>>(emptyList())
+        private set
+    var upcomingEvents by mutableStateOf<List<CalendarEvent>>(emptyList())
+        private set
+    var calendarStatus by mutableStateOf("")
         private set
     var settingsRev by mutableIntStateOf(0)
         private set
     var sending by mutableStateOf(false)
         private set
     val chat = mutableStateListOf<ChatMessage>()
+
+    init {
+        viewModelScope.launch {
+            try {
+                food = store.all()
+            } catch (_: Exception) {
+                error = "Impossibile caricare il diario alimentare."
+            }
+        }
+    }
+
+    fun showDemoData() {
+        metrics = DemoData.metrics()
+        status = HcStatus.DEMO
+        error = null
+    }
+
+    fun hasCalendarPermission(): Boolean = calendarRepository.hasReadPermission()
+
+    private suspend fun refreshCalendar() {
+        if (!prefs.calendarEnabled) {
+            upcomingEvents = emptyList()
+            calendarStatus = ""
+            return
+        }
+        if (!calendarRepository.hasReadPermission()) {
+            upcomingEvents = emptyList()
+            calendarStatus = "Concedi il permesso di leggere il calendario nelle Impostazioni di Pulse."
+            return
+        }
+        try {
+            upcomingEvents = calendarRepository.upcomingEvents()
+            calendarStatus = if (upcomingEvents.isEmpty()) "Nessun evento nelle prossime 24 ore." else ""
+        } catch (_: Exception) {
+            upcomingEvents = emptyList()
+            calendarStatus = "Impossibile leggere il calendario. Verifica il permesso e aggiorna."
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -61,6 +107,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 error = e.message ?: "Errore nella lettura dei dati"
             }
+            refreshCalendar()
             loading = false
         }
     }
@@ -74,11 +121,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addFood(name: String, kcal: Int, protein: Int, carbs: Int, fat: Int) {
         val e = FoodEntry(System.currentTimeMillis(), name, kcal, protein, carbs, fat, System.currentTimeMillis())
-        food = store.add(e)
+        viewModelScope.launch {
+            try {
+                food = store.add(e)
+            } catch (_: Exception) {
+                error = "Impossibile salvare il pasto."
+            }
+        }
     }
 
     fun removeFood(id: Long) {
-        food = store.remove(id)
+        viewModelScope.launch {
+            try {
+                food = store.remove(id)
+            } catch (_: Exception) {
+                error = "Impossibile eliminare il pasto."
+            }
+        }
     }
 
     // ---------- Impostazioni ----------
@@ -92,6 +151,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fat: Int,
         key: String,
         model: String,
+        calendarEnabled: Boolean,
     ) {
         prefs.age = age
         prefs.sleepTargetH = sleepH
@@ -101,6 +161,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.fatGoal = fat
         prefs.geminiKey = key.trim()
         prefs.geminiModel = model.trim().ifBlank { "gemini-flash-latest" }
+        prefs.calendarEnabled = calendarEnabled
         settingsRev++
         refresh()
     }

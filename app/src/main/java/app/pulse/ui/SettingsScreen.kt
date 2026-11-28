@@ -3,6 +3,7 @@ package app.pulse.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermission: () -> Unit) {
     val p = vm.prefs
     var age by remember { mutableStateOf(p.age.toString()) }
     var sleep by remember { mutableStateOf(p.sleepTargetH.toString()) }
@@ -38,6 +40,7 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
     var fat by remember { mutableStateOf(p.fatGoal.toString()) }
     var key by remember { mutableStateOf(p.geminiKey) }
     var model by remember { mutableStateOf(p.geminiModel) }
+    var calendarEnabled by remember { mutableStateOf(p.calendarEnabled) }
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 
@@ -58,6 +61,20 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
         OutlinedTextField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+
+        SectionTitle("Calendario (facoltativo)")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Mostra i prossimi eventi", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = calendarEnabled, onCheckedChange = { calendarEnabled = it })
+        }
+        Text(
+            "Se attivi questa opzione, Pulse chiederà il permesso di sola lettura e mostrerà fino a 10 eventi delle prossime 24 ore. Non modifica né invia il calendario.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
 
         SectionTitle("Coach AI (Gemini)")
         Text(
@@ -88,7 +105,9 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
                     fat = fat.toIntOrNull() ?: 70,
                     key = key,
                     model = model,
+                    calendarEnabled = calendarEnabled,
                 )
+                if (calendarEnabled && !vm.hasCalendarPermission()) onRequestCalendarPermission()
                 onDone()
             },
             modifier = Modifier.fillMaxWidth(),

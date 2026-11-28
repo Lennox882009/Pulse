@@ -1,12 +1,25 @@
 package app.pulse.data
 
 import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
+@Entity(tableName = "food_entries")
 data class FoodEntry(
-    val id: Long,
+    @PrimaryKey val id: Long,
     val name: String,
     val kcal: Int,
     val protein: Int,
@@ -15,54 +28,87 @@ data class FoodEntry(
     val time: Long,
 )
 
-/** Diario alimentare salvato in locale come file JSON. */
-class NutritionStore(context: Context) {
-    private val file = File(context.filesDir, "nutrition.json")
+@Dao
+interface FoodEntryDao {
+    @Query("SELECT * FROM food_entries ORDER BY time DESC")
+    suspend fun all(): List<FoodEntry>
 
-    fun all(): List<FoodEntry> = try {
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            FoodEntry(
-                id = o.getLong("id"),
-                name = o.getString("name"),
-                kcal = o.getInt("kcal"),
-                protein = o.getInt("protein"),
-                carbs = o.getInt("carbs"),
-                fat = o.getInt("fat"),
-                time = o.getLong("time"),
-            )
+    @Query("SELECT COUNT(*) FROM food_entries")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: FoodEntry)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<FoodEntry>)
+
+    @Query("DELETE FROM food_entries WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Database(entities = [FoodEntry::class], version = 1, exportSchema = false)
+abstract class PulseDatabase : RoomDatabase() {
+    abstract fun foodEntryDao(): FoodEntryDao
+}
+
+/** Diario pasti locale. Importa una sola volta il file JSON delle versioni precedenti. */
+class NutritionStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val database = Room.databaseBuilder(
+        appContext,
+        PulseDatabase::class.java,
+        "pulse.db",
+    ).build()
+    private val dao = database.foodEntryDao()
+    private val migrationMutex = Mutex()
+    private val migrationPrefs = appContext.getSharedPreferences("pulse_migrations", Context.MODE_PRIVATE)
+    private val legacyFile = File(appContext.filesDir, "nutrition.json")
+
+    suspend fun migrateLegacyDataIfNeeded() = migrationMutex.withLock {
+        if (migrationPrefs.getBoolean("nutrition_json_imported", false)) return@withLock
+        val entries = readLegacyFile()
+        database.withTransaction {
+            if (dao.count() == 0 && entries.isNotEmpty()) dao.insertAll(entries)
         }
-    } catch (e: Exception) {
+        migrationPrefs.edit().putBoolean("nutrition_json_imported", true).apply()
+    }
+
+    private fun readLegacyFile(): List<FoodEntry> = try {
+        if (!legacyFile.exists()) {
+            emptyList()
+        } else {
+            val arr = JSONArray(legacyFile.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                FoodEntry(
+                    id = o.getLong("id"),
+                    name = o.getString("name"),
+                    kcal = o.getInt("kcal"),
+                    protein = o.getInt("protein"),
+                    carbs = o.getInt("carbs"),
+                    fat = o.getInt("fat"),
+                    time = o.getLong("time"),
+                )
+            }
+        }
+    } catch (_: Exception) {
         emptyList()
     }
 
-    private fun save(list: List<FoodEntry>) {
-        val arr = JSONArray()
-        list.forEach { e ->
-            arr.put(
-                JSONObject()
-                    .put("id", e.id)
-                    .put("name", e.name)
-                    .put("kcal", e.kcal)
-                    .put("protein", e.protein)
-                    .put("carbs", e.carbs)
-                    .put("fat", e.fat)
-                    .put("time", e.time)
-            )
-        }
-        file.writeText(arr.toString())
+    suspend fun all(): List<FoodEntry> {
+        migrateLegacyDataIfNeeded()
+        return dao.all()
     }
 
-    fun add(entry: FoodEntry): List<FoodEntry> {
-        val list = all() + entry
-        save(list)
-        return list
+    suspend fun add(entry: FoodEntry): List<FoodEntry> {
+        migrateLegacyDataIfNeeded()
+        dao.insert(entry)
+        return dao.all()
     }
 
-    fun remove(id: Long): List<FoodEntry> {
-        val list = all().filter { it.id != id }
-        save(list)
-        return list
+    suspend fun remove(id: Long): List<FoodEntry> {
+        migrateLegacyDataIfNeeded()
+        dao.delete(id)
+        return dao.all()
     }
 }

@@ -29,6 +29,10 @@ class Prefs(context: Context) {
         get() = sp.getInt("fatGoal", 70)
         set(v) = sp.edit().putInt("fatGoal", v).apply()
 
+    var calendarEnabled: Boolean
+        get() = sp.getBoolean("calendarEnabled", false)
+        set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()
+
     var geminiKey: String
         get() = sp.getString("geminiKey", "") ?: ""
         set(v) = sp.edit().putString("geminiKey", v).apply()
