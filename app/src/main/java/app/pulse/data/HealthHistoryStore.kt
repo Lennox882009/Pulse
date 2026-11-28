@@ -3,7 +3,9 @@ package app.pulse.data
 import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -51,16 +53,20 @@ class HealthHistoryStore(context: Context) {
                 kcal = item.kcal,
             )
         }
-        val stages = sleep?.stages.orEmpty().map { item ->
-            val dateForStage = item.end.atZone(zone).toLocalDate().toString()
-            SleepStageEntity(
-                id = "${item.sessionId}:${item.start.toEpochMilli()}",
-                sessionId = item.sessionId,
-                date = dateForStage,
-                startMs = item.start.toEpochMilli(),
-                endMs = item.end.toEpochMilli(),
-                stage = item.stage,
-            )
+        val allSleep = (metrics.sleepHistoryDetails + listOfNotNull(sleep))
+            .distinctBy { it.start to it.end }
+        val stages = allSleep.flatMap { summary ->
+            summary.stages.map { item ->
+                val dateForStage = item.end.atZone(zone).toLocalDate().toString()
+                SleepStageEntity(
+                    id = "${item.sessionId}:${item.start.toEpochMilli()}",
+                    sessionId = item.sessionId,
+                    date = dateForStage,
+                    startMs = item.start.toEpochMilli(),
+                    endMs = item.end.toEpochMilli(),
+                    stage = item.stage,
+                )
+            }
         }
         database.withTransaction {
             dao.upsertDaily(daily)
@@ -79,19 +85,49 @@ class HealthHistoryStore(context: Context) {
         sleepHistory: List<Pair<LocalDate, Int>>,
     ): DayMetrics? {
         val row = dao.day(date.toString()) ?: return null
-        val startOfWindow = date.minusDays(30)
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val startOfWindow = workoutStart(date)
         val workouts = dao.workoutsFrom(startOfWindow)
+        val stages = dao.stagesForDate(date.toString())
+        return toMetrics(row, workouts, stages, sleepHistory, date)
+    }
+
+    fun observeDay(date: LocalDate, sleepDays: Int = 14): Flow<DayMetrics?> {
+        val firstSleepDate = date.minusDays((sleepDays - 1).toLong()).toString()
+        return combine(
+            dao.observeDay(date.toString()),
+            dao.observeWorkoutsFrom(workoutStart(date)),
+            dao.observeStagesForDate(date.toString()),
+            database.sleepHistoryDao().observeFromDate(firstSleepDate),
+        ) { row, workouts, stages, storedSleep ->
+            row?.let {
+                val historyByDate = storedSleep.associate { entry ->
+                    LocalDate.parse(entry.date) to entry.asleepMin
+                }
+                val history = (sleepDays - 1 downTo 0).map { offset ->
+                    val day = date.minusDays(offset.toLong())
+                    day to (historyByDate[day] ?: 0)
+                }
+                toMetrics(it, workouts, stages, history, date)
+            }
+        }
+    }
+
+    private fun toMetrics(
+        row: DailyMetricsEntity,
+        workouts: List<WorkoutEntity>,
+        stages: List<SleepStageEntity>,
+        sleepHistory: List<Pair<LocalDate, Int>>,
+        date: LocalDate,
+    ): DayMetrics {
+        val workoutItems = workouts
             .sortedByDescending { it.startMs }
             .take(15)
             .map { item ->
                 WorkoutItem(
                     id = item.id,
                     title = item.title,
-                    start = java.time.Instant.ofEpochMilli(item.startMs),
-                    end = java.time.Instant.ofEpochMilli(item.endMs),
+                    start = Instant.ofEpochMilli(item.startMs),
+                    end = Instant.ofEpochMilli(item.endMs),
                     avgHr = item.avgHr,
                     maxHr = item.maxHr,
                     strain = item.strain,
@@ -99,18 +135,18 @@ class HealthHistoryStore(context: Context) {
                 )
             }
         val sleep = row.asleepMin?.let { asleep ->
-            val sleepStages = dao.stagesForDate(date.toString()).map { stage ->
+            val stageItems = stages.map { stage ->
                 SleepStageItem(
                     sessionId = stage.sessionId,
-                    start = java.time.Instant.ofEpochMilli(stage.startMs),
-                    end = java.time.Instant.ofEpochMilli(stage.endMs),
+                    start = Instant.ofEpochMilli(stage.startMs),
+                    end = Instant.ofEpochMilli(stage.endMs),
                     stage = stage.stage,
                 )
             }
-            val fallbackStart = date.atStartOfDay(ZoneId.systemDefault()).toInstant()
+            val fallback = date.atStartOfDay(ZoneId.systemDefault()).toInstant()
             SleepSummary(
-                start = row.sleepStartMs?.let(java.time.Instant::ofEpochMilli) ?: fallbackStart,
-                end = row.sleepEndMs?.let(java.time.Instant::ofEpochMilli) ?: fallbackStart,
+                start = row.sleepStartMs?.let(Instant::ofEpochMilli) ?: fallback,
+                end = row.sleepEndMs?.let(Instant::ofEpochMilli) ?: fallback,
                 asleepMin = asleep,
                 inBedMin = row.inBedMin ?: asleep,
                 deepMin = row.deepMin ?: 0,
@@ -119,7 +155,7 @@ class HealthHistoryStore(context: Context) {
                 awakeMin = row.awakeMin ?: 0,
                 hasStages = row.sleepHasStages,
                 score = row.sleepScore ?: 0,
-                stages = sleepStages,
+                stages = stageItems,
             )
         }
         return DayMetrics(
@@ -133,22 +169,16 @@ class HealthHistoryStore(context: Context) {
             activeKcal = row.activeKcal,
             strain = row.strain,
             recovery = row.recovery,
-            workouts = workouts,
+            workouts = workoutItems,
             recoveryCalibrationDays = row.recoveryCalibrationDays,
         )
     }
 
-    fun observeRecentSleep(days: Int = 14): Flow<List<Pair<LocalDate, Int>>> {
-        val today = LocalDate.now()
-        val firstDay = today.minusDays((days - 1).toLong())
-        return database.sleepHistoryDao().observeFromDate(firstDay.toString()).map { stored ->
-            val byDate = stored.associate { LocalDate.parse(it.date) to it.asleepMin }
-            (days - 1 downTo 0).map { offset ->
-                val date = today.minusDays(offset.toLong())
-                date to (byDate[date] ?: 0)
-            }
-        }
-    }
+    private fun workoutStart(date: LocalDate): Long =
+        date.minusDays(30)
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
 
     companion object {
         const val CURRENT_SCORE_VERSION = 2
