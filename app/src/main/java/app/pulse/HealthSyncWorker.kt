@@ -19,6 +19,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.pulse.data.HealthRepository
+import app.pulse.data.HealthHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.SleepHistoryStore
 import java.util.concurrent.TimeUnit
@@ -77,6 +78,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         // Full recent-window read repairs expired cursors and makes updates/deletions idempotent.
         val metrics = repo.load(Prefs(applicationContext))
         SleepHistoryStore(applicationContext).save(metrics.sleepHistory)
+        HealthHistoryStore(applicationContext).saveSnapshot(java.time.LocalDate.now(), metrics)
 
         val editor = syncPrefs.edit()
         cursors.forEach { cursor ->
