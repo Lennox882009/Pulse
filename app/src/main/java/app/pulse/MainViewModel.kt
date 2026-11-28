@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pulse.data.ChatMessage
 import app.pulse.data.DayMetrics
+import app.pulse.data.DemoData
 import app.pulse.data.FoodEntry
 import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY }
+enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
@@ -53,6 +54,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 error = "Impossibile caricare il diario alimentare."
             }
         }
+    }
+
+    fun showDemoData() {
+        metrics = DemoData.metrics()
+        status = HcStatus.DEMO
+        error = null
     }
 
     fun refresh() {
