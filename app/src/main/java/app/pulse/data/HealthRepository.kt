@@ -300,6 +300,7 @@ class HealthRepository(private val context: Context) {
             recovery = recovery,
             workouts = workouts,
             recoveryCalibrationDays = calibrationDays.coerceAtMost(7),
+            sleepHistoryDetails = summaries.values.toList(),
         )
     }
 }
