@@ -37,13 +37,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    var food by mutableStateOf(store.all())
+    var food by mutableStateOf<List<FoodEntry>>(emptyList())
         private set
     var settingsRev by mutableIntStateOf(0)
         private set
     var sending by mutableStateOf(false)
         private set
     val chat = mutableStateListOf<ChatMessage>()
+
+    init {
+        viewModelScope.launch {
+            try {
+                food = store.all()
+            } catch (_: Exception) {
+                error = "Impossibile caricare il diario alimentare."
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -74,11 +84,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addFood(name: String, kcal: Int, protein: Int, carbs: Int, fat: Int) {
         val e = FoodEntry(System.currentTimeMillis(), name, kcal, protein, carbs, fat, System.currentTimeMillis())
-        food = store.add(e)
+        viewModelScope.launch {
+            try {
+                food = store.add(e)
+            } catch (_: Exception) {
+                error = "Impossibile salvare il pasto."
+            }
+        }
     }
 
     fun removeFood(id: Long) {
-        food = store.remove(id)
+        viewModelScope.launch {
+            try {
+                food = store.remove(id)
+            } catch (_: Exception) {
+                error = "Impossibile eliminare il pasto."
+            }
+        }
     }
 
     // ---------- Impostazioni ----------
