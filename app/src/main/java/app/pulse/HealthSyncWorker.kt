@@ -22,10 +22,22 @@ import app.pulse.data.HealthRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.SleepHistoryStore
+import app.pulse.data.SyncPlan
+import androidx.health.connect.client.changes.DeletionChange
+import androidx.health.connect.client.changes.UpsertionChange
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
 
-private data class ChangesCursor(val key: String, val token: String, val count: Int, val expired: Boolean)
+private data class ChangesCursor(
+    val key: String,
+    val token: String,
+    val count: Int,
+    val expired: Boolean,
+    val days: Set<LocalDate> = emptySet(),
+    val unknownChange: Boolean = false,
+)
 
 object HealthSyncScheduler {
     private const val WORK_NAME = "pulse-health-connect-periodic-sync"
@@ -75,10 +87,28 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             readChanges(client, syncPrefs.getString("token_$key", null), key, type)?.let(cursors::add)
         }
 
-        // Full recent-window read repairs expired cursors and makes updates/deletions idempotent.
-        val metrics = repo.load(Prefs(applicationContext))
+        // Oggi si ricalcola sempre; i giorni passati solo se Health Connect segnala modifiche che li riguardano.
+        val prefs = Prefs(applicationContext)
+        val today = LocalDate.now()
+        val metrics = repo.load(prefs)
         SleepHistoryStore(applicationContext).save(metrics.sleepHistory)
-        HealthHistoryStore(applicationContext).saveSnapshot(java.time.LocalDate.now(), metrics)
+        HealthHistoryStore(applicationContext).saveSnapshot(today, metrics)
+
+        val unknown = cursors.any { it.unknownChange || it.expired }
+        val past = SyncPlan.pastDaysToRecompute(
+            changed = cursors.flatMap { it.days }.toSet(),
+            hasUnknownChange = unknown,
+            today = today,
+            floor = today.minusDays(prefs.historyImportDays.toLong()),
+        )
+        val history = HealthHistoryStore(applicationContext)
+        val sleepStore = SleepHistoryStore(applicationContext)
+        for (day in past) {
+            for ((date, m) in repo.loadBlock(prefs, day, day)) {
+                history.saveSnapshot(date, m, pruneWorkouts = false)
+                m.sleep?.let { sleepStore.save(listOf(date to it.asleepMin)) }
+            }
+        }
 
         val editor = syncPrefs.edit()
         cursors.forEach { cursor ->
@@ -115,6 +145,9 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             if (savedToken == null) return ChangesCursor(key, token, 0, false)
             var count = 0
             var expired = false
+            val zone = ZoneId.systemDefault()
+            val days = mutableSetOf<LocalDate>()
+            var unknown = false
             do {
                 val response = client.getChanges(token)
                 if (response.changesTokenExpired) {
@@ -122,13 +155,31 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     break
                 }
                 count += response.changes.size
+                for (change in response.changes) {
+                    when (change) {
+                        is UpsertionChange -> days += recordDays(change.record, zone)
+                        is DeletionChange -> unknown = true
+                        else -> unknown = true
+                    }
+                }
                 token = response.nextChangesToken
             } while (response.hasMore)
-            ChangesCursor(key, token, count, expired)
+            ChangesCursor(key, token, count, expired, days, unknown)
         } catch (_: SecurityException) {
             null
         }
     }
+}
+
+private fun recordDays(record: Record, zone: ZoneId): Set<LocalDate> = when (record) {
+    is SleepSessionRecord -> setOf(record.endTime.atZone(zone).toLocalDate())
+    is HeartRateVariabilityRmssdRecord -> setOf(record.time.atZone(zone).toLocalDate())
+    is RestingHeartRateRecord -> setOf(record.time.atZone(zone).toLocalDate())
+    is HeartRateRecord -> SyncPlan.daysTouched(record.startTime, record.endTime, zone)
+    is StepsRecord -> SyncPlan.daysTouched(record.startTime, record.endTime, zone)
+    is ActiveCaloriesBurnedRecord -> SyncPlan.daysTouched(record.startTime, record.endTime, zone)
+    is ExerciseSessionRecord -> SyncPlan.daysTouched(record.startTime, record.endTime, zone)
+    else -> emptySet()
 }
 
 private fun diagnosticsError(context: Context, error: String) {
