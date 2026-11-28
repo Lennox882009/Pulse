@@ -109,21 +109,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         viewModelScope.launch {
             loading = true
             error = null
+            val today = LocalDate.now(ZoneId.systemDefault())
             try {
+                val cachedSleep = sleepHistoryStore.recent()
+                val cached = healthHistoryStore.loadDay(today, cachedSleep)
+                if (cached != null) metrics = cached
+
                 if (!repo.isAvailable()) {
                     status = HcStatus.UNAVAILABLE
                 } else if (!repo.hasAnyPermission()) {
                     status = HcStatus.NEEDS_PERMISSION
                 } else {
                     status = HcStatus.READY
-                    val loaded = repo.load(prefs)
-                    sleepHistoryStore.save(loaded.sleepHistory)
-                    healthHistoryStore.saveSnapshot(LocalDate.now(ZoneId.systemDefault()), loaded)
-                    metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
+                    val fresh = healthHistoryStore.isFresh(today, 6 * 60 * 60 * 1000L)
+                    if (force || cached == null || !fresh) {
+                        val loaded = repo.load(prefs)
+                        sleepHistoryStore.save(loaded.sleepHistory)
+                        healthHistoryStore.saveSnapshot(today, loaded)
+                        metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
+                    }
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Errore nella lettura dei dati"
