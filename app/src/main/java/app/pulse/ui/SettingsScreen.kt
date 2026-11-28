@@ -36,6 +36,7 @@ fun SettingsScreen(
     onDone: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onRequestBackgroundPermission: () -> Unit,
+    onRequestHistoryPermission: () -> Unit = {},
 ) {
     val p = vm.prefs
     var age by remember { mutableStateOf(p.age.toString()) }
@@ -106,6 +107,41 @@ fun SettingsScreen(
             enabled = vm.backgroundReadFeatureAvailable(),
         ) {
             Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
+        }
+
+        SectionTitle("Storico")
+        Text(
+            "Pulse importa i giorni passati da Health Connect (dal più recente) per riempire grafici e medie. " +
+                "Per leggere oltre 30 giorni indietro serve un permesso dedicato.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        vm.importProgress?.let { pr ->
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { pr.fraction },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                if (vm.importRunning) "Importazione: ${pr.doneDays} di ${pr.totalDays} giorni"
+                else if (pr.doneDays >= pr.totalDays) "Storico importato: ${pr.totalDays} giorni"
+                else "Importati ${pr.doneDays} di ${pr.totalDays} giorni",
+                color = C.dim,
+                fontSize = 12.sp,
+            )
+        }
+        vm.importError?.let { Text("Importazione interrotta: $it", color = C.warn, fontSize = 12.sp) }
+        OutlinedButton(
+            onClick = onRequestHistoryPermission,
+            enabled = vm.historyReadFeatureAvailable(),
+        ) {
+            Text(if (vm.historyReadFeatureAvailable()) "Consenti lettura oltre 30 giorni" else "Non disponibile su questo dispositivo", color = C.text)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(30, 90, 180, 365).forEach { d ->
+                OutlinedButton(onClick = { vm.restartHistoryImport(d) }, enabled = !vm.importRunning) {
+                    Text("$d g", color = C.text)
+                }
+            }
         }
 
         SectionTitle("Calendario (facoltativo)")

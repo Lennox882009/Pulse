@@ -56,6 +56,16 @@ class Prefs(context: Context) {
         get() = sp.getString("goal", "health") ?: "health"
         set(v) = sp.edit().putString("goal", v).apply()
 
+    /** Quanti giorni di storico importare da Health Connect. */
+    var historyImportDays: Int
+        get() = sp.getInt("historyImportDays", 90)
+        set(v) = sp.edit().putInt("historyImportDays", v).apply()
+
+    /** Giorno più vecchio già importato (l'importazione procede dal più recente al più vecchio). */
+    var historyOldestDone: String?
+        get() = sp.getString("historyOldestDone", null)
+        set(v) = sp.edit().apply { if (v == null) remove("historyOldestDone") else putString("historyOldestDone", v) }.apply()
+
     var calendarEnabled: Boolean
         get() = sp.getBoolean("calendarEnabled", false)
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()

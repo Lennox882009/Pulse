@@ -18,6 +18,8 @@ import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.NutritionStore
+import app.pulse.data.HistoryImporter
+import app.pulse.data.ImportProgress
 import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
@@ -65,6 +67,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var settingsRev by mutableIntStateOf(0)
         private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
+        private set
+    var importProgress by mutableStateOf<ImportProgress?>(null)
+        private set
+    var importRunning by mutableStateOf(false)
+        private set
+    var importError by mutableStateOf<String?>(null)
         private set
     var sending by mutableStateOf(false)
         private set
@@ -148,7 +156,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshCalendar()
             loading = false
+            if (status == HcStatus.READY) startHistoryImport()
         }
+    }
+
+    fun historyReadFeatureAvailable(): Boolean = repo.historyReadFeatureAvailable()
+
+    /** Importa lo storico a blocchi; se è già completo o in corso non fa nulla. */
+    fun startHistoryImport() {
+        if (importRunning) return
+        viewModelScope.launch {
+            importRunning = true
+            importError = null
+            try {
+                HistoryImporter(getApplication(), repo, prefs).run { importProgress = it }
+            } catch (e: Exception) {
+                importError = e.message ?: "Importazione interrotta"
+            } finally {
+                importRunning = false
+            }
+        }
+    }
+
+    /** Ricomincia l'importazione da capo con un numero di giorni diverso. */
+    fun restartHistoryImport(days: Int) {
+        if (importRunning) return
+        prefs.historyImportDays = days
+        prefs.historyOldestDone = null
+        importProgress = null
+        startHistoryImport()
     }
 
     // ---------- Nutrizione ----------

@@ -303,4 +303,106 @@ class HealthRepository(private val context: Context) {
             sleepHistoryDetails = summaries.values.toList(),
         )
     }
+
+    // ---------- Importazione storica ----------
+
+    fun historyReadFeatureAvailable(): Boolean = runCatching {
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }.getOrDefault(false)
+
+    suspend fun hasHistoryReadPermission(): Boolean = runCatching {
+        HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in
+            client.permissionController.getGrantedPermissions()
+    }.getOrDefault(false)
+
+    /**
+     * Calcola i dati di ogni giorno in [firstDay, lastDay] (tutti prima di oggi) leggendo
+     * Health Connect una volta per blocco. Le baseline di ogni giorno usano solo i 28 giorni precedenti.
+     */
+    suspend fun loadBlock(prefs: Prefs, firstDay: LocalDate, lastDay: LocalDate): List<Pair<LocalDate, DayMetrics>> {
+        val zone = ZoneId.systemDefault()
+        val readStart = firstDay.minusDays(Baselines.WINDOW_DAYS).atStartOfDay(zone).toInstant()
+        val readEnd = lastDay.plusDays(1).atStartOfDay(zone).toInstant()
+        val targetMin = (prefs.sleepTargetH * 60).toInt()
+
+        val summaries = readAll<SleepSessionRecord>(readStart, readEnd)
+            .filter { Duration.between(it.startTime, it.endTime).toMinutes() >= 60 }
+            .groupBy { it.endTime.atZone(zone).toLocalDate() }
+            .mapValues { summarize(it.value, targetMin) }
+        val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(readStart, readEnd)
+        val hrvByDay = hrvRecs
+            .groupBy { it.time.atZone(zone).toLocalDate() }
+            .mapValues { e -> Scores.median(e.value.map { it.heartRateVariabilityMillis }) ?: 0.0 }
+        val rhrByDay = readAll<RestingHeartRateRecord>(readStart, readEnd)
+            .groupBy { it.time.atZone(zone).toLocalDate() }
+            .mapValues { e -> Scores.median(e.value.map { it.beatsPerMinute.toDouble() }) ?: 0.0 }
+        val sessionsByDay = readAll<ExerciseSessionRecord>(firstDay.atStartOfDay(zone).toInstant(), readEnd)
+            .groupBy { it.startTime.atZone(zone).toLocalDate() }
+
+        val out = mutableListOf<Pair<LocalDate, DayMetrics>>()
+        var day = firstDay
+        while (!day.isAfter(lastDay)) {
+            val dayStart = day.atStartOfDay(zone).toInstant()
+            val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+            val sleep = summaries[day]
+            val base = Baselines.forDate(day, hrvByDay, rhrByDay, summaries.keys)
+
+            val hrvNight: Double? = sleep?.let { s ->
+                hrvRecs.filter { !it.time.isBefore(s.start) && !it.time.isAfter(s.end) }
+                    .map { it.heartRateVariabilityMillis }
+                    .average()
+                    .takeIf { !it.isNaN() }
+            }
+            val hrv: Double? = hrvNight ?: hrvByDay[day]
+
+            val hrStart = if (sleep != null && sleep.start.isBefore(dayStart)) sleep.start else dayStart
+            val hrSamples: List<Pair<Instant, Int>> = readAll<HeartRateRecord>(hrStart, dayEnd)
+                .flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
+
+            var rhr: Double? = rhrByDay[day]
+            if (rhr == null && sleep != null) {
+                val night = hrSamples
+                    .filter { !it.first.isBefore(sleep.start) && !it.first.isAfter(sleep.end) }
+                    .map { it.second }
+                    .sorted()
+                if (night.size >= 10) rhr = night[(night.size * 0.05).toInt()].toDouble()
+            }
+
+            val strain = Scores.strain(
+                Scores.trimp(hrSamples.filter { !it.first.isBefore(dayStart) && it.first.isBefore(dayEnd) }, prefs.maxHr)
+            )
+            val steps: Long = try {
+                client.aggregate(
+                    AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(dayStart, dayEnd))
+                )[StepsRecord.COUNT_TOTAL] ?: 0L
+            } catch (e: Exception) {
+                0L
+            }
+            val workouts = (sessionsByDay[day] ?: emptyList())
+                .sortedByDescending { it.startTime }
+                .map { workoutItem(it, prefs.maxHr) }
+            val recovery = if (base.calibrationDays >= 7) {
+                Scores.recovery(hrv, base.hrvBase, rhr, base.rhrBase, sleep?.score, base.hrvLogStdDev)
+            } else {
+                null
+            }
+            out += day to DayMetrics(
+                sleep = sleep,
+                sleepHistory = emptyList(),
+                hrv = hrv,
+                hrvBase = base.hrvBase,
+                rhr = rhr,
+                rhrBase = base.rhrBase,
+                steps = steps,
+                activeKcal = activeKcal(dayStart, dayEnd) ?: 0,
+                strain = strain,
+                recovery = recovery,
+                workouts = workouts,
+                recoveryCalibrationDays = base.calibrationDays.coerceAtMost(7),
+            )
+            day = day.plusDays(1)
+        }
+        return out
+    }
 }
