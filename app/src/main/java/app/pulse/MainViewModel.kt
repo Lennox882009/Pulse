@@ -16,13 +16,18 @@ import app.pulse.data.DemoData
 import app.pulse.data.FoodEntry
 import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
+import app.pulse.data.HealthHistoryStore
 import app.pulse.data.NutritionStore
 import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
+
+/** Passi, calorie e sforzo cambiano durante la giornata: oltre questa età si rilegge Health Connect. */
+private const val LIVE_DATA_MAX_AGE_MS = 10 * 60 * 1000L
 
 enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 
@@ -32,6 +37,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
+    private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
@@ -64,8 +70,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            healthHistoryStore.observeDay(LocalDate.now(ZoneId.systemDefault())).collect { cached ->
+                if (cached != null) metrics = cached
+            }
+        }
+        viewModelScope.launch {
+            sleepHistoryStore.observeRecent().collect { history ->
+                metrics = metrics?.copy(sleepHistory = history)
+            }
+        }
+        viewModelScope.launch {
             try {
-                food = store.all()
+                store.migrateLegacyDataIfNeeded()
+                store.observeAll().collect { food = it }
             } catch (_: Exception) {
                 error = "Impossibile caricare il diario alimentare."
             }
@@ -100,20 +117,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         viewModelScope.launch {
             loading = true
             error = null
+            val today = LocalDate.now(ZoneId.systemDefault())
             try {
+                val cachedSleep = sleepHistoryStore.recent()
+                val cached = healthHistoryStore.loadDay(today, cachedSleep)
+                if (cached != null) metrics = cached
+
                 if (!repo.isAvailable()) {
                     status = HcStatus.UNAVAILABLE
                 } else if (!repo.hasAnyPermission()) {
                     status = HcStatus.NEEDS_PERMISSION
                 } else {
                     status = HcStatus.READY
-                    val loaded = repo.load(prefs)
-                    sleepHistoryStore.save(loaded.sleepHistory)
-                    metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
+                    val fresh = healthHistoryStore.isFresh(today, LIVE_DATA_MAX_AGE_MS)
+                    if (force || cached == null || !fresh) {
+                        val loaded = repo.load(prefs)
+                        sleepHistoryStore.save(loaded.sleepHistory)
+                        healthHistoryStore.saveSnapshot(today, loaded)
+                        metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
+                    }
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Errore nella lettura dei dati"

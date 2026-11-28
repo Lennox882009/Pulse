@@ -1,0 +1,199 @@
+package app.pulse.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Persistent Health Connect snapshots, workout sessions and sleep stages. */
+class HealthHistoryStore(context: Context) {
+    private val database = PulseDatabaseProvider.get(context.applicationContext)
+    private val dao = database.healthHistoryDao()
+
+    suspend fun saveSnapshot(date: LocalDate, metrics: DayMetrics) {
+        val zone = ZoneId.systemDefault()
+        val sleep = metrics.sleep
+        val daily = DailyMetricsEntity(
+            date = date.toString(),
+            recovery = metrics.recovery,
+            strain = metrics.strain,
+            sleepScore = sleep?.score,
+            sleepStartMs = sleep?.start?.toEpochMilli(),
+            sleepEndMs = sleep?.end?.toEpochMilli(),
+            sleepHasStages = sleep?.hasStages ?: false,
+            asleepMin = sleep?.asleepMin,
+            inBedMin = sleep?.inBedMin,
+            deepMin = sleep?.deepMin,
+            remMin = sleep?.remMin,
+            lightMin = sleep?.lightMin,
+            awakeMin = sleep?.awakeMin,
+            hrv = metrics.hrv,
+            hrvBase = metrics.hrvBase,
+            rhr = metrics.rhr,
+            rhrBase = metrics.rhrBase,
+            steps = metrics.steps,
+            activeKcal = metrics.activeKcal,
+            scoreVersion = CURRENT_SCORE_VERSION,
+            updatedAt = System.currentTimeMillis(),
+            recoveryCalibrationDays = metrics.recoveryCalibrationDays,
+        )
+        val workouts = metrics.workouts.map { item ->
+            WorkoutEntity(
+                id = item.id,
+                title = item.title,
+                startMs = item.start.toEpochMilli(),
+                endMs = item.end.toEpochMilli(),
+                avgHr = item.avgHr,
+                maxHr = item.maxHr,
+                strain = item.strain,
+                kcal = item.kcal,
+            )
+        }
+        val allSleep = (metrics.sleepHistoryDetails + listOfNotNull(sleep))
+            .distinctBy { it.start to it.end }
+        val stages = allSleep.flatMap { summary ->
+            val dateForSession = summary.end.atZone(zone).toLocalDate().toString()
+            summary.stages.map { item ->
+                SleepStageEntity(
+                    id = "${item.sessionId}:${item.start.toEpochMilli()}",
+                    sessionId = item.sessionId,
+                    date = dateForSession,
+                    startMs = item.start.toEpochMilli(),
+                    endMs = item.end.toEpochMilli(),
+                    stage = item.stage,
+                )
+            }
+        }
+        database.withTransaction {
+            dao.upsertDaily(daily)
+            if (workouts.isNotEmpty()) {
+                dao.upsertWorkouts(workouts)
+                // Rimuove gli allenamenti cancellati da Health Connect dentro l'intervallo letto.
+                // Con una lista vuota non si cancella nulla: un permesso revocato non deve svuotare lo storico.
+                val windowStart = if (workouts.size >= MAX_WORKOUTS_READ) {
+                    workouts.minOf { it.startMs }
+                } else {
+                    workoutStart(date)
+                }
+                dao.deleteWorkoutsFromExcept(windowStart, workouts.map { it.id })
+            }
+            if (stages.isNotEmpty()) dao.upsertSleepStages(stages)
+        }
+    }
+
+    suspend fun isFresh(date: LocalDate, maxAgeMillis: Long): Boolean {
+        val updatedAt = dao.updatedAt(date.toString()) ?: return false
+        return System.currentTimeMillis() - updatedAt in 0..maxAgeMillis
+    }
+
+    suspend fun loadDay(
+        date: LocalDate,
+        sleepHistory: List<Pair<LocalDate, Int>>,
+    ): DayMetrics? {
+        val row = dao.day(date.toString()) ?: return null
+        val startOfWindow = workoutStart(date)
+        val workouts = dao.workoutsFrom(startOfWindow)
+        val stages = dao.stagesForDate(date.toString())
+        return toMetrics(row, workouts, stages, sleepHistory, date)
+    }
+
+    fun observeDay(date: LocalDate, sleepDays: Int = 14): Flow<DayMetrics?> {
+        val firstSleepDate = date.minusDays((sleepDays - 1).toLong()).toString()
+        return combine(
+            dao.observeDay(date.toString()),
+            dao.observeWorkoutsFrom(workoutStart(date)),
+            dao.observeStagesForDate(date.toString()),
+            database.sleepHistoryDao().observeFromDate(firstSleepDate),
+        ) { row, workouts, stages, storedSleep ->
+            row?.let {
+                val historyByDate = storedSleep.associate { entry ->
+                    LocalDate.parse(entry.date) to entry.asleepMin
+                }
+                val history = (sleepDays - 1 downTo 0).map { offset ->
+                    val day = date.minusDays(offset.toLong())
+                    day to (historyByDate[day] ?: 0)
+                }
+                toMetrics(it, workouts, stages, history, date)
+            }
+        }
+    }
+
+    private fun toMetrics(
+        row: DailyMetricsEntity,
+        workouts: List<WorkoutEntity>,
+        stages: List<SleepStageEntity>,
+        sleepHistory: List<Pair<LocalDate, Int>>,
+        date: LocalDate,
+    ): DayMetrics {
+        val workoutItems = workouts
+            .sortedByDescending { it.startMs }
+            .take(15)
+            .map { item ->
+                WorkoutItem(
+                    id = item.id,
+                    title = item.title,
+                    start = Instant.ofEpochMilli(item.startMs),
+                    end = Instant.ofEpochMilli(item.endMs),
+                    avgHr = item.avgHr,
+                    maxHr = item.maxHr,
+                    strain = item.strain,
+                    kcal = item.kcal,
+                )
+            }
+        val sleep = row.asleepMin?.let { asleep ->
+            val stageItems = stages.map { stage ->
+                SleepStageItem(
+                    sessionId = stage.sessionId,
+                    start = Instant.ofEpochMilli(stage.startMs),
+                    end = Instant.ofEpochMilli(stage.endMs),
+                    stage = stage.stage,
+                )
+            }
+            val fallback = date.atStartOfDay(ZoneId.systemDefault()).toInstant()
+            SleepSummary(
+                start = row.sleepStartMs?.let(Instant::ofEpochMilli) ?: fallback,
+                end = row.sleepEndMs?.let(Instant::ofEpochMilli) ?: fallback,
+                asleepMin = asleep,
+                inBedMin = row.inBedMin ?: asleep,
+                deepMin = row.deepMin ?: 0,
+                remMin = row.remMin ?: 0,
+                lightMin = row.lightMin ?: 0,
+                awakeMin = row.awakeMin ?: 0,
+                hasStages = row.sleepHasStages,
+                score = row.sleepScore ?: 0,
+                stages = stageItems,
+            )
+        }
+        return DayMetrics(
+            sleep = sleep,
+            sleepHistory = sleepHistory,
+            hrv = row.hrv,
+            hrvBase = row.hrvBase,
+            rhr = row.rhr,
+            rhrBase = row.rhrBase,
+            steps = row.steps,
+            activeKcal = row.activeKcal,
+            strain = row.strain,
+            recovery = row.recovery,
+            workouts = workoutItems,
+            recoveryCalibrationDays = row.recoveryCalibrationDays,
+        )
+    }
+
+    private fun workoutStart(date: LocalDate): Long =
+        date.minusDays(30)
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
+    companion object {
+        const val CURRENT_SCORE_VERSION = 2
+
+        /** Numero massimo di allenamenti restituiti da HealthRepository.load. */
+        const val MAX_WORKOUTS_READ = 15
+    }
+}

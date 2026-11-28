@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -16,6 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -34,6 +37,9 @@ data class FoodEntry(
 interface FoodEntryDao {
     @Query("SELECT * FROM food_entries ORDER BY time DESC")
     suspend fun all(): List<FoodEntry>
+
+    @Query("SELECT * FROM food_entries ORDER BY time DESC")
+    fun observeAll(): Flow<List<FoodEntry>>
 
     @Query("SELECT COUNT(*) FROM food_entries")
     suspend fun count(): Int
@@ -59,22 +65,123 @@ interface SleepHistoryDao {
     @Query("SELECT * FROM sleep_history WHERE date >= :fromDate ORDER BY date ASC")
     suspend fun fromDate(fromDate: String): List<SleepHistoryEntry>
 
+    @Query("SELECT * FROM sleep_history WHERE date >= :fromDate ORDER BY date ASC")
+    fun observeFromDate(fromDate: String): Flow<List<SleepHistoryEntry>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<SleepHistoryEntry>)
 }
 
-@Database(entities = [FoodEntry::class, SleepHistoryEntry::class], version = 2, exportSchema = false)
+@Entity(tableName = "daily_metrics")
+data class DailyMetricsEntity(
+    @PrimaryKey val date: String,
+    val recovery: Int?,
+    val strain: Double,
+    val sleepScore: Int?,
+    val sleepStartMs: Long?,
+    val sleepEndMs: Long?,
+    val sleepHasStages: Boolean,
+    val asleepMin: Int?,
+    val inBedMin: Int?,
+    val deepMin: Int?,
+    val remMin: Int?,
+    val lightMin: Int?,
+    val awakeMin: Int?,
+    val hrv: Double?,
+    val hrvBase: Double?,
+    val rhr: Double?,
+    val rhrBase: Double?,
+    val steps: Long,
+    val activeKcal: Int,
+    val scoreVersion: Int,
+    val updatedAt: Long,
+    val recoveryCalibrationDays: Int,
+)
+
+@Entity(tableName = "workouts", indices = [Index(value = ["startMs"])])
+data class WorkoutEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val startMs: Long,
+    val endMs: Long,
+    val avgHr: Int?,
+    val maxHr: Int?,
+    val strain: Double,
+    val kcal: Int?,
+)
+
+@Entity(tableName = "sleep_stages", indices = [Index(value = ["date", "startMs"])])
+data class SleepStageEntity(
+    @PrimaryKey val id: String,
+    val sessionId: String,
+    val date: String,
+    val startMs: Long,
+    val endMs: Long,
+    val stage: Int,
+)
+
+@Dao
+interface HealthHistoryDao {
+    @Query("SELECT * FROM daily_metrics WHERE date = :date")
+    suspend fun day(date: String): DailyMetricsEntity?
+
+    @Query("SELECT * FROM daily_metrics WHERE date = :date")
+    fun observeDay(date: String): Flow<DailyMetricsEntity?>
+
+    @Query("SELECT updatedAt FROM daily_metrics WHERE date = :date")
+    suspend fun updatedAt(date: String): Long?
+
+    @Query("SELECT * FROM daily_metrics WHERE date >= :fromDate ORDER BY date ASC")
+    fun observeDailyFrom(fromDate: String): Flow<List<DailyMetricsEntity>>
+
+    @Query("SELECT * FROM workouts WHERE startMs >= :fromMs ORDER BY startMs DESC")
+    suspend fun workoutsFrom(fromMs: Long): List<WorkoutEntity>
+
+    @Query("SELECT * FROM workouts WHERE startMs >= :fromMs ORDER BY startMs DESC")
+    fun observeWorkoutsFrom(fromMs: Long): Flow<List<WorkoutEntity>>
+
+    @Query("SELECT * FROM sleep_stages WHERE date = :date ORDER BY startMs ASC")
+    suspend fun stagesForDate(date: String): List<SleepStageEntity>
+
+    @Query("SELECT * FROM sleep_stages WHERE date = :date ORDER BY startMs ASC")
+    fun observeStagesForDate(date: String): Flow<List<SleepStageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDaily(entry: DailyMetricsEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkouts(entries: List<WorkoutEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSleepStages(entries: List<SleepStageEntity>)
+
+    @Query("DELETE FROM workouts WHERE startMs >= :fromMs AND id NOT IN (:keepIds)")
+    suspend fun deleteWorkoutsFromExcept(fromMs: Long, keepIds: List<String>)
+}
+
+@Database(
+    entities = [
+        FoodEntry::class,
+        SleepHistoryEntry::class,
+        DailyMetricsEntity::class,
+        WorkoutEntity::class,
+        SleepStageEntity::class,
+    ],
+    version = 3,
+    exportSchema = false,
+)
 abstract class PulseDatabase : RoomDatabase() {
     abstract fun foodEntryDao(): FoodEntryDao
     abstract fun sleepHistoryDao(): SleepHistoryDao
+    abstract fun healthHistoryDao(): HealthHistoryDao
 }
 
-private object PulseDatabaseProvider {
+internal object PulseDatabaseProvider {
     @Volatile private var instance: PulseDatabase? = null
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
             .also { instance = it }
     }
@@ -86,6 +193,32 @@ private object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS daily_metrics (" +
+                    "date TEXT NOT NULL PRIMARY KEY, recovery INTEGER, strain REAL NOT NULL, " +
+                    "sleepScore INTEGER, sleepStartMs INTEGER, sleepEndMs INTEGER, sleepHasStages INTEGER NOT NULL, " +
+                    "asleepMin INTEGER, inBedMin INTEGER, deepMin INTEGER, " +
+                    "remMin INTEGER, lightMin INTEGER, awakeMin INTEGER, hrv REAL, rhr REAL, " +
+                    "hrvBase REAL, rhrBase REAL, steps INTEGER NOT NULL, activeKcal INTEGER NOT NULL, scoreVersion INTEGER NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, recoveryCalibrationDays INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS workouts ("+
+                    "id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, startMs INTEGER NOT NULL, " +
+                    "endMs INTEGER NOT NULL, avgHr INTEGER, maxHr INTEGER, strain REAL NOT NULL, kcal INTEGER)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_workouts_startMs ON workouts(startMs)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS sleep_stages (" +
+                    "id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL, date TEXT NOT NULL, " +
+                    "startMs INTEGER NOT NULL, endMs INTEGER NOT NULL, stage INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_sleep_stages_date_startMs ON sleep_stages(date, startMs)")
         }
     }
 }
@@ -130,6 +263,8 @@ class NutritionStore(context: Context) {
         emptyList()
     }
 
+    fun observeAll(): Flow<List<FoodEntry>> = dao.observeAll()
+
     suspend fun all(): List<FoodEntry> {
         migrateLegacyDataIfNeeded()
         return dao.all()
@@ -158,6 +293,20 @@ class SleepHistoryStore(context: Context) {
             .filter { it.second > 0 }
             .map { (date, minutes) -> SleepHistoryEntry(date.toString(), minutes) }
         if (entries.isNotEmpty()) dao.upsertAll(entries)
+    }
+
+    fun observeRecent(days: Int = 14): Flow<List<Pair<java.time.LocalDate, Int>>> {
+        val today = java.time.LocalDate.now()
+        val firstDay = today.minusDays((days - 1).toLong())
+        return dao.observeFromDate(firstDay.toString()).map { stored ->
+            val byDate = stored.associate { entry ->
+                java.time.LocalDate.parse(entry.date) to entry.asleepMin
+            }
+            (days - 1 downTo 0).map { offset ->
+                val date = today.minusDays(offset.toLong())
+                date to (byDate[date] ?: 0)
+            }
+        }
     }
 
     suspend fun recent(days: Int = 14): List<Pair<java.time.LocalDate, Int>> {

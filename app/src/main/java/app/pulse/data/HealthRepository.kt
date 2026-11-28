@@ -82,6 +82,7 @@ class HealthRepository(private val context: Context) {
         var asleep = 0L
         var inBed = 0L
         var staged = false
+        val stageItems = mutableListOf<SleepStageItem>()
         for (r in recs) {
             val total = Duration.between(r.startTime, r.endTime).toMinutes()
             inBed += total
@@ -91,6 +92,7 @@ class HealthRepository(private val context: Context) {
                 staged = true
                 for (s in r.stages) {
                     val m = Duration.between(s.startTime, s.endTime).toMinutes()
+                    stageItems += SleepStageItem(r.metadata.id, s.startTime, s.endTime, s.stage)
                     when (s.stage) {
                         SleepSessionRecord.STAGE_TYPE_DEEP -> {
                             deep += m
@@ -138,6 +140,7 @@ class HealthRepository(private val context: Context) {
             awakeMin = awake.toInt(),
             hasStages = staged,
             score = score,
+            stages = stageItems,
         )
     }
 
@@ -181,6 +184,7 @@ class HealthRepository(private val context: Context) {
             maxHr = bpm.maxOrNull(),
             strain = Scores.strain(Scores.trimp(samples, maxHr)),
             kcal = activeKcal(s.startTime, s.endTime),
+            id = s.metadata.id,
         )
     }
 
@@ -274,7 +278,7 @@ class HealthRepository(private val context: Context) {
         // --- Allenamenti (ultimi 30 giorni, max 15) ---
         val sessions = readAll<ExerciseSessionRecord>(today.minusDays(30).atStartOfDay(zone).toInstant(), now)
             .sortedByDescending { it.startTime }
-            .take(15)
+            .take(HealthHistoryStore.MAX_WORKOUTS_READ)
         val workouts = sessions.map { workoutItem(it, prefs.maxHr) }
 
         val recovery = if (calibrationDays >= 7) {
@@ -296,6 +300,7 @@ class HealthRepository(private val context: Context) {
             recovery = recovery,
             workouts = workouts,
             recoveryCalibrationDays = calibrationDays.coerceAtMost(7),
+            sleepHistoryDetails = summaries.values.toList(),
         )
     }
 }
