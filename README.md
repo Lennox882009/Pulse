@@ -7,7 +7,8 @@ Pulse è un'app Android personale per consultare dati di recupero, sonno, attivi
 - **Oggi**: recupero (0–100), sforzo (0–21), sonno (0–100), HRV, frequenza cardiaca a riposo, passi e calorie attive.
 - **Sonno**: fasi disponibili, efficienza e andamento degli ultimi 7 giorni.
 - **Sport**: sessioni degli ultimi 30 giorni con frequenza cardiaca e stima dello sforzo.
-- **Cibo**: diario locale di calorie e macronutrienti.
+- **Cibo**: diario locale di calorie e macronutrienti, salvato in Room.
+- **Modalità demo**: dati di esempio esplicitamente etichettati, per provare le schermate senza permessi Health Connect.
 - **Coach**: chat facoltativa con Google Gemini. Messaggi e contesto di salute/alimentazione inviati al Coach vengono trasmessi a Google.
 
 Pulse legge i dati da Health Connect. Con Fitbit, i dati già sincronizzati in Health Connect possono essere concessi a Pulse tramite i relativi permessi; disponibilità e frequenza dipendono dalle app e dal dispositivo.
