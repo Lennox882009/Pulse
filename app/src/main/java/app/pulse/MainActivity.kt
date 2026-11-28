@@ -47,6 +47,7 @@ import androidx.health.connect.client.PermissionController
 import app.pulse.ui.C
 import app.pulse.ui.CoachScreen
 import app.pulse.ui.NutritionScreen
+import app.pulse.ui.OnboardingScreen
 import app.pulse.ui.PulseTheme
 import app.pulse.ui.SettingsScreen
 import app.pulse.ui.SleepScreen
@@ -62,7 +63,11 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        setContent { PulseTheme { PulseApp(vm) } }
+        setContent {
+            PulseTheme {
+                if (vm.onboardingDone) PulseApp(vm) else OnboardingScreen(vm)
+            }
+        }
     }
 
     override fun onResume() {

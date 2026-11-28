@@ -64,6 +64,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var settingsRev by mutableIntStateOf(0)
         private set
+    var onboardingDone by mutableStateOf(prefs.onboardingDone)
+        private set
     var sending by mutableStateOf(false)
         private set
     val chat = mutableStateListOf<ChatMessage>()
@@ -204,6 +206,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
         refresh()
         return true
+    }
+
+    fun completeOnboarding(age: Int?, sex: String, heightCm: Int?, weightKg: Float?, goal: String) {
+        if (age != null) prefs.age = age
+        prefs.sex = sex
+        if (heightCm != null) prefs.heightCm = heightCm
+        if (weightKg != null) prefs.weightKg = weightKg
+        prefs.goal = goal
+        prefs.onboardingDone = true
+        onboardingDone = true
+        settingsRev++
+        refresh(force = true)
+    }
+
+    /** Riapre la guida iniziale (e il profilo) senza cancellare nulla. */
+    fun restartOnboarding() {
+        onboardingDone = false
     }
 
     // ---------- Coach AI ----------

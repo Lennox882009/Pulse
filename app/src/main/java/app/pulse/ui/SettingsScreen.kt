@@ -70,6 +70,10 @@ fun SettingsScreen(
         OutlinedTextField(maxHr, { maxHr = it.filter(Char::isDigit) }, label = { Text("FC massima manuale (bpm, facoltativa)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Automatica: ${p.maxHr}") })
         OutlinedTextField(sleep, { sleep = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Obiettivo sonno (ore)") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth())
 
+        OutlinedButton(onClick = { vm.restartOnboarding(); onDone() }) {
+            Text("Modifica profilo e rivedi la guida", color = C.text)
+        }
+
         SectionTitle("Obiettivi nutrizione")
         OutlinedTextField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
