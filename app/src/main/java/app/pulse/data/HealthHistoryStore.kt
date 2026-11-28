@@ -14,7 +14,8 @@ class HealthHistoryStore(context: Context) {
     private val database = PulseDatabaseProvider.get(context.applicationContext)
     private val dao = database.healthHistoryDao()
 
-    suspend fun saveSnapshot(date: LocalDate, metrics: DayMetrics) {
+    /** [pruneWorkouts] = false per l'importazione storica: non deve cancellare allenamenti di altri giorni. */
+    suspend fun saveSnapshot(date: LocalDate, metrics: DayMetrics, pruneWorkouts: Boolean = true) {
         val zone = ZoneId.systemDefault()
         val sleep = metrics.sleep
         val daily = DailyMetricsEntity(
@@ -72,14 +73,16 @@ class HealthHistoryStore(context: Context) {
             dao.upsertDaily(daily)
             if (workouts.isNotEmpty()) {
                 dao.upsertWorkouts(workouts)
-                // Rimuove gli allenamenti cancellati da Health Connect dentro l'intervallo letto.
-                // Con una lista vuota non si cancella nulla: un permesso revocato non deve svuotare lo storico.
-                val windowStart = if (workouts.size >= MAX_WORKOUTS_READ) {
-                    workouts.minOf { it.startMs }
-                } else {
-                    workoutStart(date)
+                if (pruneWorkouts) {
+                    // Rimuove gli allenamenti cancellati da Health Connect dentro l'intervallo letto.
+                    // Con una lista vuota non si cancella nulla: un permesso revocato non deve svuotare lo storico.
+                    val windowStart = if (workouts.size >= MAX_WORKOUTS_READ) {
+                        workouts.minOf { it.startMs }
+                    } else {
+                        workoutStart(date)
+                    }
+                    dao.deleteWorkoutsFromExcept(windowStart, workouts.map { it.id })
                 }
-                dao.deleteWorkoutsFromExcept(windowStart, workouts.map { it.id })
             }
             if (stages.isNotEmpty()) dao.upsertSleepStages(stages)
         }

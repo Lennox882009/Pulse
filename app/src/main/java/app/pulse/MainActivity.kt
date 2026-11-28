@@ -104,6 +104,9 @@ fun PulseApp(vm: MainViewModel) {
         }
         vm.refresh()
     }
+    val historyPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { vm.startHistoryImport() }
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { vm.refresh() }
@@ -168,6 +171,13 @@ fun PulseApp(vm: MainViewModel) {
                     onDone = { showSettings = false },
                     onRequestCalendarPermission = {
                         calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                    onRequestHistoryPermission = {
+                        if (vm.historyReadFeatureAvailable()) {
+                            historyPermissionLauncher.launch(
+                                setOf(androidx.health.connect.client.permission.HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY),
+                            )
+                        }
                     },
                     onRequestBackgroundPermission = {
                         if (vm.backgroundReadFeatureAvailable()) {
