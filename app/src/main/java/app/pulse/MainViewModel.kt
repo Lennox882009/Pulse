@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse.data.CalendarEvent
+import app.pulse.data.CalendarRepository
 import app.pulse.data.ChatMessage
 import app.pulse.data.DayMetrics
 import app.pulse.data.DemoData
@@ -27,6 +29,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
     private val store = NutritionStore(app)
+    private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
 
@@ -39,6 +42,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf<String?>(null)
         private set
     var food by mutableStateOf<List<FoodEntry>>(emptyList())
+        private set
+    var upcomingEvents by mutableStateOf<List<CalendarEvent>>(emptyList())
+        private set
+    var calendarStatus by mutableStateOf("")
         private set
     var settingsRev by mutableIntStateOf(0)
         private set
@@ -62,6 +69,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         error = null
     }
 
+    fun hasCalendarPermission(): Boolean = calendarRepository.hasReadPermission()
+
+    private suspend fun refreshCalendar() {
+        if (!prefs.calendarEnabled) {
+            upcomingEvents = emptyList()
+            calendarStatus = ""
+            return
+        }
+        if (!calendarRepository.hasReadPermission()) {
+            upcomingEvents = emptyList()
+            calendarStatus = "Concedi il permesso di leggere il calendario nelle Impostazioni di Pulse."
+            return
+        }
+        try {
+            upcomingEvents = calendarRepository.upcomingEvents()
+            calendarStatus = if (upcomingEvents.isEmpty()) "Nessun evento nelle prossime 24 ore." else ""
+        } catch (_: Exception) {
+            upcomingEvents = emptyList()
+            calendarStatus = "Impossibile leggere il calendario. Verifica il permesso e aggiorna."
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
             loading = true
@@ -78,6 +107,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 error = e.message ?: "Errore nella lettura dei dati"
             }
+            refreshCalendar()
             loading = false
         }
     }
@@ -130,6 +160,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.fatGoal = fat
         prefs.geminiKey = key.trim()
         prefs.geminiModel = model.trim().ifBlank { "gemini-flash-latest" }
+        prefs.calendarEnabled = calendarEnabled
         settingsRev++
         refresh()
     }
