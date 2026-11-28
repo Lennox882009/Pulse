@@ -9,11 +9,12 @@ Pulse è un'app Android personale per consultare dati di recupero, sonno, attivi
 - **Sport**: sessioni degli ultimi 30 giorni con frequenza cardiaca e stima dello sforzo.
 - **Cibo**: diario locale di calorie e macronutrienti, salvato in Room.
 - **Modalità demo**: dati di esempio esplicitamente etichettati, per provare le schermate senza permessi Health Connect.
+- **Calendario facoltativo**: fino a 10 eventi delle successive 24 ore, in sola lettura e solo dopo averlo attivato e concesso il permesso Android.
 - **Coach**: chat facoltativa con Google Gemini. Messaggi e contesto di salute/alimentazione inviati al Coach vengono trasmessi a Google.
 
 Pulse legge i dati da Health Connect. Con Fitbit, i dati già sincronizzati in Health Connect possono essere concessi a Pulse tramite i relativi permessi; disponibilità e frequenza dipendono dalle app e dal dispositivo.
 
-I dati di salute vengono letti sul dispositivo. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini è salvata localmente nell'app.
+I dati di salute e il calendario vengono letti sul dispositivo. Il calendario è disattivato per impostazione predefinita e Pulse non modifica né invia gli eventi. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini è salvata localmente nell'app.
 
 ## Installazione
 
