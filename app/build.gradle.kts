@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseSigningValues = mapOf(
+    "PULSE_KEYSTORE_PATH" to providers.environmentVariable("PULSE_KEYSTORE_PATH").orNull,
+    "PULSE_KEYSTORE_PASSWORD" to providers.environmentVariable("PULSE_KEYSTORE_PASSWORD").orNull,
+    "PULSE_KEY_ALIAS" to providers.environmentVariable("PULSE_KEY_ALIAS").orNull,
+    "PULSE_KEY_PASSWORD" to providers.environmentVariable("PULSE_KEY_PASSWORD").orNull,
+)
+
 android {
     namespace = "app.pulse"
     compileSdk = 36
@@ -12,13 +19,28 @@ android {
         applicationId = "app.pulse"
         minSdk = 34
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.environmentVariable("PULSE_VERSION_CODE").orNull?.toIntOrNull() ?: 1
+        versionName = providers.environmentVariable("PULSE_VERSION_NAME").orNull ?: "1.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            releaseSigningValues["PULSE_KEYSTORE_PATH"]?.let { storeFile = file(it) }
+            storePassword = releaseSigningValues["PULSE_KEYSTORE_PASSWORD"].orEmpty()
+            keyAlias = releaseSigningValues["PULSE_KEY_ALIAS"].orEmpty()
+            keyPassword = releaseSigningValues["PULSE_KEY_PASSWORD"].orEmpty()
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
@@ -48,4 +70,25 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.health.connect:connect-client:1.1.0-rc01")
+}
+
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    doLast {
+        val missing = releaseSigningValues.filterValues { it.isNullOrBlank() }.keys
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release signing is not configured. Missing environment variables: ${missing.joinToString()}",
+            )
+        }
+        val keystorePath = releaseSigningValues.getValue("PULSE_KEYSTORE_PATH")!!
+        if (!file(keystorePath).isFile) {
+            throw GradleException("Release keystore does not exist at PULSE_KEYSTORE_PATH.")
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name.startsWith("assembleRelease") || name.startsWith("bundleRelease")) {
+        dependsOn(validateReleaseSigning)
+    }
 }
