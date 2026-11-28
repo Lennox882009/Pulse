@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        vm.ensureBackgroundSync()
         vm.refresh()
     }
 }
@@ -90,6 +91,14 @@ fun PulseApp(vm: MainViewModel) {
         PermissionController.createRequestPermissionResultContract(),
     ) { vm.refresh() }
     val requestPermissions: () -> Unit = { launcher.launch(vm.permissions) }
+    val backgroundPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (androidx.health.connect.client.permission.HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted) {
+            vm.ensureBackgroundSync()
+        }
+        vm.refresh()
+    }
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { vm.refresh() }
@@ -154,6 +163,13 @@ fun PulseApp(vm: MainViewModel) {
                     onDone = { showSettings = false },
                     onRequestCalendarPermission = {
                         calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                    onRequestBackgroundPermission = {
+                        if (vm.backgroundReadFeatureAvailable()) {
+                            backgroundPermissionLauncher.launch(
+                                setOf(androidx.health.connect.client.permission.HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND),
+                            )
+                        }
                     },
                 )
             } else {

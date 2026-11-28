@@ -29,11 +29,18 @@ enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
+    private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
+
+    fun backgroundReadFeatureAvailable(): Boolean = repo.backgroundReadFeatureAvailable()
+
+    fun ensureBackgroundSync() {
+        viewModelScope.launch { HealthSyncScheduler.ensureScheduled(appContext) }
+    }
 
     var status by mutableStateOf(HcStatus.CHECKING)
         private set

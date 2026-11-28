@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,7 +31,12 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermission: () -> Unit) {
+fun SettingsScreen(
+    vm: MainViewModel,
+    onDone: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onRequestBackgroundPermission: () -> Unit,
+) {
     val p = vm.prefs
     var age by remember { mutableStateOf(p.age.toString()) }
     var maxHr by remember { mutableStateOf(p.maxHrOverride?.toString().orEmpty()) }
@@ -43,6 +49,11 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
     var model by remember { mutableStateOf(p.geminiModel) }
     var calendarEnabled by remember { mutableStateOf(p.calendarEnabled) }
     var saveError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val syncPrefs = remember { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE) }
+    val lastSync = syncPrefs.getLong("last_success_ms", 0L)
+    val lastError = syncPrefs.getString("last_error", null)
+    val changedRecords = syncPrefs.getInt("last_change_count", 0)
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 
@@ -64,6 +75,34 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
         OutlinedTextField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+
+        SectionTitle("Sincronizzazione Health Connect")
+        Text(
+            "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        Text(
+            if (lastSync > 0L) {
+                val time = java.time.Instant.ofEpochMilli(lastSync)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+                "Ultimo aggiornamento in background: $time · modifiche Health Connect: $changedRecords"
+            } else {
+                "Nessun aggiornamento in background riuscito."
+            },
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        lastError?.let {
+            Text("Ultimo errore tecnico: $it", color = C.warn, fontSize = 12.sp)
+        }
+        OutlinedButton(
+            onClick = onRequestBackgroundPermission,
+            enabled = vm.backgroundReadFeatureAvailable(),
+        ) {
+            Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
+        }
 
         SectionTitle("Calendario (facoltativo)")
         Row(

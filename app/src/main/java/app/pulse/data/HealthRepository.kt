@@ -2,6 +2,7 @@ package app.pulse.data
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -38,8 +39,18 @@ class HealthRepository(private val context: Context) {
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
+    fun backgroundReadFeatureAvailable(): Boolean = runCatching {
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }.getOrDefault(false)
+
     suspend fun hasAnyPermission(): Boolean =
         client.permissionController.getGrantedPermissions().any { it in permissions }
+
+    suspend fun hasBackgroundReadPermission(): Boolean = runCatching {
+        HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in
+            client.permissionController.getGrantedPermissions()
+    }.getOrDefault(false)
 
     private suspend inline fun <reified T : Record> readAll(start: Instant, end: Instant): List<T> {
         val out = mutableListOf<T>()
