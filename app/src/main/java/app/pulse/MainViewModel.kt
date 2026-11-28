@@ -26,6 +26,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** Passi, calorie e sforzo cambiano durante la giornata: oltre questa età si rilegge Health Connect. */
+private const val LIVE_DATA_MAX_AGE_MS = 10 * 60 * 1000L
+
 enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -130,7 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     status = HcStatus.NEEDS_PERMISSION
                 } else {
                     status = HcStatus.READY
-                    val fresh = healthHistoryStore.isFresh(today, 6 * 60 * 60 * 1000L)
+                    val fresh = healthHistoryStore.isFresh(today, LIVE_DATA_MAX_AGE_MS)
                     if (force || cached == null || !fresh) {
                         val loaded = repo.load(prefs)
                         sleepHistoryStore.save(loaded.sleepHistory)

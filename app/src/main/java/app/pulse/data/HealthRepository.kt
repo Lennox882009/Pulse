@@ -278,7 +278,7 @@ class HealthRepository(private val context: Context) {
         // --- Allenamenti (ultimi 30 giorni, max 15) ---
         val sessions = readAll<ExerciseSessionRecord>(today.minusDays(30).atStartOfDay(zone).toInstant(), now)
             .sortedByDescending { it.startTime }
-            .take(15)
+            .take(HealthHistoryStore.MAX_WORKOUTS_READ)
         val workouts = sessions.map { workoutItem(it, prefs.maxHr) }
 
         val recovery = if (calibrationDays >= 7) {
