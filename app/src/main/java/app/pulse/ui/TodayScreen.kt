@@ -60,6 +60,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
                 StatTile("Passi", "%,d".format(m.steps), null, Modifier.weight(1f))
                 StatTile("Calorie attive", "${m.activeKcal} kcal", null, Modifier.weight(1f))
             }
+            TrendCard(vm.history)
             if (m.recoveryCalibrationDays in 1..6) {
                 Text(
                     "Recupero in calibrazione: ${m.recoveryCalibrationDays}/7 giorni con dati personali.",
