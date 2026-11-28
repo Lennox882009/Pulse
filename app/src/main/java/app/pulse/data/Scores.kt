@@ -10,6 +10,13 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+data class SleepStageItem(
+    val sessionId: String,
+    val start: Instant,
+    val end: Instant,
+    val stage: Int,
+)
+
 data class SleepSummary(
     val start: Instant,
     val end: Instant,
@@ -21,6 +28,7 @@ data class SleepSummary(
     val awakeMin: Int,
     val hasStages: Boolean,
     val score: Int,
+    val stages: List<SleepStageItem> = emptyList(),
 )
 
 data class WorkoutItem(
@@ -31,6 +39,7 @@ data class WorkoutItem(
     val maxHr: Int?,
     val strain: Double,
     val kcal: Int?,
+    val id: String = start.toString(),
 )
 
 data class DayMetrics(
