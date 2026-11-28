@@ -3,7 +3,10 @@ package app.pulse.data
 import android.content.Context
 
 class Prefs(context: Context) {
-    private val sp = context.getSharedPreferences("pulse", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val sp = appContext.getSharedPreferences("pulse", Context.MODE_PRIVATE)
+    private val secureSp = appContext.getSharedPreferences("pulse_secure", Context.MODE_PRIVATE)
+    private val apiKeyCipher = GeminiApiKeyCipher()
 
     var age: Int
         get() = sp.getInt("age", 30)
@@ -34,12 +37,54 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()
 
     var geminiKey: String
-        get() = sp.getString("geminiKey", "") ?: ""
-        set(v) = sp.edit().putString("geminiKey", v).apply()
+        get() = readGeminiKey()
+        set(v) {
+            setGeminiKey(v)
+        }
 
     var geminiModel: String
         get() = sp.getString("geminiModel", "gemini-flash-latest") ?: "gemini-flash-latest"
         set(v) = sp.edit().putString("geminiModel", v).apply()
 
+    private fun readGeminiKey(): String {
+        val encrypted = secureSp.getString(ENCRYPTED_API_KEY, null)
+        if (!encrypted.isNullOrBlank()) {
+            val plaintext = runCatching { apiKeyCipher.decrypt(encrypted) }.getOrDefault("")
+            if (plaintext.isNotEmpty()) sp.edit().remove(LEGACY_API_KEY).commit()
+            return plaintext
+        }
+
+        // Upgrade path: encrypt the old SharedPreferences value before removing it.
+        val legacy = sp.getString(LEGACY_API_KEY, null).orEmpty()
+        if (legacy.isBlank()) return ""
+        return runCatching {
+            val saved = secureSp.edit().putString(ENCRYPTED_API_KEY, apiKeyCipher.encrypt(legacy)).commit()
+            if (!saved) return ""
+            sp.edit().remove(LEGACY_API_KEY).commit()
+            legacy
+        }.getOrDefault("")
+    }
+
+    /**
+     * Returns false when Android Keystore cannot protect the key. In that case the
+     * cleartext value is not written and any existing value remains untouched.
+     */
+    fun setGeminiKey(value: String): Boolean {
+        if (value.isBlank()) {
+            val removed = secureSp.edit().remove(ENCRYPTED_API_KEY).commit()
+            sp.edit().remove(LEGACY_API_KEY).commit()
+            return removed
+        }
+        val encrypted = runCatching { apiKeyCipher.encrypt(value) }.getOrNull() ?: return false
+        if (!secureSp.edit().putString(ENCRYPTED_API_KEY, encrypted).commit()) return false
+        sp.edit().remove(LEGACY_API_KEY).commit()
+        return true
+    }
+
     val maxHr: Int get() = 220 - age
+
+    private companion object {
+        const val ENCRYPTED_API_KEY = "geminiKeyEncrypted"
+        const val LEGACY_API_KEY = "geminiKey"
+    }
 }

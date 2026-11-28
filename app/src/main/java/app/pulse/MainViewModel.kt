@@ -159,7 +159,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.proteinGoal = protein
         prefs.carbsGoal = carbs
         prefs.fatGoal = fat
-        prefs.geminiKey = key.trim()
+        if (!prefs.setGeminiKey(key.trim())) {
+            error = "Non è stato possibile cifrare la chiave Gemini su questo dispositivo. La chiave non è stata modificata."
+        }
         prefs.geminiModel = model.trim().ifBlank { "gemini-flash-latest" }
         prefs.calendarEnabled = calendarEnabled
         settingsRev++
