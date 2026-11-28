@@ -70,7 +70,17 @@ class HealthHistoryStore(context: Context) {
         }
         database.withTransaction {
             dao.upsertDaily(daily)
-            if (workouts.isNotEmpty()) dao.upsertWorkouts(workouts)
+            if (workouts.isNotEmpty()) {
+                dao.upsertWorkouts(workouts)
+                // Rimuove gli allenamenti cancellati da Health Connect dentro l'intervallo letto.
+                // Con una lista vuota non si cancella nulla: un permesso revocato non deve svuotare lo storico.
+                val windowStart = if (workouts.size >= MAX_WORKOUTS_READ) {
+                    workouts.minOf { it.startMs }
+                } else {
+                    workoutStart(date)
+                }
+                dao.deleteWorkoutsFromExcept(windowStart, workouts.map { it.id })
+            }
             if (stages.isNotEmpty()) dao.upsertSleepStages(stages)
         }
     }
@@ -182,5 +192,8 @@ class HealthHistoryStore(context: Context) {
 
     companion object {
         const val CURRENT_SCORE_VERSION = 2
+
+        /** Numero massimo di allenamenti restituiti da HealthRepository.load. */
+        const val MAX_WORKOUTS_READ = 15
     }
 }

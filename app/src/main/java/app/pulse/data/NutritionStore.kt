@@ -154,6 +154,9 @@ interface HealthHistoryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSleepStages(entries: List<SleepStageEntity>)
+
+    @Query("DELETE FROM workouts WHERE startMs >= :fromMs AND id NOT IN (:keepIds)")
+    suspend fun deleteWorkoutsFromExcept(fromMs: Long, keepIds: List<String>)
 }
 
 @Database(
