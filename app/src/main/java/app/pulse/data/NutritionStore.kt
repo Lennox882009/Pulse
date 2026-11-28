@@ -124,6 +124,9 @@ interface HealthHistoryDao {
     @Query("SELECT * FROM daily_metrics WHERE date = :date")
     suspend fun day(date: String): DailyMetricsEntity?
 
+    @Query("SELECT * FROM daily_metrics WHERE date = :date")
+    fun observeDay(date: String): Flow<DailyMetricsEntity?>
+
     @Query("SELECT updatedAt FROM daily_metrics WHERE date = :date")
     suspend fun updatedAt(date: String): Long?
 
@@ -133,8 +136,14 @@ interface HealthHistoryDao {
     @Query("SELECT * FROM workouts WHERE startMs >= :fromMs ORDER BY startMs DESC")
     suspend fun workoutsFrom(fromMs: Long): List<WorkoutEntity>
 
+    @Query("SELECT * FROM workouts WHERE startMs >= :fromMs ORDER BY startMs DESC")
+    fun observeWorkoutsFrom(fromMs: Long): Flow<List<WorkoutEntity>>
+
     @Query("SELECT * FROM sleep_stages WHERE date = :date ORDER BY startMs ASC")
     suspend fun stagesForDate(date: String): List<SleepStageEntity>
+
+    @Query("SELECT * FROM sleep_stages WHERE date = :date ORDER BY startMs ASC")
+    fun observeStagesForDate(date: String): Flow<List<SleepStageEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDaily(entry: DailyMetricsEntity)
@@ -195,7 +204,7 @@ internal object PulseDatabaseProvider {
                     "updatedAt INTEGER NOT NULL, recoveryCalibrationDays INTEGER NOT NULL)",
             )
             db.execSQL(
-                "CREATE TABLE IF NOT EXISTS workouts (" +
+                "CREATE TABLE IF NOT EXISTS workouts ("+
                     "id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, startMs INTEGER NOT NULL, " +
                     "endMs INTEGER NOT NULL, avgHr INTEGER, maxHr INTEGER, strain REAL NOT NULL, kcal INTEGER)",
             )
@@ -204,6 +213,7 @@ internal object PulseDatabaseProvider {
                     "id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL, date TEXT NOT NULL, " +
                     "startMs INTEGER NOT NULL, endMs INTEGER NOT NULL, stage INTEGER NOT NULL)",
             )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_sleep_stages_date_startMs ON sleep_stages(date, startMs)")
         }
     }
 }
