@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.pulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +67,18 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        SectionTitle("Aspetto")
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeModes.all.forEach { (key, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = vm.themeMode == key,
+                    onClick = { vm.setThemeMode(key) },
+                    label = { Text(label) },
+                )
+            }
+        }
+        Text("I colori dinamici seguono lo sfondo del telefono (Material You).", color = C.dim, fontSize = 12.sp)
+
         SectionTitle("Profilo")
         OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Eta") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         Text("Per impostazione predefinita uso Tanaka (208 - 0,7 × età). Puoi lasciare vuoto o inserire un valore misurato.", color = C.dim, fontSize = 12.sp)

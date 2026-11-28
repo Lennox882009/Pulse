@@ -68,6 +68,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var settingsRev by mutableIntStateOf(0)
         private set
+    var themeMode by mutableStateOf(prefs.themeMode)
+        private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
         private set
     /** Giorno mostrato nelle schede; null = oggi. */
@@ -272,6 +274,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
         refresh()
         return true
+    }
+
+    fun setThemeMode(mode: String) {
+        prefs.themeMode = mode
+        themeMode = mode
     }
 
     fun completeOnboarding(age: Int?, sex: String, heightCm: Int?, weightKg: Float?, goal: String) {

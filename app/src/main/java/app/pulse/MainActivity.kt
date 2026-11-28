@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
-            PulseTheme {
+            PulseTheme(vm.themeMode) {
                 if (vm.onboardingDone) PulseApp(vm) else OnboardingScreen(vm)
             }
         }
@@ -235,11 +235,17 @@ private fun MainTabs(
     requestPermissions: () -> Unit,
     onOpenDetail: (TrendMetric) -> Unit,
 ) {
-    when (tab) {
-        0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
-        1 -> SleepScreen(vm, requestPermissions)
-        2 -> WorkoutsScreen(vm, requestPermissions)
-        3 -> NutritionScreen(vm)
-        else -> CoachScreen(vm)
+    androidx.compose.animation.AnimatedContent(
+        targetState = tab,
+        transitionSpec = { androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut() },
+        label = "tabs",
+    ) { t ->
+        when (t) {
+            0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
+            1 -> SleepScreen(vm, requestPermissions)
+            2 -> WorkoutsScreen(vm, requestPermissions)
+            3 -> NutritionScreen(vm)
+            else -> CoachScreen(vm)
+        }
     }
 }
