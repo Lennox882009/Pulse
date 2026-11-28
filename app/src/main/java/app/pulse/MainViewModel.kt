@@ -151,6 +151,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fat: Int,
         key: String,
         model: String,
+        calendarEnabled: Boolean,
     ) {
         prefs.age = age
         prefs.sleepTargetH = sleepH
