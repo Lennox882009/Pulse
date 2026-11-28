@@ -1,26 +1,46 @@
 # Pulse
 
-App Android ispirata ai tracker di recupero/sforzo/sonno. Kotlin + Jetpack Compose, minSdk 34 (Android 14+).
+Pulse è un'app Android personale per consultare dati di recupero, sonno, attività fisica e alimentazione. È sviluppata in Kotlin e Jetpack Compose e richiede Android 14 o successivo.
 
-## Funzioni
-- **Oggi**: Recupero (0-100), Sforzo (0-21), Sonno (0-100), HRV, FC a riposo, passi, calorie attive
-- **Sonno**: fasi (profondo/REM/leggero), efficienza, ultimi 7 giorni
-- **Sport**: sessioni degli ultimi 30 giorni con FC e sforzo
-- **Cibo**: diario calorie e macro con obiettivi
-- **Coach**: chat con Gemini (chiave gratuita) che conosce i tuoi dati
+## Funzioni attuali
 
-I dati arrivano da Health Connect (Samsung Health, Garmin, Fitbit, Oura, Pixel Watch...). Restano sul telefono; solo i messaggi al Coach vanno a Google.
+- **Oggi**: recupero (0–100), sforzo (0–21), sonno (0–100), HRV, frequenza cardiaca a riposo, passi e calorie attive.
+- **Sonno**: fasi disponibili, efficienza e andamento degli ultimi 7 giorni.
+- **Sport**: sessioni degli ultimi 30 giorni con frequenza cardiaca e stima dello sforzo.
+- **Cibo**: diario locale di calorie e macronutrienti.
+- **Coach**: chat facoltativa con Google Gemini. Messaggi e contesto di salute/alimentazione inviati al Coach vengono trasmessi a Google.
 
-## Come ottenere l'APK (GitHub Actions)
-1. Crea un repository su GitHub e carica tutto il contenuto di questa cartella (compresa `.github`).
-2. Apri la scheda **Actions** > **Build APK** > **Run workflow** (parte anche a ogni push).
-3. A fine build scarica l'artifact **pulse-apk** (zip con `app-debug.apk`).
-4. Copia l'APK sul telefono e installalo (abilita "Installa app sconosciute").
+Pulse legge i dati da Health Connect. Con Fitbit, i dati già sincronizzati in Health Connect possono essere concessi a Pulse tramite i relativi permessi; disponibilità e frequenza dipendono dalle app e dal dispositivo.
 
-In alternativa: apri la cartella in Android Studio e usa Build > Build APK(s).
+I dati di salute vengono letti sul dispositivo. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini è salvata localmente nell'app.
 
-## Coach AI
-Crea una chiave su https://aistudio.google.com/apikey e incollala in Impostazioni. Il modello predefinito e `gemini-flash-latest`; puoi cambiarlo nelle Impostazioni.
+## Installazione
 
-## Nota sui punteggi
-Recupero, Sforzo e Sonno usano formule semplici e trasparenti (vedi `data/Scores.kt`): sono stime, non dispositivi medici.
+Scarica l'APK firmato dalla [pagina Releases](https://github.com/Lennox882009/Pulse/releases). Consenti l'installazione da questa fonte quando Android lo chiede, poi apri Pulse e concedi i permessi Health Connect desiderati.
+
+Gli APK di debug sono disponibili come artifact delle esecuzioni GitHub Actions; non sono adatti a sostituire un'installazione firmata con la release.
+
+## Sviluppo
+
+Apri il repository in Android Studio con JDK 17. Per compilare e avviare i test unitari:
+
+```powershell
+gradle :app:assembleDebug :app:testDebugUnitTest
+```
+
+Ogni push su `main`/`master` e ogni pull request verso questi rami compila l'app e avvia i test unitari. Per creare una release firmata, configura nei GitHub Actions secrets:
+
+- `PULSE_KEYSTORE_BASE64`
+- `PULSE_KEYSTORE_PASSWORD`
+- `PULSE_KEY_ALIAS`
+- `PULSE_KEY_PASSWORD`
+
+La pubblicazione di un tag nel formato `vMAJOR.MINOR.PATCH` genera l'APK firmato della release.
+
+## Coach Gemini
+
+Crea una chiave API in Google AI Studio e inseriscila in Impostazioni. Il modello si configura lì. Un errore del Coach può dipendere da chiave, modello, quota o rete; non condividere la chiave nei report o negli screenshot.
+
+## Punteggi
+
+Recupero, sforzo e sonno sono stime basate su formule trasparenti in `app/src/main/java/app/pulse/data/Scores.kt`. Non sono misurazioni cliniche né dispositivi medici.
