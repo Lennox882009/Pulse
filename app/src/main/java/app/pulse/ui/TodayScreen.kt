@@ -93,6 +93,8 @@ private fun ThreeRings(m: DayMetrics) {
                 progress = (rec ?: 0) / 100f,
                 color = rec?.let { C.recoveryColor(it) } ?: C.dim,
                 value = if (calibrating) "--" else rec?.let { "$it%" } ?: "--",
+                number = if (calibrating) null else rec?.toFloat(),
+                format = { "${it.toInt()}%" },
                 caption = if (calibrating) "in calibrazione" else rec?.let { Scores.recoveryLabel(it) } ?: "",
             )
             RingItem(
@@ -100,6 +102,8 @@ private fun ThreeRings(m: DayMetrics) {
                 progress = (m.strain / 21.0).toFloat(),
                 color = C.strain,
                 value = "%.1f".format(m.strain),
+                number = m.strain.toFloat(),
+                format = { "%.1f".format(it) },
                 caption = "su 21",
             )
             val sl = m.sleep
@@ -108,6 +112,8 @@ private fun ThreeRings(m: DayMetrics) {
                 progress = (sl?.score ?: 0) / 100f,
                 color = C.sleep,
                 value = sl?.score?.toString() ?: "--",
+                number = sl?.score?.toFloat(),
+                format = { it.toInt().toString() },
                 caption = sl?.let { fmtMin(it.asleepMin) } ?: "",
             )
         }
@@ -115,10 +121,20 @@ private fun ThreeRings(m: DayMetrics) {
 }
 
 @Composable
-private fun RingItem(label: String, progress: Float, color: Color, value: String, caption: String) {
+private fun RingItem(
+    label: String,
+    progress: Float,
+    color: Color,
+    value: String,
+    caption: String,
+    number: Float? = null,
+    format: (Float) -> String = { it.toString() },
+) {
+    val counted = number?.let { rememberSpringValue(it, "today-num-$label") }
+    val shownValue = if (counted != null) format(counted) else value
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp) {
-            Text(value, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp, animationId = "today-ring-$label") {
+            Text(shownValue, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
         Text(label, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
