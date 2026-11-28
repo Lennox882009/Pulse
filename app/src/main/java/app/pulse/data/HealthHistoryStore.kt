@@ -56,12 +56,12 @@ class HealthHistoryStore(context: Context) {
         val allSleep = (metrics.sleepHistoryDetails + listOfNotNull(sleep))
             .distinctBy { it.start to it.end }
         val stages = allSleep.flatMap { summary ->
+            val dateForSession = summary.end.atZone(zone).toLocalDate().toString()
             summary.stages.map { item ->
-                val dateForStage = item.end.atZone(zone).toLocalDate().toString()
                 SleepStageEntity(
                     id = "${item.sessionId}:${item.start.toEpochMilli()}",
                     sessionId = item.sessionId,
-                    date = dateForStage,
+                    date = dateForSession,
                     startMs = item.start.toEpochMilli(),
                     endMs = item.end.toEpochMilli(),
                     stage = item.stage,
