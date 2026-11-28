@@ -3,6 +3,7 @@ package app.pulse
 import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.togetherWith
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
