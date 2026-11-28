@@ -69,6 +69,11 @@ class HealthHistoryStore(context: Context) {
         }
     }
 
+    suspend fun isFresh(date: LocalDate, maxAgeMillis: Long): Boolean {
+        val updatedAt = dao.updatedAt(date.toString()) ?: return false
+        return System.currentTimeMillis() - updatedAt in 0..maxAgeMillis
+    }
+
     suspend fun loadDay(
         date: LocalDate,
         sleepHistory: List<Pair<LocalDate, Int>>,
