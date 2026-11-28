@@ -17,6 +17,7 @@ import app.pulse.data.FoodEntry
 import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
 import app.pulse.data.NutritionStore
+import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
 import kotlinx.coroutines.launch
