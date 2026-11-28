@@ -18,6 +18,7 @@ import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.NutritionStore
+import app.pulse.data.DailyPoint
 import app.pulse.data.HistoryImporter
 import app.pulse.data.ImportProgress
 import app.pulse.data.SleepHistoryStore
@@ -29,6 +30,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Passi, calorie e sforzo cambiano durante la giornata: oltre questa età si rilegge Health Connect. */
+private const val HISTORY_DAYS = 90
 private const val LIVE_DATA_MAX_AGE_MS = 10 * 60 * 1000L
 
 enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
@@ -68,6 +70,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
         private set
+    var history by mutableStateOf<List<DailyPoint>>(emptyList())
+        private set
     var importProgress by mutableStateOf<ImportProgress?>(null)
         private set
     var importRunning by mutableStateOf(false)
@@ -83,6 +87,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             healthHistoryStore.observeDay(LocalDate.now(ZoneId.systemDefault())).collect { cached ->
                 if (cached != null) metrics = cached
             }
+        }
+        viewModelScope.launch {
+            healthHistoryStore.observeDaily(HISTORY_DAYS).collect { history = it }
         }
         viewModelScope.launch {
             sleepHistoryStore.observeRecent().collect { history ->

@@ -9,6 +9,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** Valori di un giorno usati dai grafici. */
+data class DailyPoint(
+    val date: LocalDate,
+    val recovery: Int?,
+    val strain: Double,
+    val sleepScore: Int?,
+    val asleepMin: Int?,
+    val hrv: Double?,
+    val rhr: Double?,
+    val steps: Long,
+)
+
 /** Persistent Health Connect snapshots, workout sessions and sleep stages. */
 class HealthHistoryStore(context: Context) {
     private val database = PulseDatabaseProvider.get(context.applicationContext)
@@ -85,6 +97,25 @@ class HealthHistoryStore(context: Context) {
                 }
             }
             if (stages.isNotEmpty()) dao.upsertSleepStages(stages)
+        }
+    }
+
+    /** Serie giornaliera degli ultimi [days] giorni (solo i giorni con dati), aggiornata in tempo reale. */
+    fun observeDaily(days: Int): Flow<List<DailyPoint>> {
+        val first = LocalDate.now().minusDays((days - 1).toLong()).toString()
+        return dao.observeDailyFrom(first).map { rows ->
+            rows.map { r ->
+                DailyPoint(
+                    date = LocalDate.parse(r.date),
+                    recovery = r.recovery,
+                    strain = r.strain,
+                    sleepScore = r.sleepScore,
+                    asleepMin = r.asleepMin,
+                    hrv = r.hrv,
+                    rhr = r.rhr,
+                    steps = r.steps,
+                )
+            }
         }
     }
 
