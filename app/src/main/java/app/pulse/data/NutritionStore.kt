@@ -74,19 +74,22 @@ class NutritionStore(context: Context) {
     }
 
     private fun readLegacyFile(): List<FoodEntry> = try {
-        if (!legacyFile.exists()) return emptyList()
-        val arr = JSONArray(legacyFile.readText())
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            FoodEntry(
-                id = o.getLong("id"),
-                name = o.getString("name"),
-                kcal = o.getInt("kcal"),
-                protein = o.getInt("protein"),
-                carbs = o.getInt("carbs"),
-                fat = o.getInt("fat"),
-                time = o.getLong("time"),
-            )
+        if (!legacyFile.exists()) {
+            emptyList()
+        } else {
+            val arr = JSONArray(legacyFile.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                FoodEntry(
+                    id = o.getLong("id"),
+                    name = o.getString("name"),
+                    kcal = o.getInt("kcal"),
+                    protein = o.getInt("protein"),
+                    carbs = o.getInt("carbs"),
+                    fat = o.getInt("fat"),
+                    time = o.getLong("time"),
+                )
+            }
         }
     } catch (_: Exception) {
         emptyList()
