@@ -70,6 +70,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
         private set
+    /** Giorno mostrato nelle schede; null = oggi. */
+    var selectedDate by mutableStateOf<LocalDate?>(null)
+        private set
+    private var pastMetrics by mutableStateOf<DayMetrics?>(null)
     var history by mutableStateOf<List<DailyPoint>>(emptyList())
         private set
     var importProgress by mutableStateOf<ImportProgress?>(null)
@@ -166,6 +170,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (status == HcStatus.READY) startHistoryImport()
         }
     }
+
+    fun selectDate(date: LocalDate?) {
+        val zone = ZoneId.systemDefault()
+        val day = date?.takeIf { it.isBefore(LocalDate.now(zone)) }
+        selectedDate = day
+        pastMetrics = null
+        if (day != null) {
+            viewModelScope.launch {
+                val start = day.atStartOfDay(zone).toInstant()
+                val end = day.plusDays(1).atStartOfDay(zone).toInstant()
+                pastMetrics = healthHistoryStore.loadDay(day, sleepHistoryStore.recent())?.let { m ->
+                    m.copy(workouts = m.workouts.filter { !it.start.isBefore(start) && it.start.isBefore(end) })
+                }
+            }
+        }
+    }
+
+    /** Dati del giorno mostrato: oggi oppure un giorno passato letto dal database. */
+    fun shownMetrics(): DayMetrics? = if (selectedDate == null) metrics else pastMetrics
 
     fun historyReadFeatureAvailable(): Boolean = repo.historyReadFeatureAvailable()
 

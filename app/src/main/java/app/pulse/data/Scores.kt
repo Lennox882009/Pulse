@@ -58,6 +58,9 @@ data class DayMetrics(
     val sleepHistoryDetails: List<SleepSummary> = emptyList(),
 )
 
+/** Obiettivo di sforzo del giorno sulla scala 0-21, in base al recupero. Intervalli di partenza da calibrare. */
+data class StrainGoal(val low: Float, val high: Float, val label: String)
+
 object Scores {
     private fun clamp01(v: Double): Double = max(0.0, min(1.0, v))
 
@@ -133,6 +136,14 @@ object Scores {
         if (finite.size < 2) return null
         val mean = finite.average()
         return sqrt(finite.sumOf { (it - mean) * (it - mean) } / finite.size)
+    }
+
+    /** Basso recupero: giornata leggera; medio: moderata; alto: impegnativa. Senza recupero: moderata. */
+    fun strainGoal(recovery: Int?): StrainGoal = when {
+        recovery == null -> StrainGoal(8f, 13f, "moderata")
+        recovery < 34 -> StrainGoal(4f, 8f, "leggera")
+        recovery < 67 -> StrainGoal(8f, 13f, "moderata")
+        else -> StrainGoal(13f, 18f, "impegnativa")
     }
 
     /** Stima di Tanaka per la frequenza cardiaca massima. */

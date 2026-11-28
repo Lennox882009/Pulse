@@ -51,7 +51,9 @@ import app.pulse.ui.OnboardingScreen
 import app.pulse.ui.PulseTheme
 import app.pulse.ui.SettingsScreen
 import app.pulse.ui.SleepScreen
+import app.pulse.ui.MetricDetailScreen
 import app.pulse.ui.TodayScreen
+import app.pulse.ui.TrendMetric
 import app.pulse.ui.WorkoutsScreen
 
 class MainActivity : ComponentActivity() {
@@ -91,6 +93,8 @@ private val tabs = listOf(
 fun PulseApp(vm: MainViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var detailName by rememberSaveable { mutableStateOf<String?>(null) }
+    val detail = detailName?.let { n -> TrendMetric.entries.firstOrNull { it.name == n } }
 
     val launcher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
@@ -112,6 +116,7 @@ fun PulseApp(vm: MainViewModel) {
     ) { vm.refresh() }
 
     BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
     Scaffold(
         containerColor = C.bg,
@@ -188,12 +193,24 @@ fun PulseApp(vm: MainViewModel) {
                     },
                 )
             } else {
-                when (tab) {
-                    0 -> TodayScreen(vm, requestPermissions)
-                    1 -> SleepScreen(vm, requestPermissions)
-                    2 -> WorkoutsScreen(vm, requestPermissions)
-                    3 -> NutritionScreen(vm)
-                    else -> CoachScreen(vm)
+                androidx.compose.animation.AnimatedContent(
+                    targetState = detail,
+                    transitionSpec = {
+                        if (targetState != null) {
+                            (androidx.compose.animation.slideInHorizontally { it / 4 } + androidx.compose.animation.fadeIn())
+                                .togetherWith(androidx.compose.animation.fadeOut())
+                        } else {
+                            androidx.compose.animation.fadeIn()
+                                .togetherWith(androidx.compose.animation.slideOutHorizontally { it / 4 } + androidx.compose.animation.fadeOut())
+                        }
+                    },
+                    label = "detail",
+                ) { d ->
+                    if (d != null) {
+                        MetricDetailScreen(d, vm, onBack = { detailName = null })
+                    } else {
+                        MainTabs(vm, tab, requestPermissions) { detailName = it.name }
+                    }
                 }
                 if (err != null) {
                     Text(
@@ -207,5 +224,21 @@ fun PulseApp(vm: MainViewModel) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MainTabs(
+    vm: MainViewModel,
+    tab: Int,
+    requestPermissions: () -> Unit,
+    onOpenDetail: (TrendMetric) -> Unit,
+) {
+    when (tab) {
+        0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
+        1 -> SleepScreen(vm, requestPermissions)
+        2 -> WorkoutsScreen(vm, requestPermissions)
+        3 -> NutritionScreen(vm)
+        else -> CoachScreen(vm)
     }
 }
