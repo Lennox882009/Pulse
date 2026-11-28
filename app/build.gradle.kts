@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.health.connect:connect-client:1.1.0-rc01")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
