@@ -39,7 +39,7 @@ jobs:
           echo "PULSE_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Build debug APK
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+        if: ${{ ! startsWith(github.ref, 'refs/tags/v') }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Check signing secrets and decode keystore
@@ -78,7 +78,7 @@ jobs:
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload debug APK
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+        if: ${{ ! startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
           name: pulse-apk
