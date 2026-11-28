@@ -33,6 +33,7 @@ import app.pulse.MainViewModel
 fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermission: () -> Unit) {
     val p = vm.prefs
     var age by remember { mutableStateOf(p.age.toString()) }
+    var maxHr by remember { mutableStateOf(p.maxHrOverride?.toString().orEmpty()) }
     var sleep by remember { mutableStateOf(p.sleepTargetH.toString()) }
     var kcal by remember { mutableStateOf(p.kcalGoal.toString()) }
     var prot by remember { mutableStateOf(p.proteinGoal.toString()) }
@@ -54,7 +55,8 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
     ) {
         SectionTitle("Profilo")
         OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Eta") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
-        Text("La FC massima stimata (220 - eta) serve a calcolare lo sforzo.", color = C.dim, fontSize = 12.sp)
+        Text("Per impostazione predefinita uso Tanaka (208 - 0,7 × età). Puoi lasciare vuoto o inserire un valore misurato.", color = C.dim, fontSize = 12.sp)
+        OutlinedTextField(maxHr, { maxHr = it.filter(Char::isDigit) }, label = { Text("FC massima manuale (bpm, facoltativa)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Automatica: ${p.maxHr}") })
         OutlinedTextField(sleep, { sleep = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Obiettivo sonno (ore)") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth())
 
         SectionTitle("Obiettivi nutrizione")
@@ -100,6 +102,7 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
             onClick = {
                 val saved = vm.saveSettings(
                     age = age.toIntOrNull()?.coerceIn(10, 100) ?: 30,
+                    maxHr = maxHr.toIntOrNull()?.takeIf { it in 100..240 },
                     sleepH = sleep.toFloatOrNull()?.coerceIn(3f, 14f) ?: 8f,
                     kcal = kcal.toIntOrNull() ?: 2200,
                     protein = prot.toIntOrNull() ?: 150,

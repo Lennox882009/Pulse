@@ -43,6 +43,30 @@ class ScoresTest {
     }
 
     @Test
+    fun medianHandlesEvenAndOddSamples() {
+        assertEquals(3.0, Scores.median(listOf(5.0, 1.0, 3.0))!!, 0.0)
+        assertEquals(2.5, Scores.median(listOf(5.0, 1.0, 3.0, 2.0))!!, 0.0)
+    }
+
+    @Test
+    fun hrvAtItsPersonalBaselineIsCentered() {
+        val score = Scores.recovery(50.0, 50.0, null, null, null, hrvLogStdDev = 0.2)
+        assertEquals(50, score)
+    }
+
+    @Test
+    fun higherLogHrvImprovesRecoveryContribution() {
+        val atBaseline = Scores.recovery(50.0, 50.0, null, null, null, hrvLogStdDev = 0.2)
+        val aboveBaseline = Scores.recovery(60.0, 50.0, null, null, null, hrvLogStdDev = 0.2)
+        assertTrue(aboveBaseline!! > atBaseline!!)
+    }
+
+    @Test
+    fun tanakaMaxHeartRateEstimateUsesAge() {
+        assertEquals(187, Scores.estimatedMaxHr(30))
+    }
+
+    @Test
     fun trimpWeightsHigherHeartRateZonesMoreHeavily() {
         val start = Instant.parse("2026-01-01T10:00:00Z")
         val lowZone = Scores.trimp(listOf(start to 110, start.plusSeconds(60) to 110), maxHr = 200)

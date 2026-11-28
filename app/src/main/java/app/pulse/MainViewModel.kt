@@ -144,6 +144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveSettings(
         age: Int,
+        maxHr: Int?,
         sleepH: Float,
         kcal: Int,
         protein: Int,
@@ -155,6 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ): Boolean {
         if (!prefs.setGeminiKey(key.trim())) return false
         prefs.age = age
+        prefs.maxHrOverride = maxHr
         prefs.sleepTargetH = sleepH
         prefs.kcalGoal = kcal
         prefs.proteinGoal = protein

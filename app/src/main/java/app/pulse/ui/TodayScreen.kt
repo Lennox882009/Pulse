@@ -46,13 +46,13 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
                 StatTile(
                     "HRV",
                     m.hrv?.let { "%.0f ms".format(it) } ?: "--",
-                    m.hrvBase?.let { "media 14g: %.0f ms".format(it) },
+                    m.hrvBase?.let { "mediana 28g: %.0f ms".format(it) },
                     Modifier.weight(1f),
                 )
                 StatTile(
                     "FC a riposo",
                     m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
-                    m.rhrBase?.let { "media 14g: %.0f bpm".format(it) },
+                    m.rhrBase?.let { "mediana 28g: %.0f bpm".format(it) },
                     Modifier.weight(1f),
                 )
             }
@@ -60,7 +60,13 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
                 StatTile("Passi", "%,d".format(m.steps), null, Modifier.weight(1f))
                 StatTile("Calorie attive", "${m.activeKcal} kcal", null, Modifier.weight(1f))
             }
-            if (m.recovery == null) {
+            if (m.recoveryCalibrationDays in 1..6) {
+                Text(
+                    "Recupero in calibrazione: ${m.recoveryCalibrationDays}/7 giorni con dati personali.",
+                    color = C.dim,
+                    fontSize = 12.sp,
+                )
+            } else if (m.recovery == null) {
                 Text(
                     "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo.",
                     color = C.dim,
@@ -81,12 +87,13 @@ private fun ThreeRings(m: DayMetrics) {
             verticalAlignment = Alignment.Top,
         ) {
             val rec = m.recovery
+            val calibrating = m.recoveryCalibrationDays in 1..6
             RingItem(
                 label = "Recupero",
                 progress = (rec ?: 0) / 100f,
                 color = rec?.let { C.recoveryColor(it) } ?: C.dim,
-                value = rec?.let { "$it%" } ?: "--",
-                caption = rec?.let { Scores.recoveryLabel(it) } ?: "",
+                value = if (calibrating) "--" else rec?.let { "$it%" } ?: "--",
+                caption = if (calibrating) "in calibrazione" else rec?.let { Scores.recoveryLabel(it) } ?: "",
             )
             RingItem(
                 label = "Sforzo",
