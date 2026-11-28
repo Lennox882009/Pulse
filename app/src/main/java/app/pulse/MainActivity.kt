@@ -1,11 +1,13 @@
 package app.pulse
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -88,6 +90,9 @@ fun PulseApp(vm: MainViewModel) {
         PermissionController.createRequestPermissionResultContract(),
     ) { vm.refresh() }
     val requestPermissions: () -> Unit = { launcher.launch(vm.permissions) }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { vm.refresh() }
 
     BackHandler(enabled = showSettings) { showSettings = false }
 
@@ -144,7 +149,13 @@ fun PulseApp(vm: MainViewModel) {
         Box(Modifier.padding(pad)) {
             val err = vm.error
             if (showSettings) {
-                SettingsScreen(vm) { showSettings = false }
+                SettingsScreen(
+                    vm = vm,
+                    onDone = { showSettings = false },
+                    onRequestCalendarPermission = {
+                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                )
             } else {
                 when (tab) {
                     0 -> TodayScreen(vm, requestPermissions)
