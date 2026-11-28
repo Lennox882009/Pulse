@@ -14,6 +14,8 @@ import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Entity(tableName = "food_entries")
 data class FoodEntry(
@@ -58,11 +60,12 @@ class NutritionStore(context: Context) {
         "pulse.db",
     ).build()
     private val dao = database.foodEntryDao()
+    private val migrationMutex = Mutex()
     private val migrationPrefs = appContext.getSharedPreferences("pulse_migrations", Context.MODE_PRIVATE)
     private val legacyFile = File(appContext.filesDir, "nutrition.json")
 
-    suspend fun migrateLegacyDataIfNeeded() {
-        if (migrationPrefs.getBoolean("nutrition_json_imported", false)) return
+    suspend fun migrateLegacyDataIfNeeded() = migrationMutex.withLock {
+        if (migrationPrefs.getBoolean("nutrition_json_imported", false)) return@withLock
         val entries = readLegacyFile()
         database.withTransaction {
             if (dao.count() == 0 && entries.isNotEmpty()) dao.insertAll(entries)
@@ -89,14 +92,19 @@ class NutritionStore(context: Context) {
         emptyList()
     }
 
-    suspend fun all(): List<FoodEntry> = dao.all()
+    suspend fun all(): List<FoodEntry> {
+        migrateLegacyDataIfNeeded()
+        return dao.all()
+    }
 
     suspend fun add(entry: FoodEntry): List<FoodEntry> {
+        migrateLegacyDataIfNeeded()
         dao.insert(entry)
         return dao.all()
     }
 
     suspend fun remove(id: Long): List<FoodEntry> {
+        migrateLegacyDataIfNeeded()
         dao.delete(id)
         return dao.all()
     }
