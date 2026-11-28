@@ -32,6 +32,30 @@ class Prefs(context: Context) {
         get() = sp.getInt("fatGoal", 70)
         set(v) = sp.edit().putInt("fatGoal", v).apply()
 
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboardingDone", false)
+        set(v) = sp.edit().putBoolean("onboardingDone", v).apply()
+
+    /** "female", "male" oppure "unspecified". */
+    var sex: String
+        get() = sp.getString("sex", "unspecified") ?: "unspecified"
+        set(v) = sp.edit().putString("sex", v).apply()
+
+    /** 0 = non indicata. */
+    var heightCm: Int
+        get() = sp.getInt("heightCm", 0)
+        set(v) = sp.edit().putInt("heightCm", v).apply()
+
+    /** 0 = non indicato. */
+    var weightKg: Float
+        get() = sp.getFloat("weightKg", 0f)
+        set(v) = sp.edit().putFloat("weightKg", v).apply()
+
+    /** "health", "performance", "lose" oppure "gain". */
+    var goal: String
+        get() = sp.getString("goal", "health") ?: "health"
+        set(v) = sp.edit().putString("goal", v).apply()
+
     var calendarEnabled: Boolean
         get() = sp.getBoolean("calendarEnabled", false)
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()
