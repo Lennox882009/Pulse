@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.DayMetrics
 import app.pulse.data.Scores
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -27,6 +31,7 @@ import androidx.compose.foundation.layout.size
 
 @Composable
 fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
     HealthGate(vm, onRequest) { m ->
         Column(
             Modifier
@@ -36,6 +41,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ThreeRings(m)
+            if (vm.prefs.calendarEnabled) CalendarCard(vm)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile(
                     "HRV",
@@ -110,5 +116,31 @@ private fun RingItem(label: String, progress: Float, color: Color, value: String
         Spacer(Modifier.height(8.dp))
         Text(label, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Text(caption, color = C.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun CalendarCard(vm: MainViewModel) {
+    PCard {
+        Text("Calendario · prossime 24 ore", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (vm.calendarStatus.isNotBlank()) {
+            Text(vm.calendarStatus, color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        vm.upcomingEvents.forEach { event ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(event.title, color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                val time = if (event.allDay) {
+                    "Tutto il giorno"
+                } else {
+                    DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ITALIAN)
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(event.startMillis))
+                }
+                Text(time, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
     }
 }
