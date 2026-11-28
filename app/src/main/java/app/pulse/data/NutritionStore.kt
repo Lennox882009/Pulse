@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -46,19 +48,52 @@ interface FoodEntryDao {
     suspend fun delete(id: Long)
 }
 
-@Database(entities = [FoodEntry::class], version = 1, exportSchema = false)
+@Entity(tableName = "sleep_history")
+data class SleepHistoryEntry(
+    @PrimaryKey val date: String,
+    val asleepMin: Int,
+)
+
+@Dao
+interface SleepHistoryDao {
+    @Query("SELECT * FROM sleep_history WHERE date >= :fromDate ORDER BY date ASC")
+    suspend fun fromDate(fromDate: String): List<SleepHistoryEntry>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<SleepHistoryEntry>)
+}
+
+@Database(entities = [FoodEntry::class, SleepHistoryEntry::class], version = 2, exportSchema = false)
 abstract class PulseDatabase : RoomDatabase() {
     abstract fun foodEntryDao(): FoodEntryDao
+    abstract fun sleepHistoryDao(): SleepHistoryDao
+}
+
+private object PulseDatabaseProvider {
+    @Volatile private var instance: PulseDatabase? = null
+
+    fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
+        instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
+            .also { instance = it }
+    }
+
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS sleep_history (" +
+                    "date TEXT NOT NULL PRIMARY KEY, " +
+                    "asleepMin INTEGER NOT NULL)",
+            )
+        }
+    }
 }
 
 /** Diario pasti locale. Importa una sola volta il file JSON delle versioni precedenti. */
 class NutritionStore(context: Context) {
     private val appContext = context.applicationContext
-    private val database = Room.databaseBuilder(
-        appContext,
-        PulseDatabase::class.java,
-        "pulse.db",
-    ).build()
+    private val database = PulseDatabaseProvider.get(appContext)
     private val dao = database.foodEntryDao()
     private val migrationMutex = Mutex()
     private val migrationPrefs = appContext.getSharedPreferences("pulse_migrations", Context.MODE_PRIVATE)
@@ -110,5 +145,30 @@ class NutritionStore(context: Context) {
         migrateLegacyDataIfNeeded()
         dao.delete(id)
         return dao.all()
+    }
+}
+
+
+/** Storico locale del sonno letto da Health Connect e conservato in Room. */
+class SleepHistoryStore(context: Context) {
+    private val dao = PulseDatabaseProvider.get(context.applicationContext).sleepHistoryDao()
+
+    suspend fun save(history: List<Pair<java.time.LocalDate, Int>>) {
+        val entries = history
+            .filter { it.second > 0 }
+            .map { (date, minutes) -> SleepHistoryEntry(date.toString(), minutes) }
+        if (entries.isNotEmpty()) dao.upsertAll(entries)
+    }
+
+    suspend fun recent(days: Int = 14): List<Pair<java.time.LocalDate, Int>> {
+        val today = java.time.LocalDate.now()
+        val firstDay = today.minusDays((days - 1).toLong())
+        val stored = dao.fromDate(firstDay.toString()).associate { entry ->
+            java.time.LocalDate.parse(entry.date) to entry.asleepMin
+        }
+        return (days - 1 downTo 0).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            date to (stored[date] ?: 0)
+        }
     }
 }

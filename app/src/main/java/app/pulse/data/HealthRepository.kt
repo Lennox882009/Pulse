@@ -188,7 +188,7 @@ class HealthRepository(private val context: Context) {
             .groupBy { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { summarize(it.value, targetMin) }
         val sleep = summaries[today]
-        val history = (6 downTo 0).map { d ->
+        val history = (13 downTo 0).map { d ->
             val date = today.minusDays(d.toLong())
             date to (summaries[date]?.asleepMin ?: 0)
         }

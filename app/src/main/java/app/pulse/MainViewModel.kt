@@ -17,6 +17,7 @@ import app.pulse.data.FoodEntry
 import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
 import app.pulse.data.NutritionStore
+import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
     private val store = NutritionStore(app)
+    private val sleepHistoryStore = SleepHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
@@ -102,7 +104,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     status = HcStatus.NEEDS_PERMISSION
                 } else {
                     status = HcStatus.READY
-                    metrics = repo.load(prefs)
+                    val loaded = repo.load(prefs)
+                    sleepHistoryStore.save(loaded.sleepHistory)
+                    metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Errore nella lettura dei dati"
