@@ -30,7 +30,12 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermission: () -> Unit) {
+fun SettingsScreen(
+    vm: MainViewModel,
+    onDone: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onRequestBackgroundPermission: () -> Unit,
+) {
     val p = vm.prefs
     var age by remember { mutableStateOf(p.age.toString()) }
     var maxHr by remember { mutableStateOf(p.maxHrOverride?.toString().orEmpty()) }
@@ -64,6 +69,19 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
         OutlinedTextField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+
+        SectionTitle("Sincronizzazione Health Connect")
+        Text(
+            "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        OutlinedButton(
+            onClick = onRequestBackgroundPermission,
+            enabled = vm.backgroundReadFeatureAvailable(),
+        ) {
+            Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
+        }
 
         SectionTitle("Calendario (facoltativo)")
         Row(
