@@ -31,7 +31,7 @@ import kotlin.math.max
 
 @Composable
 fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
-    HealthGate(vm, onRequest) { m ->
+    HealthGate(vm, onRequest, dayNav = true) { m ->
         // legge settingsRev per ricomporre se cambia l'obiettivo
         @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
         val sl = m.sleep
@@ -69,6 +69,17 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
                                 fontSize = 13.sp,
                             )
                         }
+                    }
+                }
+                if (sl.hasStages && sl.stages.isNotEmpty()) {
+                    PCard {
+                        Text("Ipnogramma", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Hypnogram(sl.stages, sl.start, sl.end)
+                    }
+                } else if (!sl.hasStages) {
+                    PCard {
+                        Text("Il dispositivo non ha fornito le fasi del sonno: vedi solo la durata complessiva.", color = C.dim, fontSize = 13.sp)
                     }
                 }
                 if (sl.hasStages) {

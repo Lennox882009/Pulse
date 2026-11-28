@@ -65,6 +65,7 @@ fun Ring(
     diameter: Dp,
     stroke: Dp = 10.dp,
     animationId: String? = null,
+    goalArc: ClosedFloatingPointRange<Float>? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val target = progress.coerceIn(0f, 1f)
@@ -110,6 +111,23 @@ fun Ring(
                         style = Stroke(w, cap = StrokeCap.Round),
                     )
                 }
+            }
+            goalArc?.let { g ->
+                // Arco tratteggiato interno con l'obiettivo del giorno (g in 0..1)
+                val inset = w * 1.6f
+                drawArc(
+                    color = C.text.copy(alpha = 0.55f),
+                    startAngle = -90f + 360f * g.start.coerceIn(0f, 1f),
+                    sweepAngle = 360f * (g.endInclusive.coerceIn(0f, 1f) - g.start.coerceIn(0f, 1f)),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = Size(this.size.width - 2 * inset, this.size.height - 2 * inset),
+                    style = Stroke(
+                        2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                    ),
+                )
             }
         }
         content()
@@ -169,7 +187,12 @@ fun CenterMessage(
 
 /** Mostra caricamento, errore di disponibilita o richiesta permessi; altrimenti il contenuto. */
 @Composable
-fun HealthGate(vm: MainViewModel, onRequest: () -> Unit, content: @Composable (DayMetrics) -> Unit) {
+fun HealthGate(
+    vm: MainViewModel,
+    onRequest: () -> Unit,
+    dayNav: Boolean = false,
+    content: @Composable (DayMetrics) -> Unit,
+) {
     when (vm.status) {
         HcStatus.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = C.recovery)
@@ -189,13 +212,22 @@ fun HealthGate(vm: MainViewModel, onRequest: () -> Unit, content: @Composable (D
             onSecondaryClick = vm::showDemoData,
         )
         HcStatus.READY -> {
-            val m = vm.metrics
-            if (m == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = C.recovery)
+            val m = if (dayNav) vm.shownMetrics() else vm.metrics
+            val pastDay = dayNav && vm.selectedDate != null
+            Column(Modifier.fillMaxSize()) {
+                if (dayNav) DayHeader(vm)
+                Box(Modifier.weight(1f)) {
+                    when {
+                        m != null -> content(m)
+                        pastDay -> CenterMessage(
+                            "Nessun dato per questo giorno",
+                            "Pulse non ha dati salvati per questa data. L'importazione dello storico copre i giorni scelti in Impostazioni.",
+                        )
+                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = C.recovery)
+                        }
+                    }
                 }
-            } else {
-                content(m)
             }
         }
         HcStatus.DEMO -> {

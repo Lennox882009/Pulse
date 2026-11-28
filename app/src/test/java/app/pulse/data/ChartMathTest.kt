@@ -38,4 +38,22 @@ class ChartMathTest {
         assertEquals(listOf(today.minusDays(2), today.minusDays(1), today), r.map { it.first })
         assertEquals(listOf(3.0, null, 1.0), r.map { it.second })
     }
+
+    @Test
+    fun summaryIgnoresMissingValues() {
+        assertNull(ChartMath.summary(listOf(null, null)))
+        val s = ChartMath.summary(listOf(10.0, null, 30.0))!!
+        assertEquals(10.0, s.min, 0.0)
+        assertEquals(30.0, s.max, 0.0)
+        assertEquals(20.0, s.avg, 0.0)
+    }
+
+    @Test
+    fun strainGoalFollowsRecovery() {
+        assertEquals("leggera", Scores.strainGoal(20).label)
+        assertEquals("moderata", Scores.strainGoal(50).label)
+        assertEquals("impegnativa", Scores.strainGoal(90).label)
+        assertEquals("moderata", Scores.strainGoal(null).label)
+        assertTrue(Scores.strainGoal(90).low > Scores.strainGoal(50).low)
+    }
 }

@@ -1,6 +1,7 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,9 +31,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.size
 
 @Composable
-fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
+fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
-    HealthGate(vm, onRequest) { m ->
+    HealthGate(vm, onRequest, dayNav = true) { m ->
         Column(
             Modifier
                 .fillMaxWidth()
@@ -40,20 +41,21 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ThreeRings(m)
+            ThreeRings(m, onOpenDetail)
+            StrainGoalLine(m)
             if (vm.prefs.calendarEnabled) CalendarCard(vm)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile(
                     "HRV",
                     m.hrv?.let { "%.0f ms".format(it) } ?: "--",
                     m.hrvBase?.let { "mediana 28g: %.0f ms".format(it) },
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).clickable { onOpenDetail(TrendMetric.HRV) },
                 )
                 StatTile(
                     "FC a riposo",
                     m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
                     m.rhrBase?.let { "mediana 28g: %.0f bpm".format(it) },
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).clickable { onOpenDetail(TrendMetric.RHR) },
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -80,7 +82,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit) {
 }
 
 @Composable
-private fun ThreeRings(m: DayMetrics) {
+private fun ThreeRings(m: DayMetrics, onOpenDetail: (TrendMetric) -> Unit) {
     PCard {
         Row(
             Modifier.fillMaxWidth(),
@@ -90,6 +92,7 @@ private fun ThreeRings(m: DayMetrics) {
             val rec = m.recovery
             val calibrating = m.recoveryCalibrationDays in 1..6
             RingItem(
+                onClick = { onOpenDetail(TrendMetric.RECOVERY) },
                 label = "Recupero",
                 progress = (rec ?: 0) / 100f,
                 color = rec?.let { C.recoveryColor(it) } ?: C.dim,
@@ -99,6 +102,8 @@ private fun ThreeRings(m: DayMetrics) {
                 caption = if (calibrating) "in calibrazione" else rec?.let { Scores.recoveryLabel(it) } ?: "",
             )
             RingItem(
+                onClick = { onOpenDetail(TrendMetric.STRAIN) },
+                goalArc = Scores.strainGoal(m.recovery).let { (it.low / 21f)..(it.high / 21f) },
                 label = "Sforzo",
                 progress = (m.strain / 21.0).toFloat(),
                 color = C.strain,
@@ -109,6 +114,7 @@ private fun ThreeRings(m: DayMetrics) {
             )
             val sl = m.sleep
             RingItem(
+                onClick = { onOpenDetail(TrendMetric.SLEEP) },
                 label = "Sonno",
                 progress = (sl?.score ?: 0) / 100f,
                 color = C.sleep,
@@ -130,17 +136,29 @@ private fun RingItem(
     caption: String,
     number: Float? = null,
     format: (Float) -> String = { it.toString() },
+    onClick: () -> Unit = {},
+    goalArc: ClosedFloatingPointRange<Float>? = null,
 ) {
     val counted = number?.let { rememberSpringValue(it, "today-num-$label") }
     val shownValue = if (counted != null) format(counted) else value
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp, animationId = "today-ring-$label") {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+        Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp, animationId = "today-ring-$label", goalArc = goalArc) {
             Text(shownValue, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
         Text(label, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Text(caption, color = C.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
+}
+
+@Composable
+private fun StrainGoalLine(m: DayMetrics) {
+    val g = Scores.strainGoal(m.recovery)
+    Text(
+        "Obiettivo di oggi: giornata ${g.label}, sforzo tra ${g.low.toInt()} e ${g.high.toInt()} (arco tratteggiato). Valori di partenza, da calibrare sui tuoi dati.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
 }
 
 @Composable

@@ -42,4 +42,13 @@ object ChartMath {
             val d = today.minusDays(off.toLong())
             d to byDate[d]
         }
+
+    data class Summary(val min: Double, val max: Double, val avg: Double)
+
+    /** Minimo, massimo e media dei valori presenti; null se non ce ne sono. */
+    fun summary(values: List<Double?>): Summary? {
+        val v = values.filterNotNull().filter { it.isFinite() }
+        if (v.isEmpty()) return null
+        return Summary(v.min(), v.max(), v.average())
+    }
 }
