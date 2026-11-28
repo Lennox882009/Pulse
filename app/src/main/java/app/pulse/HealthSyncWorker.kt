@@ -50,7 +50,8 @@ object HealthSyncScheduler {
 }
 
 class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = try {
+    override suspend fun doWork(): Result {
+        return try {
         val client = HealthConnectClient.getOrCreate(applicationContext)
         val repo = HealthRepository(applicationContext)
         val granted = client.permissionController.getGrantedPermissions()
@@ -98,6 +99,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
     } catch (e: Exception) {
         diagnosticsError(applicationContext, e.javaClass.simpleName)
         Result.retry()
+        }
     }
 
     private suspend fun readChanges(
