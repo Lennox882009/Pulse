@@ -16,10 +16,12 @@ import app.pulse.data.DemoData
 import app.pulse.data.FoodEntry
 import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
+import app.pulse.data.HealthHistoryStore
 import app.pulse.data.NutritionStore
 import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,6 +34,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
+    private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
@@ -64,8 +67,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            sleepHistoryStore.observeRecent().collect { history ->
+                metrics = metrics?.copy(sleepHistory = history)
+            }
+        }
+        viewModelScope.launch {
             try {
-                food = store.all()
+                store.migrateLegacyDataIfNeeded()
+                store.observeAll().collect { food = it }
             } catch (_: Exception) {
                 error = "Impossibile caricare il diario alimentare."
             }
@@ -113,6 +122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     status = HcStatus.READY
                     val loaded = repo.load(prefs)
                     sleepHistoryStore.save(loaded.sleepHistory)
+                    healthHistoryStore.saveSnapshot(LocalDate.now(ZoneId.systemDefault()), loaded)
                     metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
                 }
             } catch (e: Exception) {
