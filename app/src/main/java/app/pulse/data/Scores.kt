@@ -55,6 +55,7 @@ data class DayMetrics(
     val recovery: Int?,
     val workouts: List<WorkoutItem>,
     val recoveryCalibrationDays: Int = 0,
+    val sleepHistoryDetails: List<SleepSummary> = emptyList(),
 )
 
 object Scores {
