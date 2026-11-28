@@ -152,18 +152,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         key: String,
         model: String,
         calendarEnabled: Boolean,
-    ) {
+    ): Boolean {
+        if (!prefs.setGeminiKey(key.trim())) return false
         prefs.age = age
         prefs.sleepTargetH = sleepH
         prefs.kcalGoal = kcal
         prefs.proteinGoal = protein
         prefs.carbsGoal = carbs
         prefs.fatGoal = fat
-        prefs.geminiKey = key.trim()
         prefs.geminiModel = model.trim().ifBlank { "gemini-flash-latest" }
         prefs.calendarEnabled = calendarEnabled
         settingsRev++
         refresh()
+        return true
     }
 
     // ---------- Coach AI ----------

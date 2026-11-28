@@ -14,7 +14,7 @@ Pulse è un'app Android personale per consultare dati di recupero, sonno, attivi
 
 Pulse legge i dati da Health Connect. Con Fitbit, i dati già sincronizzati in Health Connect possono essere concessi a Pulse tramite i relativi permessi; disponibilità e frequenza dipendono dalle app e dal dispositivo.
 
-I dati di salute e il calendario vengono letti sul dispositivo. Il calendario è disattivato per impostazione predefinita e Pulse non modifica né invia gli eventi. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini è salvata localmente nell'app.
+I dati di salute e il calendario vengono letti sul dispositivo. Il calendario è disattivato per impostazione predefinita e Pulse non modifica né invia gli eventi. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini viene cifrata con Android Keystore e non viene inclusa nei backup Android.
 
 ## Installazione
 
@@ -24,13 +24,13 @@ Gli APK di debug sono disponibili come artifact delle esecuzioni GitHub Actions;
 
 ## Sviluppo
 
-Apri il repository in Android Studio con JDK 17. Per compilare e avviare i test unitari:
+Apri il repository in Android Studio con JDK 17. Per compilare, eseguire i test unitari e lint:
 
 ```powershell
-gradle :app:assembleDebug :app:testDebugUnitTest
+gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-Ogni push su `main`/`master` e ogni pull request verso questi rami compila l'app e avvia i test unitari. Per creare una release firmata, configura nei GitHub Actions secrets:
+Ogni push su `main`/`master` e ogni pull request verso questi rami esegue test, lint e build. Le versioni dei plugin e delle librerie sono raccolte in `gradle/libs.versions.toml`. Per creare una release firmata, configura nei GitHub Actions secrets:
 
 - `PULSE_KEYSTORE_BASE64`
 - `PULSE_KEYSTORE_PASSWORD`
