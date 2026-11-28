@@ -18,6 +18,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.exp
+import kotlin.math.ln
 
 class HealthRepository(private val context: Context) {
 
@@ -176,11 +178,11 @@ class HealthRepository(private val context: Context) {
         val now = Instant.now()
         val today = LocalDate.now(zone)
         val startToday = today.atStartOfDay(zone).toInstant()
-        val start14 = today.minusDays(14).atStartOfDay(zone).toInstant()
+        val start28 = today.minusDays(28).atStartOfDay(zone).toInstant()
         val targetMin = (prefs.sleepTargetH * 60).toInt()
 
-        // --- Sonno (ultimi 7 giorni, sessioni di almeno 60 minuti) ---
-        val sleepRecs = readAll<SleepSessionRecord>(today.minusDays(7).atStartOfDay(zone).toInstant(), now)
+        // --- Sonno (ultimi 28 giorni, sessioni di almeno 60 minuti) ---
+        val sleepRecs = readAll<SleepSessionRecord>(today.minusDays(28).atStartOfDay(zone).toInstant(), now)
             .filter { Duration.between(it.startTime, it.endTime).toMinutes() >= 60 }
         val summaries = sleepRecs
             .groupBy { it.endTime.atZone(zone).toLocalDate() }
@@ -192,10 +194,10 @@ class HealthRepository(private val context: Context) {
         }
 
         // --- HRV ---
-        val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(start14, now)
+        val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(start28, now)
         val hrvByDay = hrvRecs
             .groupBy { it.time.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.map { it.heartRateVariabilityMillis }.average() }
+            .mapValues { e -> Scores.median(e.value.map { it.heartRateVariabilityMillis }) ?: 0.0 }
         val hrvLastNight: Double? = if (sleep != null) {
             hrvRecs
                 .filter { !it.time.isBefore(sleep.start) && !it.time.isAfter(sleep.end) }
@@ -207,15 +209,25 @@ class HealthRepository(private val context: Context) {
         }
         val hrv: Double? = hrvLastNight ?: hrvByDay[today]
         val hrvPast = hrvByDay.filterKeys { it != today }.values.toList()
-        val hrvBase: Double? = if (hrvPast.size >= 3) hrvPast.average() else null
+        val hrvLogHistory = hrvPast.filter { it > 0 }.map { ln(it) }
+        val hrvBase: Double? = if (hrvLogHistory.size >= 3) {
+            Scores.median(hrvLogHistory)?.let(::exp)
+        } else {
+            null
+        }
+        val hrvLogStdDev = Scores.standardDeviation(hrvLogHistory)
 
         // --- FC a riposo ---
-        val rhrRecs = readAll<RestingHeartRateRecord>(start14, now)
+        val rhrRecs = readAll<RestingHeartRateRecord>(start28, now)
         val rhrByDay = rhrRecs
             .groupBy { it.time.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.map { it.beatsPerMinute.toDouble() }.average() }
+            .mapValues { e -> Scores.median(e.value.map { it.beatsPerMinute.toDouble() }) ?: 0.0 }
         val rhrPast = rhrByDay.filterKeys { it != today }.values.toList()
-        val rhrBase: Double? = if (rhrPast.size >= 3) rhrPast.average() else null
+        val rhrBase: Double? = if (rhrPast.size >= 3) Scores.median(rhrPast) else null
+        val calibrationDays = (hrvByDay.keys + rhrByDay.keys + summaries.keys)
+            .filter { it.isBefore(today) }
+            .toSet()
+            .size
 
         // --- Frequenza cardiaca (da stanotte a ora) ---
         val hrStart = if (sleep != null && sleep.start.isBefore(startToday)) sleep.start else startToday
@@ -254,7 +266,11 @@ class HealthRepository(private val context: Context) {
             .take(15)
         val workouts = sessions.map { workoutItem(it, prefs.maxHr) }
 
-        val recovery = Scores.recovery(hrv, hrvBase, rhr, rhrBase, sleep?.score)
+        val recovery = if (calibrationDays >= 7) {
+            Scores.recovery(hrv, hrvBase, rhr, rhrBase, sleep?.score, hrvLogStdDev)
+        } else {
+            null
+        }
 
         return DayMetrics(
             sleep = sleep,
@@ -268,6 +284,7 @@ class HealthRepository(private val context: Context) {
             strain = strain,
             recovery = recovery,
             workouts = workouts,
+            recoveryCalibrationDays = calibrationDays.coerceAtMost(7),
         )
     }
 }

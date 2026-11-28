@@ -6,7 +6,9 @@ import java.time.LocalDate
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 data class SleepSummary(
     val start: Instant,
@@ -43,6 +45,7 @@ data class DayMetrics(
     val strain: Double,
     val recovery: Int?,
     val workouts: List<WorkoutItem>,
+    val recoveryCalibrationDays: Int = 0,
 )
 
 object Scores {
@@ -70,19 +73,25 @@ object Scores {
         return (score * 100).roundToInt().coerceIn(0, 100)
     }
 
-    /** Recupero 0-100: HRV e FC a riposo rispetto alla tua media a 14 giorni + punteggio del sonno. */
+    /** Recupero 0-100: HRV in scala logaritmica, FC a riposo e punteggio del sonno. */
     fun recovery(
         hrv: Double?,
         hrvBase: Double?,
         rhr: Double?,
         rhrBase: Double?,
         sleepScore: Int?,
+        hrvLogStdDev: Double? = null,
     ): Int? {
         var weights = 0.0
         var sum = 0.0
-        if (hrv != null && hrvBase != null && hrvBase > 0) {
+        if (hrv != null && hrv > 0 && hrvBase != null && hrvBase > 0) {
             weights += 0.5
-            sum += 0.5 * clamp01(0.5 + (hrv / hrvBase - 1.0) * 1.67)
+            val hrvContribution = if (hrvLogStdDev != null && hrvLogStdDev > 0) {
+                clamp01(0.5 + (ln(hrv) - ln(hrvBase)) / (4.0 * hrvLogStdDev))
+            } else {
+                clamp01(0.5 + (hrv / hrvBase - 1.0) * 1.67)
+            }
+            sum += 0.5 * hrvContribution
         }
         if (rhr != null && rhrBase != null && rhrBase > 0) {
             weights += 0.25
@@ -95,6 +104,30 @@ object Scores {
         if (weights == 0.0) return null
         return (100 * sum / weights).roundToInt().coerceIn(0, 100)
     }
+
+    /** Mediana robusta; ignora valori NaN e infiniti. */
+    fun median(values: List<Double>): Double? {
+        val sorted = values.filter { it.isFinite() }.sorted()
+        if (sorted.isEmpty()) return null
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 0) {
+            (sorted[middle - 1] + sorted[middle]) / 2.0
+        } else {
+            sorted[middle]
+        }
+    }
+
+    /** Deviazione standard della popolazione per una baseline di misure giornaliere. */
+    fun standardDeviation(values: List<Double>): Double? {
+        val finite = values.filter { it.isFinite() }
+        if (finite.size < 2) return null
+        val mean = finite.average()
+        return sqrt(finite.sumOf { (it - mean) * (it - mean) } / finite.size)
+    }
+
+    /** Stima di Tanaka per la frequenza cardiaca massima. */
+    fun estimatedMaxHr(age: Int): Int =
+        (208.0 - 0.7 * age.coerceIn(10, 100)).roundToInt()
 
     private fun zoneWeight(bpm: Int, maxHr: Int): Double {
         val pct = bpm.toDouble() / max(maxHr, 1)

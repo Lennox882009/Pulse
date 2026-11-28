@@ -81,7 +81,17 @@ class Prefs(context: Context) {
         return true
     }
 
-    val maxHr: Int get() = 220 - age
+    var maxHrOverride: Int?
+        get() = sp.getInt("maxHrOverride", 0).takeIf { it in 100..240 }
+        set(value) {
+            if (value == null) {
+                sp.edit().remove("maxHrOverride").apply()
+            } else {
+                sp.edit().putInt("maxHrOverride", value.coerceIn(100, 240)).apply()
+            }
+        }
+
+    val maxHr: Int get() = maxHrOverride ?: Scores.estimatedMaxHr(age)
 
     private companion object {
         const val ENCRYPTED_API_KEY = "geminiKeyEncrypted"
