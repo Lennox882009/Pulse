@@ -1,0 +1,81 @@
+package app.pulse.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Persistent Health Connect snapshots, workout sessions and sleep stages. */
+class HealthHistoryStore(context: Context) {
+    private val database = PulseDatabaseProvider.get(context.applicationContext)
+    private val dao = database.healthHistoryDao()
+
+    suspend fun saveSnapshot(date: LocalDate, metrics: DayMetrics) {
+        val zone = ZoneId.systemDefault()
+        val sleep = metrics.sleep
+        val daily = DailyMetricsEntity(
+            date = date.toString(),
+            recovery = metrics.recovery,
+            strain = metrics.strain,
+            sleepScore = sleep?.score,
+            asleepMin = sleep?.asleepMin,
+            inBedMin = sleep?.inBedMin,
+            deepMin = sleep?.deepMin,
+            remMin = sleep?.remMin,
+            lightMin = sleep?.lightMin,
+            awakeMin = sleep?.awakeMin,
+            hrv = metrics.hrv,
+            rhr = metrics.rhr,
+            steps = metrics.steps,
+            activeKcal = metrics.activeKcal,
+            scoreVersion = CURRENT_SCORE_VERSION,
+            updatedAt = System.currentTimeMillis(),
+        )
+        val workouts = metrics.workouts.map { item ->
+            WorkoutEntity(
+                id = item.id,
+                title = item.title,
+                startMs = item.start.toEpochMilli(),
+                endMs = item.end.toEpochMilli(),
+                avgHr = item.avgHr,
+                maxHr = item.maxHr,
+                strain = item.strain,
+                kcal = item.kcal,
+            )
+        }
+        val stages = sleep?.stages.orEmpty().map { item ->
+            val dateForStage = item.end.atZone(zone).toLocalDate().toString()
+            SleepStageEntity(
+                id = "${item.sessionId}:${item.start.toEpochMilli()}",
+                sessionId = item.sessionId,
+                date = dateForStage,
+                startMs = item.start.toEpochMilli(),
+                endMs = item.end.toEpochMilli(),
+                stage = item.stage,
+            )
+        }
+        database.withTransaction {
+            dao.upsertDaily(daily)
+            if (workouts.isNotEmpty()) dao.upsertWorkouts(workouts)
+            if (stages.isNotEmpty()) dao.upsertSleepStages(stages)
+        }
+    }
+
+    fun observeRecentSleep(days: Int = 14): Flow<List<Pair<LocalDate, Int>>> {
+        val today = LocalDate.now()
+        val firstDay = today.minusDays((days - 1).toLong())
+        return database.sleepHistoryDao().observeFromDate(firstDay.toString()).map { stored ->
+            val byDate = stored.associate { LocalDate.parse(it.date) to it.asleepMin }
+            (days - 1 downTo 0).map { offset ->
+                val date = today.minusDays(offset.toLong())
+                date to (byDate[date] ?: 0)
+            }
+        }
+    }
+
+    companion object {
+        const val CURRENT_SCORE_VERSION = 2
+    }
+}
