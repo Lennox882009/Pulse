@@ -41,6 +41,7 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
     var key by remember { mutableStateOf(p.geminiKey) }
     var model by remember { mutableStateOf(p.geminiModel) }
     var calendarEnabled by remember { mutableStateOf(p.calendarEnabled) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 
@@ -93,10 +94,11 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
         OutlinedTextField(model, { model = it }, label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedButton(onClick = { vm.clearChat() }) { Text("Cancella chat", color = C.text) }
 
+        saveError?.let { Text(it, color = C.warn, fontSize = 13.sp) }
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
-                vm.saveSettings(
+                val saved = vm.saveSettings(
                     age = age.toIntOrNull()?.coerceIn(10, 100) ?: 30,
                     sleepH = sleep.toFloatOrNull()?.coerceIn(3f, 14f) ?: 8f,
                     kcal = kcal.toIntOrNull() ?: 2200,
@@ -107,8 +109,13 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit, onRequestCalendarPermi
                     model = model,
                     calendarEnabled = calendarEnabled,
                 )
-                if (calendarEnabled && !vm.hasCalendarPermission()) onRequestCalendarPermission()
-                onDone()
+                if (saved) {
+                    saveError = null
+                    if (calendarEnabled && !vm.hasCalendarPermission()) onRequestCalendarPermission()
+                    onDone()
+                } else {
+                    saveError = "Impossibile cifrare la chiave Gemini su questo dispositivo. La chiave non è stata modificata."
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),

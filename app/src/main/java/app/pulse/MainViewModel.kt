@@ -152,20 +152,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         key: String,
         model: String,
         calendarEnabled: Boolean,
-    ) {
+    ): Boolean {
+        if (!prefs.setGeminiKey(key.trim())) return false
         prefs.age = age
         prefs.sleepTargetH = sleepH
         prefs.kcalGoal = kcal
         prefs.proteinGoal = protein
         prefs.carbsGoal = carbs
         prefs.fatGoal = fat
-        if (!prefs.setGeminiKey(key.trim())) {
-            error = "Non è stato possibile cifrare la chiave Gemini su questo dispositivo. La chiave non è stata modificata."
-        }
         prefs.geminiModel = model.trim().ifBlank { "gemini-flash-latest" }
         prefs.calendarEnabled = calendarEnabled
         settingsRev++
         refresh()
+        return true
     }
 
     // ---------- Coach AI ----------
