@@ -82,6 +82,7 @@ class HealthRepository(private val context: Context) {
         var asleep = 0L
         var inBed = 0L
         var staged = false
+        val stageItems = mutableListOf<SleepStageItem>()
         for (r in recs) {
             val total = Duration.between(r.startTime, r.endTime).toMinutes()
             inBed += total
@@ -91,6 +92,7 @@ class HealthRepository(private val context: Context) {
                 staged = true
                 for (s in r.stages) {
                     val m = Duration.between(s.startTime, s.endTime).toMinutes()
+                    stageItems += SleepStageItem(r.metadata.id, s.startTime, s.endTime, s.stage)
                     when (s.stage) {
                         SleepSessionRecord.STAGE_TYPE_DEEP -> {
                             deep += m
@@ -138,6 +140,7 @@ class HealthRepository(private val context: Context) {
             awakeMin = awake.toInt(),
             hasStages = staged,
             score = score,
+            stages = stageItems,
         )
     }
 
@@ -181,6 +184,7 @@ class HealthRepository(private val context: Context) {
             maxHr = bpm.maxOrNull(),
             strain = Scores.strain(Scores.trimp(samples, maxHr)),
             kcal = activeKcal(s.startTime, s.endTime),
+            id = s.metadata.id,
         )
     }
 
