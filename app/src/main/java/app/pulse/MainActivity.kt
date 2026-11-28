@@ -123,7 +123,7 @@ fun PulseApp(vm: MainViewModel) {
                     modifier = Modifier.weight(1f),
                 )
                 if (!showSettings) {
-                    IconButton(onClick = { vm.refresh() }) {
+                    IconButton(onClick = { vm.refresh(force = true) }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Aggiorna", tint = C.dim)
                     }
                     IconButton(onClick = { showSettings = true }) {
