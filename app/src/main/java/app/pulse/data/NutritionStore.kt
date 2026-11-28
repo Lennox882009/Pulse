@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -76,6 +77,9 @@ data class DailyMetricsEntity(
     val recovery: Int?,
     val strain: Double,
     val sleepScore: Int?,
+    val sleepStartMs: Long?,
+    val sleepEndMs: Long?,
+    val sleepHasStages: Boolean,
     val asleepMin: Int?,
     val inBedMin: Int?,
     val deepMin: Int?,
@@ -88,9 +92,10 @@ data class DailyMetricsEntity(
     val activeKcal: Int,
     val scoreVersion: Int,
     val updatedAt: Long,
+    val recoveryCalibrationDays: Int,
 )
 
-@Entity(tableName = "workouts")
+@Entity(tableName = "workouts", indices = [Index(value = ["startMs"])])
 data class WorkoutEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -102,7 +107,7 @@ data class WorkoutEntity(
     val kcal: Int?,
 )
 
-@Entity(tableName = "sleep_stages")
+@Entity(tableName = "sleep_stages", indices = [Index(value = ["date", "startMs"])])
 data class SleepStageEntity(
     @PrimaryKey val id: String,
     val sessionId: String,
@@ -114,6 +119,9 @@ data class SleepStageEntity(
 
 @Dao
 interface HealthHistoryDao {
+    @Query("SELECT * FROM daily_metrics WHERE date = :date")
+    suspend fun day(date: String): DailyMetricsEntity?
+
     @Query("SELECT * FROM daily_metrics WHERE date >= :fromDate ORDER BY date ASC")
     fun observeDailyFrom(fromDate: String): Flow<List<DailyMetricsEntity>>
 
@@ -175,10 +183,11 @@ internal object PulseDatabaseProvider {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS daily_metrics (" +
                     "date TEXT NOT NULL PRIMARY KEY, recovery INTEGER, strain REAL NOT NULL, " +
-                    "sleepScore INTEGER, asleepMin INTEGER, inBedMin INTEGER, deepMin INTEGER, " +
+                    "sleepScore INTEGER, sleepStartMs INTEGER, sleepEndMs INTEGER, sleepHasStages INTEGER NOT NULL, " +
+                    "asleepMin INTEGER, inBedMin INTEGER, deepMin INTEGER, " +
                     "remMin INTEGER, lightMin INTEGER, awakeMin INTEGER, hrv REAL, rhr REAL, " +
                     "steps INTEGER NOT NULL, activeKcal INTEGER NOT NULL, scoreVersion INTEGER NOT NULL, " +
-                    "updatedAt INTEGER NOT NULL)",
+                    "updatedAt INTEGER NOT NULL, recoveryCalibrationDays INTEGER NOT NULL)",
             )
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS workouts (" +
@@ -190,8 +199,6 @@ internal object PulseDatabaseProvider {
                     "id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL, date TEXT NOT NULL, " +
                     "startMs INTEGER NOT NULL, endMs INTEGER NOT NULL, stage INTEGER NOT NULL)",
             )
-            db.execSQL("CREATE INDEX IF NOT EXISTS index_sleep_stages_date_startMs ON sleep_stages(date, startMs)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS index_workouts_startMs ON workouts(startMs)")
         }
     }
 }
