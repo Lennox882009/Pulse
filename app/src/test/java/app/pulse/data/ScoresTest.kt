@@ -45,7 +45,7 @@ class ScoresTest {
     @Test
     fun medianHandlesEvenAndOddSamples() {
         assertEquals(3.0, Scores.median(listOf(5.0, 1.0, 3.0))!!, 0.0)
-        assertEquals(3.0, Scores.median(listOf(5.0, 1.0, 3.0, 2.0))!!, 0.0)
+        assertEquals(2.5, Scores.median(listOf(5.0, 1.0, 3.0, 2.0))!!, 0.0)
     }
 
     @Test
