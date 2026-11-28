@@ -276,7 +276,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun setThemeMode(mode: String) {
+    fun changeTheme(mode: String) {
         prefs.themeMode = mode
         themeMode = mode
     }

@@ -72,7 +72,7 @@ fun SettingsScreen(
             ThemeModes.all.forEach { (key, label) ->
                 androidx.compose.material3.FilterChip(
                     selected = vm.themeMode == key,
-                    onClick = { vm.setThemeMode(key) },
+                    onClick = { vm.changeTheme(key) },
                     label = { Text(label) },
                 )
             }
