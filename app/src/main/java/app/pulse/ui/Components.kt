@@ -26,9 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -52,14 +54,21 @@ fun PCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     )
 }
 
+/**
+ * Anello di avanzamento. Con [animationId] si riempie con una molla alla prima comparsa e quando [progress] cambia.
+ * Il tratto usa un gradiente angolare e un leggero alone dello stesso colore.
+ */
 @Composable
 fun Ring(
     progress: Float,
     color: Color,
     diameter: Dp,
     stroke: Dp = 10.dp,
+    animationId: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val target = progress.coerceIn(0f, 1f)
+    val shown = if (animationId != null) rememberSpringValue(target, animationId).coerceIn(0f, 1f) else target
     Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = stroke.toPx()
@@ -74,15 +83,34 @@ fun Ring(
                 size = arc,
                 style = Stroke(w, cap = StrokeCap.Round),
             )
-            drawArc(
-                color = color,
-                startAngle = -90f,
-                sweepAngle = 360f * progress.coerceIn(0f, 1f),
-                useCenter = false,
-                topLeft = topLeft,
-                size = arc,
-                style = Stroke(w, cap = StrokeCap.Round),
-            )
+            if (shown > 0.005f) {
+                val sweep = 360f * shown
+                // Alone leggero sotto il tratto
+                drawArc(
+                    color = color.copy(alpha = 0.22f),
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = Offset(w / 2 - w * 0.25f, w / 2 - w * 0.25f),
+                    size = Size(arc.width + w * 0.5f, arc.height + w * 0.5f),
+                    style = Stroke(w * 1.5f, cap = StrokeCap.Round),
+                )
+                rotate(-90f) {
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            0f to color.copy(alpha = 0.55f),
+                            shown to color,
+                            1f to color,
+                        ),
+                        startAngle = 0f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arc,
+                        style = Stroke(w, cap = StrokeCap.Round),
+                    )
+                }
+            }
         }
         content()
     }
