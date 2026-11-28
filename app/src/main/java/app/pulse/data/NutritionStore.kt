@@ -124,6 +124,9 @@ interface HealthHistoryDao {
     @Query("SELECT * FROM daily_metrics WHERE date = :date")
     suspend fun day(date: String): DailyMetricsEntity?
 
+    @Query("SELECT updatedAt FROM daily_metrics WHERE date = :date")
+    suspend fun updatedAt(date: String): Long?
+
     @Query("SELECT * FROM daily_metrics WHERE date >= :fromDate ORDER BY date ASC")
     fun observeDailyFrom(fromDate: String): Flow<List<DailyMetricsEntity>>
 
