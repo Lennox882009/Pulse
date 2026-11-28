@@ -208,6 +208,7 @@ internal object PulseDatabaseProvider {
                     "id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, startMs INTEGER NOT NULL, " +
                     "endMs INTEGER NOT NULL, avgHr INTEGER, maxHr INTEGER, strain REAL NOT NULL, kcal INTEGER)",
             )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_workouts_startMs ON workouts(startMs)")
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS sleep_stages (" +
                     "id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL, date TEXT NOT NULL, " +
