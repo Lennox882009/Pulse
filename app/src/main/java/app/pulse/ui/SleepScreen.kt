@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -113,13 +114,13 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
             }
 
             PCard {
-                Text("Ultimi 7 giorni", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Ultimi 14 giorni", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 val target = (vm.prefs.sleepTargetH * 60).toInt()
                 val top = max(target, m.sleepHistory.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
                 Row(
                     Modifier
-                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .height(150.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom,
@@ -140,7 +141,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
                             val h = (96f * min / top).coerceAtLeast(if (min > 0) 4f else 2f)
                             Box(
                                 Modifier
-                                    .size(width = 28.dp, height = h.dp)
+                                    .size(width = 18.dp, height = h.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(if (min >= target) C.sleep else C.sleep.copy(alpha = 0.45f)),
                             )

@@ -29,6 +29,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
     private val store = NutritionStore(app)
+    private val sleepHistoryStore = SleepHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
@@ -102,7 +103,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     status = HcStatus.NEEDS_PERMISSION
                 } else {
                     status = HcStatus.READY
-                    metrics = repo.load(prefs)
+                    val loaded = repo.load(prefs)
+                    sleepHistoryStore.save(loaded.sleepHistory)
+                    metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Errore nella lettura dei dati"
