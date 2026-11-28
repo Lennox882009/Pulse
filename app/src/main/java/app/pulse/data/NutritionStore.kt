@@ -87,7 +87,9 @@ data class DailyMetricsEntity(
     val lightMin: Int?,
     val awakeMin: Int?,
     val hrv: Double?,
+    val hrvBase: Double?,
     val rhr: Double?,
+    val rhrBase: Double?,
     val steps: Long,
     val activeKcal: Int,
     val scoreVersion: Int,
@@ -186,7 +188,7 @@ internal object PulseDatabaseProvider {
                     "sleepScore INTEGER, sleepStartMs INTEGER, sleepEndMs INTEGER, sleepHasStages INTEGER NOT NULL, " +
                     "asleepMin INTEGER, inBedMin INTEGER, deepMin INTEGER, " +
                     "remMin INTEGER, lightMin INTEGER, awakeMin INTEGER, hrv REAL, rhr REAL, " +
-                    "steps INTEGER NOT NULL, activeKcal INTEGER NOT NULL, scoreVersion INTEGER NOT NULL, " +
+                    "hrvBase REAL, rhrBase REAL, steps INTEGER NOT NULL, activeKcal INTEGER NOT NULL, scoreVersion INTEGER NOT NULL, " +
                     "updatedAt INTEGER NOT NULL, recoveryCalibrationDays INTEGER NOT NULL)",
             )
             db.execSQL(
