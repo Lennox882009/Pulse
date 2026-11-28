@@ -67,6 +67,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            healthHistoryStore.observeDay(LocalDate.now(ZoneId.systemDefault())).collect { cached ->
+                if (cached != null) metrics = cached
+            }
+        }
+        viewModelScope.launch {
             sleepHistoryStore.observeRecent().collect { history ->
                 metrics = metrics?.copy(sleepHistory = history)
             }
