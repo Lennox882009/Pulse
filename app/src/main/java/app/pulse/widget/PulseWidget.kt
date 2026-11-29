@@ -48,7 +48,7 @@ class PulseWidget : GlanceAppWidget() {
                     .background(ColorProvider(Color(0xFF16161D)))
                     .cornerRadius(24.dp)
                     .padding(14.dp)
-                    .clickable(actionStartActivity<MainActivity>()),
+                    .clickable(actionStartActivity(android.content.Intent(context, MainActivity::class.java))),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
