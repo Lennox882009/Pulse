@@ -34,6 +34,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,9 +74,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
+            // Lo stato di navigazione vive fuori dal tema: cambiare colore non riporta a "Oggi".
+            val tabState = rememberSaveable { mutableIntStateOf(0) }
+            val settingsState = rememberSaveable { mutableStateOf(false) }
+            val detailState = rememberSaveable { mutableStateOf<String?>(null) }
             PulseTheme(vm.themeMode, vm.amoled, vm.accentKey) {
                 if (vm.onboardingDone) {
-                    PulseApp(vm)
+                    PulseApp(vm, tabState, settingsState, detailState)
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         AuroraBackground()
@@ -103,10 +109,15 @@ private val tabs = listOf(
 )
 
 @Composable
-fun PulseApp(vm: MainViewModel) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    var detailName by rememberSaveable { mutableStateOf<String?>(null) }
+fun PulseApp(
+    vm: MainViewModel,
+    tabState: MutableIntState,
+    settingsState: MutableState<Boolean>,
+    detailState: MutableState<String?>,
+) {
+    var tab by tabState
+    var showSettings by settingsState
+    var detailName by detailState
     val detail = detailName?.let { n -> TrendMetric.entries.firstOrNull { it.name == n } }
 
     val launcher = rememberLauncherForActivityResult(
