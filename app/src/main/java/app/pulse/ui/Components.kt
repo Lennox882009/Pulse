@@ -137,8 +137,7 @@ fun Ring(
 fun StatTile(label: String, value: String, sub: String?, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(C.card)
+            .glass(RoundedCornerShape(24.dp))
             .padding(16.dp),
     ) {
         Text(label, color = C.dim, fontSize = 13.sp)
