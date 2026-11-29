@@ -61,6 +61,7 @@ import app.pulse.ui.SettingsScreen
 import app.pulse.ui.SleepScreen
 import app.pulse.ui.MetricDetailScreen
 import app.pulse.ui.TodayScreen
+import app.pulse.ui.swipeHorizontal
 import app.pulse.ui.TrendMetric
 import app.pulse.ui.WorkoutsScreen
 
@@ -186,11 +187,11 @@ fun PulseApp(
                 targetState = showSettings,
                 transitionSpec = {
                     if (targetState) {
-                        (androidx.compose.animation.slideInVertically { it / 10 } + androidx.compose.animation.fadeIn())
-                            .togetherWith(androidx.compose.animation.fadeOut())
+                        (androidx.compose.animation.slideInVertically(softSpring()) { it / 10 } + androidx.compose.animation.fadeIn(softSpring()))
+                            .togetherWith(androidx.compose.animation.fadeOut(softSpring()))
                     } else {
-                        androidx.compose.animation.fadeIn()
-                            .togetherWith(androidx.compose.animation.slideOutVertically { it / 10 } + androidx.compose.animation.fadeOut())
+                        androidx.compose.animation.fadeIn(softSpring())
+                            .togetherWith(androidx.compose.animation.slideOutVertically(softSpring()) { it / 10 } + androidx.compose.animation.fadeOut(softSpring()))
                     }
                 },
                 label = "settings",
@@ -222,17 +223,19 @@ fun PulseApp(
                     targetState = detail,
                     transitionSpec = {
                         if (targetState != null) {
-                            (androidx.compose.animation.slideInHorizontally { it / 4 } + androidx.compose.animation.fadeIn())
-                                .togetherWith(androidx.compose.animation.fadeOut())
+                            (androidx.compose.animation.slideInHorizontally(softSpring()) { it / 4 } + androidx.compose.animation.fadeIn(softSpring()))
+                                .togetherWith(androidx.compose.animation.fadeOut(softSpring()))
                         } else {
-                            androidx.compose.animation.fadeIn()
-                                .togetherWith(androidx.compose.animation.slideOutHorizontally { it / 4 } + androidx.compose.animation.fadeOut())
+                            androidx.compose.animation.fadeIn(softSpring())
+                                .togetherWith(androidx.compose.animation.slideOutHorizontally(softSpring()) { it / 4 } + androidx.compose.animation.fadeOut(softSpring()))
                         }
                     },
                     label = "detail",
                 ) { d ->
                     if (d != null) {
-                        MetricDetailScreen(d, vm, onBack = { detailName = null })
+                        Box(Modifier.fillMaxSize().swipeHorizontal(onRight = { detailName = null })) {
+                            MetricDetailScreen(d, vm, onBack = { detailName = null })
+                        }
                     } else {
                         MainTabs(vm, tab, requestPermissions) { detailName = it.name }
                     }
@@ -263,7 +266,7 @@ private fun MainTabs(
 ) {
     androidx.compose.animation.AnimatedContent(
         targetState = tab,
-        transitionSpec = { androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut() },
+        transitionSpec = { androidx.compose.animation.fadeIn(softSpring()) togetherWith androidx.compose.animation.fadeOut(softSpring()) },
         label = "tabs",
     ) { t ->
         when (t) {
@@ -275,3 +278,9 @@ private fun MainTabs(
         }
     }
 }
+
+/** Molla senza rimbalzo (smorzamento 1.0): parte dal valore attuale, quindi la transizione si può invertire a metà. */
+private fun <T> softSpring() = androidx.compose.animation.core.spring<T>(
+    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+)

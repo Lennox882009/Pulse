@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -122,7 +121,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                     )
                     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
                     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                    OutlinedTextField(
+                    GlassField(
                         age, { age = it.filter(Char::isDigit) },
                         label = { Text("Età") }, singleLine = true, keyboardOptions = num,
                         isError = age.isNotBlank() && !ageOk,
@@ -134,13 +133,13 @@ fun OnboardingScreen(vm: MainViewModel) {
                         listOf("female" to "Donna", "male" to "Uomo", "unspecified" to "Preferisco non dirlo"),
                         sex,
                     ) { sex = it }
-                    OutlinedTextField(
+                    GlassField(
                         height, { height = it.filter(Char::isDigit) },
                         label = { Text("Altezza (cm, facoltativa)") }, singleLine = true, keyboardOptions = num,
                         isError = !ProfileValidation.optionalHeightOk(height),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    GlassField(
                         weight, { weight = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
                         label = { Text("Peso (kg, facoltativo)") }, singleLine = true, keyboardOptions = dec,
                         isError = !ProfileValidation.optionalWeightOk(weight),

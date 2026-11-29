@@ -18,7 +18,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +51,7 @@ fun NutritionScreen(vm: MainViewModel) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PCard {
+        PCard(Modifier.cascade(0)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Ring(
                     progress = kcal.toFloat() / vm.prefs.kcalGoal.coerceAtLeast(1),
@@ -77,7 +76,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 }
             }
         }
-        PCard {
+        PCard(Modifier.cascade(1)) {
             LabeledBar("Proteine", p, vm.prefs.proteinGoal, C.recovery, "g")
             LabeledBar("Carboidrati", c, vm.prefs.carbsGoal, C.strain, "g")
             LabeledBar("Grassi", f, vm.prefs.fatGoal, C.sleep, "g")
@@ -140,11 +139,11 @@ private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int,
         title = { Text("Aggiungi pasto", color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
-                OutlinedTextField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num)
-                OutlinedTextField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num)
-                OutlinedTextField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num)
-                OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num)
+                GlassField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+                GlassField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num)
+                GlassField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num)
+                GlassField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num)
+                GlassField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num)
             }
         },
         confirmButton = {
