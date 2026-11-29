@@ -3,6 +3,18 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
@@ -68,16 +80,93 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SectionTitle("Aspetto")
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeModes.all.forEach { (key, label) ->
-                androidx.compose.material3.FilterChip(
-                    selected = vm.themeMode == key,
-                    onClick = { vm.changeTheme(key) },
-                    label = { Text(label) },
-                )
+        PCard {
+            Text("Modo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.Black.copy(alpha = if (C.isLight) 0.06f else 0.28f))
+                    .padding(4.dp),
+            ) {
+                ThemeModes.all.forEach { (key, label) ->
+                    val on = vm.themeMode == key
+                    val fill by androidx.compose.animation.animateColorAsState(
+                        if (on) C.accent else Color.Transparent,
+                        label = "modeFill",
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(fill)
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                            ) { vm.changeTheme(key) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (on) C.onAccent else C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nero AMOLED", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Solo nel modo scuro, per risparmiare batteria", color = C.dim, fontSize = 12.sp)
+                }
+                androidx.compose.material3.Switch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
             }
         }
-        Text("I colori dinamici seguono lo sfondo del telefono (Material You).", color = C.dim, fontSize = 12.sp)
+        PCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Colore del tema", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(Accents.byKey(vm.accentKey).label, color = C.dim, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(14.dp))
+            Accents.all.chunked(4).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    rowItems.forEach { acc ->
+                        val on = vm.accentKey == acc.key
+                        val fill = if (C.isLight) acc.lightFill else acc.darkFill
+                        val ring by androidx.compose.animation.core.animateFloatAsState(
+                            if (on) 1f else 0f,
+                            androidx.compose.animation.core.spring(dampingRatio = 0.6f),
+                            label = "swatch",
+                        )
+                        Column(
+                            Modifier.weight(1f).pressScale { vm.changeAccent(acc.key) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(52.dp)
+                                    .graphicsLayer {
+                                        scaleX = 1f + 0.08f * ring
+                                        scaleY = 1f + 0.08f * ring
+                                    }
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(fill.copy(alpha = 0.75f), fill)))
+                                    .then(if (on) Modifier.border(3.dp, C.text, CircleShape) else Modifier),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (on) Text("✓", color = acc.onFill, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(acc.label, color = if (on) C.text else C.dim, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            Text(
+                "Cambia lo sfondo a sfumature, la barra, i pulsanti e le evidenziazioni. I colori dei punteggi (verde, giallo, rosso) restano fissi, perché hanno un significato.",
+                color = C.dim,
+                fontSize = 12.sp,
+            )
+        }
 
         SectionTitle("Profilo")
         OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Eta") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
@@ -214,7 +303,7 @@ fun SettingsScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
         ) { Text("Salva") }
         Spacer(Modifier.height(16.dp))
     }

@@ -106,7 +106,7 @@ fun CoachScreen(vm: MainViewModel) {
                                 .background(
                                     when {
                                         msg.error -> C.bad.copy(alpha = 0.25f)
-                                        mine -> C.recovery.copy(alpha = 0.25f)
+                                        mine -> C.accent.copy(alpha = 0.3f)
                                         else -> C.card
                                     },
                                 )
@@ -137,7 +137,7 @@ fun CoachScreen(vm: MainViewModel) {
                 },
                 enabled = !vm.sending,
             ) {
-                Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.recovery)
+                Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.accent)
             }
         }
     }

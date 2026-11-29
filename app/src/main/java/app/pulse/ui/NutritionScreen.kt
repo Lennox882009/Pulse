@@ -85,7 +85,7 @@ fun NutritionScreen(vm: MainViewModel) {
         Button(
             onClick = { showAdd = true },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
         ) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Text("Aggiungi pasto", modifier = Modifier.padding(start = 8.dp))
@@ -158,7 +158,7 @@ private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int,
                         fat.toIntOrNull() ?: 0,
                     )
                 },
-            ) { Text("Salva", color = C.recovery) }
+            ) { Text("Salva", color = C.accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla", color = C.dim) } },
     )

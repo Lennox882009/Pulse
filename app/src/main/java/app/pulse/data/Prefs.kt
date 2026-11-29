@@ -68,8 +68,22 @@ class Prefs(context: Context) {
 
     /** "auto", "dark", "amoled", "light" oppure "dynamic". */
     var themeMode: String
-        get() = sp.getString("themeMode", "auto") ?: "auto"
+        get() = when (val v = sp.getString("themeMode", "auto") ?: "auto") {
+            "auto", "light", "dark" -> v
+            "amoled" -> "dark"
+            else -> "auto"
+        }
         set(v) = sp.edit().putString("themeMode", v).apply()
+
+    /** Nero puro nel modo scuro. Chi usava il vecchio tema "amoled" lo ritrova attivo. */
+    var amoled: Boolean
+        get() = sp.getBoolean("amoled", sp.getString("themeMode", "auto") == "amoled")
+        set(v) = sp.edit().putBoolean("amoled", v).apply()
+
+    /** Colore del tema (vedi Accents). */
+    var accentKey: String
+        get() = sp.getString("accentKey", "indigo") ?: "indigo"
+        set(v) = sp.edit().putString("accentKey", v).apply()
 
     var calendarEnabled: Boolean
         get() = sp.getBoolean("calendarEnabled", false)
