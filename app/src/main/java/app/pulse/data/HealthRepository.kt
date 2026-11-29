@@ -405,4 +405,49 @@ class HealthRepository(private val context: Context) {
         }
         return out
     }
+
+    /** Testo di diagnostica: cosa c'è davvero in Health Connect (solo conteggi, nessun dato personale). */
+    suspend fun diagnostics(): String {
+        val zone = ZoneId.systemDefault()
+        val end = Instant.now()
+        val start30 = LocalDate.now(zone).minusDays(30).atStartOfDay(zone).toInstant()
+        val start1 = end.minus(Duration.ofHours(24))
+        val lines = mutableListOf<String>()
+        val granted = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        lines += "Permessi concessi: ${permissions.count { it in granted }} di ${permissions.size}"
+        lines += "Lettura in background: " + (HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted)
+        lines += "Lettura oltre 30 giorni: " + (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
+        runCatching {
+            val sleep = readAll<SleepSessionRecord>(start30, end)
+            val withStages = sleep.count { it.stages.isNotEmpty() }
+            lines += "Sonno (30 g): ${sleep.size} sessioni, ${withStages} con fasi"
+            sleep.minByOrNull { it.startTime }?.let { lines += "Sonno più vecchio: ${it.startTime.atZone(zone).toLocalDate()}" }
+        }.onFailure { lines += "Sonno: errore ${it.javaClass.simpleName}" }
+        runCatching {
+            val hrv = readAll<HeartRateVariabilityRmssdRecord>(start30, end)
+            lines += "HRV (30 g): ${hrv.size} misure, ${hrv.map { it.time.atZone(zone).toLocalDate() }.toSet().size} giorni"
+        }.onFailure { lines += "HRV: errore ${it.javaClass.simpleName}" }
+        runCatching {
+            val rhr = readAll<RestingHeartRateRecord>(start30, end)
+            lines += "FC a riposo (30 g): ${rhr.size} misure, ${rhr.map { it.time.atZone(zone).toLocalDate() }.toSet().size} giorni"
+        }.onFailure { lines += "FC a riposo: errore ${it.javaClass.simpleName}" }
+        runCatching {
+            val hr = readAll<HeartRateRecord>(start1, end)
+            lines += "Battito (24 h): ${hr.sumOf { it.samples.size }} campioni"
+        }.onFailure { lines += "Battito: errore ${it.javaClass.simpleName}" }
+        runCatching {
+            val ex = readAll<ExerciseSessionRecord>(start30, end)
+            lines += "Allenamenti (30 g): ${ex.size}"
+        }.onFailure { lines += "Allenamenti: errore ${it.javaClass.simpleName}" }
+        runCatching {
+            val total = client.aggregate(
+                AggregateRequest(
+                    setOf(StepsRecord.COUNT_TOTAL),
+                    TimeRangeFilter.between(LocalDate.now(zone).atStartOfDay(zone).toInstant(), end),
+                ),
+            )[StepsRecord.COUNT_TOTAL]
+            lines += "Passi oggi: ${total ?: "nessun dato"}"
+        }.onFailure { lines += "Passi oggi: errore ${it.javaClass.simpleName}" }
+        return lines.joinToString("\n")
+    }
 }

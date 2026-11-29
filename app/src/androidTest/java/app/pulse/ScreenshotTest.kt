@@ -1,0 +1,87 @@
+package app.pulse
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/** Percorre tutte le schermate in modalità demo e salva uno screenshot per ognuna. */
+class ScreenshotTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private val dir: File by lazy {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        File(ctx.getExternalFilesDir(null), "shots").apply { deleteRecursively(); mkdirs() }
+    }
+    private val failures = mutableListOf<String>()
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    private fun step(name: String, block: () -> Unit) {
+        try {
+            block()
+            shot(name)
+        } catch (t: Throwable) {
+            failures += "$name: ${t.javaClass.simpleName} ${t.message?.take(300)}"
+            runCatching { shot("FAIL_$name") }
+        }
+    }
+
+    private fun click(text: String) {
+        rule.onNodeWithText(text).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun clickDesc(desc: String) {
+        rule.onNodeWithContentDescription(desc).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun settle() {
+        Thread.sleep(1200)
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun walkThroughApp() {
+        step("01_onboarding") { settle() }
+        step("02_onboarding_2") { click("Avanti") }
+        step("03_onboarding_3") { click("Avanti") }
+        step("04_onboarding_profilo") { click("Avanti") }
+        step("05_dopo_onboarding") { click("Inizia"); settle() }
+        step("06_oggi_senza_dati") { settle() }
+        step("07_oggi_demo") {
+            click("Prova con dati demo"); settle()
+        }
+        step("08_dettaglio_recupero") { click("Recupero"); settle() }
+        step("09_dettaglio_indietro") { click("‹ Indietro"); settle() }
+        for ((i, t) in listOf("Sonno", "Sport", "Cibo", "Coach").withIndex()) {
+            step("1${i}_tab_$t") { clickDesc(t); settle() }
+        }
+        step("20_oggi") { clickDesc("Oggi"); settle() }
+        step("21_impostazioni") { clickDesc("Impostazioni"); settle() }
+        step("22_tema_chiaro") { click("Chiaro"); settle() }
+        step("23_tema_scuro") { click("Scuro"); settle() }
+        step("24_diagnostica") {
+            click("Prepara diagnostica"); settle()
+        }
+        step("25_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
+        File(dir, "failures.txt").writeText(failures.joinToString("\n"))
+        assertTrue("Passi falliti:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+}

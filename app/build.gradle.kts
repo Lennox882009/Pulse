@@ -22,6 +22,7 @@ android {
         targetSdk = 35
         versionCode = providers.environmentVariable("PULSE_VERSION_CODE").orNull?.toIntOrNull() ?: 1
         versionName = providers.environmentVariable("PULSE_VERSION_NAME").orNull ?: "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -75,6 +76,11 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {

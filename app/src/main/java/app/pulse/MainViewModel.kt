@@ -201,6 +201,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Dati del giorno mostrato: oggi oppure un giorno passato letto dal database. */
     fun shownMetrics(): DayMetrics? = if (selectedDate == null) metrics else pastMetrics
 
+    /** Riepilogo tecnico da incollare in chat per capire cosa non va. Contiene solo conteggi e stati. */
+    suspend fun diagnosticsText(): String {
+        val app = getApplication<Application>()
+        val info = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
+        val sync = app.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE)
+        val lines = mutableListOf(
+            "Pulse ${info?.versionName ?: "?"} (${info?.longVersionCode ?: 0})",
+            "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MODEL}",
+            "Stato Health Connect: $status",
+            "Tema: $themeMode, AMOLED $amoled, colore $accentKey",
+            "Storico: giorni scelti ${prefs.historyImportDays}, più vecchio importato ${prefs.historyOldestDone ?: "nessuno"}",
+            "Importazione: ${importProgress?.let { "${it.doneDays}/${it.totalDays}" } ?: "non avviata"}, in corso $importRunning, errore ${importError ?: "nessuno"}",
+            "Ultima sincronizzazione: ${sync.getLong("last_success_ms", 0L).takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it) } ?: "mai"}",
+            "Modifiche rilevate: ${sync.getInt("last_change_count", 0)}, ultimo errore: ${sync.getString("last_error", null) ?: "nessuno"}",
+            "Giorni nel database: ${history.size}, con recupero ${history.count { it.recovery != null }}, con HRV ${history.count { it.hrv != null }}, con sonno ${history.count { it.sleepScore != null }}",
+        )
+        if (status == HcStatus.READY || status == HcStatus.NEEDS_PERMISSION) {
+            lines += "--- Health Connect ---"
+            lines += runCatching { repo.diagnostics() }.getOrElse { "errore ${it.javaClass.simpleName}" }
+        }
+        return lines.joinToString("\n")
+    }
+
     fun historyReadFeatureAvailable(): Boolean = repo.historyReadFeatureAvailable()
 
     /** Importa lo storico a blocchi; se è già completo o in corso non fa nulla. */
