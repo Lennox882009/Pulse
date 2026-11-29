@@ -6,6 +6,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -43,6 +45,7 @@ class ScreenshotTest {
     }
 
     private fun click(text: String) {
+        runCatching { rule.onNodeWithText(text).performScrollTo() }
         rule.onNodeWithText(text).performClick()
         rule.waitForIdle()
     }
@@ -68,7 +71,7 @@ class ScreenshotTest {
         step("07_oggi_demo") {
             click("Prova con dati demo"); settle()
         }
-        step("08_dettaglio_recupero") { click("Recupero"); settle() }
+        step("08_dettaglio_recupero") { rule.onAllNodesWithText("Recupero")[0].performClick(); settle() }
         step("09_dettaglio_indietro") { click("‹ Indietro"); settle() }
         for ((i, t) in listOf("Sonno", "Sport", "Cibo", "Coach").withIndex()) {
             step("1${i}_tab_$t") { clickDesc(t); settle() }
