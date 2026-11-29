@@ -72,6 +72,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var themeMode by mutableStateOf(prefs.themeMode)
         private set
+    var amoled by mutableStateOf(prefs.amoled)
+        private set
+    var accentKey by mutableStateOf(prefs.accentKey)
+        private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
         private set
     /** Giorno mostrato nelle schede; null = oggi. */
@@ -284,6 +288,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun changeTheme(mode: String) {
         prefs.themeMode = mode
         themeMode = mode
+    }
+
+    fun changeAmoled(on: Boolean) {
+        prefs.amoled = on
+        amoled = on
+    }
+
+    fun changeAccent(key: String) {
+        prefs.accentKey = key
+        accentKey = key
     }
 
     fun completeOnboarding(age: Int?, sex: String, heightCm: Int?, weightKg: Float?, goal: String) {

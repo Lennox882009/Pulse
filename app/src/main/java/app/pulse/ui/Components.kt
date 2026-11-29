@@ -47,8 +47,7 @@ fun PCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(C.card)
+            .glass(RoundedCornerShape(24.dp))
             .padding(16.dp),
         content = content,
     )
@@ -175,7 +174,7 @@ fun CenterMessage(
             Spacer(Modifier.height(20.dp))
             Button(
                 onClick = onClick,
-                colors = ButtonDefaults.buttonColors(containerColor = C.recovery, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
             ) { Text(buttonText) }
         }
         if (secondaryButtonText != null) {
@@ -230,7 +229,7 @@ fun HealthGate(
             val m = vm.metrics
             if (m == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = C.recovery)
+                    CircularProgressIndicator(color = C.accent)
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {

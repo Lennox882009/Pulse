@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
 import app.pulse.ui.C
+import app.pulse.ui.AuroraBackground
+import app.pulse.ui.GlassIconButton
+import app.pulse.ui.GlassNavBar
 import app.pulse.ui.CoachScreen
 import app.pulse.ui.NutritionScreen
 import app.pulse.ui.OnboardingScreen
@@ -67,8 +71,15 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
-            PulseTheme(vm.themeMode) {
-                if (vm.onboardingDone) PulseApp(vm) else OnboardingScreen(vm)
+            PulseTheme(vm.themeMode, vm.amoled, vm.accentKey) {
+                if (vm.onboardingDone) {
+                    PulseApp(vm)
+                } else {
+                    Box(Modifier.fillMaxSize()) {
+                        AuroraBackground()
+                        OnboardingScreen(vm)
+                    }
+                }
             }
         }
     }
@@ -119,54 +130,42 @@ fun PulseApp(vm: MainViewModel) {
     BackHandler(enabled = showSettings) { showSettings = false }
     BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
+    Box(Modifier.fillMaxSize()) {
+    AuroraBackground()
     Scaffold(
-        containerColor = C.bg,
+        containerColor = Color.Transparent,
         topBar = {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                    .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     if (showSettings) "Impostazioni" else tabs[tab].title,
                     color = C.text,
-                    fontSize = 28.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 if (!showSettings) {
-                    IconButton(onClick = { vm.refresh(force = true) }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Aggiorna", tint = C.dim)
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Impostazioni", tint = C.dim)
-                    }
+                    GlassIconButton(Icons.Filled.Refresh, "Aggiorna") { vm.refresh(force = true) }
+                    GlassIconButton(Icons.Filled.Settings, "Impostazioni") { showSettings = true }
                 }
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = C.card) {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i && !showSettings,
-                        onClick = {
-                            tab = i
-                            showSettings = false
-                        },
-                        icon = { Icon(t.icon, contentDescription = t.title) },
-                        label = { Text(t.title, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.Black,
-                            selectedTextColor = C.recovery,
-                            indicatorColor = C.recovery,
-                            unselectedIconColor = C.dim,
-                            unselectedTextColor = C.dim,
-                        ),
-                    )
-                }
-            }
+            GlassNavBar(
+                titles = tabs.map { it.title },
+                icons = tabs.map { it.icon },
+                selected = if (showSettings) -1 else tab,
+                onSelect = {
+                    tab = it
+                    showSettings = false
+                },
+            )
         },
     ) { pad ->
         Box(Modifier.padding(pad)) {
@@ -225,6 +224,7 @@ fun PulseApp(vm: MainViewModel) {
                 }
             }
         }
+    }
     }
 }
 

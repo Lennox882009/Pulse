@@ -3,6 +3,7 @@ package app.pulse.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,28 +47,28 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ThreeRings(m, onOpenDetail)
+            Box(Modifier.cascade(0)) { ThreeRings(m, onOpenDetail) }
             StrainGoalLine(m)
             if (vm.prefs.calendarEnabled) CalendarCard(vm)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.cascade(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile(
                     "HRV",
                     m.hrv?.let { "%.0f ms".format(it) } ?: "--",
                     m.hrvBase?.let { "mediana 28g: %.0f ms".format(it) },
-                    Modifier.weight(1f).clickable { onOpenDetail(TrendMetric.HRV) },
+                    Modifier.weight(1f).pressScale { onOpenDetail(TrendMetric.HRV) },
                 )
                 StatTile(
                     "FC a riposo",
                     m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
                     m.rhrBase?.let { "mediana 28g: %.0f bpm".format(it) },
-                    Modifier.weight(1f).clickable { onOpenDetail(TrendMetric.RHR) },
+                    Modifier.weight(1f).pressScale { onOpenDetail(TrendMetric.RHR) },
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.cascade(2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("Passi", "%,d".format(m.steps), null, Modifier.weight(1f))
                 StatTile("Calorie attive", "${m.activeKcal} kcal", null, Modifier.weight(1f))
             }
-            TrendCard(vm.history)
+            TrendCard(vm.history, Modifier.cascade(3))
             if (m.recoveryCalibrationDays in 1..6) {
                 Text(
                     "Recupero in calibrazione: ${m.recoveryCalibrationDays}/7 giorni con dati personali.",
@@ -147,7 +148,7 @@ private fun RingItem(
 ) {
     val counted = number?.let { rememberSpringValue(it, "today-num-$label") }
     val shownValue = if (counted != null) format(counted) else value
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressScale(onClick)) {
         Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp, animationId = "today-ring-$label", goalArc = goalArc) {
             Text(shownValue, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
