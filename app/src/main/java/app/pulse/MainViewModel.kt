@@ -221,6 +221,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lines += "--- Health Connect ---"
             lines += runCatching { repo.diagnostics() }.getOrElse { "errore ${it.javaClass.simpleName}" }
         }
+        lines += "--- Coach (Gemini) ---"
+        lines += "Chiave inserita: ${prefs.geminiKey.isNotBlank()}, modello scelto: ${prefs.geminiModel}"
+        GeminiClient.listModels(prefs.geminiKey)
+            .onSuccess { names ->
+                lines += "Modelli disponibili: ${names.size}; il modello scelto è presente: ${names.any { it == prefs.geminiModel.removePrefix("models/") }}"
+                lines += names.take(40).joinToString(", ")
+            }
+            .onFailure { lines += "Elenco modelli: ${it.message}" }
         return lines.joinToString("\n")
     }
 
@@ -378,7 +386,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chat.add(ChatMessage("user", t))
         sending = true
         viewModelScope.launch {
-            val result = GeminiClient.chat(prefs.geminiKey, prefs.geminiModel, systemPrompt(), chat.toList())
+            val result = GeminiClient.chatWithRetry(prefs.geminiKey, prefs.geminiModel, systemPrompt(), chat.toList())
             result
                 .onSuccess { chat.add(ChatMessage("model", it)) }
                 .onFailure { chat.add(ChatMessage("model", it.message ?: "Errore sconosciuto", error = true)) }
