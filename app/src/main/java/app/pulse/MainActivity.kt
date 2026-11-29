@@ -171,7 +171,20 @@ fun PulseApp(vm: MainViewModel) {
     ) { pad ->
         Box(Modifier.padding(pad)) {
             val err = vm.error
-            if (showSettings) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = showSettings,
+                transitionSpec = {
+                    if (targetState) {
+                        (androidx.compose.animation.slideInVertically { it / 10 } + androidx.compose.animation.fadeIn())
+                            .togetherWith(androidx.compose.animation.fadeOut())
+                    } else {
+                        androidx.compose.animation.fadeIn()
+                            .togetherWith(androidx.compose.animation.slideOutVertically { it / 10 } + androidx.compose.animation.fadeOut())
+                    }
+                },
+                label = "settings",
+            ) { settingsOpen ->
+            if (settingsOpen) {
                 SettingsScreen(
                     vm = vm,
                     onDone = { showSettings = false },
@@ -213,16 +226,17 @@ fun PulseApp(vm: MainViewModel) {
                         MainTabs(vm, tab, requestPermissions) { detailName = it.name }
                     }
                 }
-                if (err != null) {
-                    Text(
-                        err,
-                        color = C.bad,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(8.dp),
-                    )
-                }
+            }
+            }
+            if (err != null) {
+                Text(
+                    err,
+                    color = C.bad,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(8.dp),
+                )
             }
         }
     }
