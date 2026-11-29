@@ -131,13 +131,14 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
                 val top = max(target, m.sleepHistory.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
                 Row(
                     Modifier
-                        .horizontalScroll(rememberScrollState())
+                        .fillMaxWidth()
                         .height(150.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     m.sleepHistory.forEach { (date, min) ->
                         Column(
+                            modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Bottom,
                         ) {
@@ -160,7 +161,8 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
                             Text(
                                 date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ITALIAN),
                                 color = C.dim,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
+                                maxLines = 1,
                             )
                         }
                     }
