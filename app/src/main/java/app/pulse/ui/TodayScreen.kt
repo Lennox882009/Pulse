@@ -30,10 +30,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.size
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
     HealthGate(vm, onRequest, dayNav = true) { m ->
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = vm.loading,
+            onRefresh = { vm.refresh(force = true) },
+        ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -77,6 +82,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 )
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 }

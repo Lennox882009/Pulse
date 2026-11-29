@@ -66,6 +66,11 @@ class Prefs(context: Context) {
         get() = sp.getString("historyOldestDone", null)
         set(v) = sp.edit().apply { if (v == null) remove("historyOldestDone") else putString("historyOldestDone", v) }.apply()
 
+    /** "auto", "dark", "amoled", "light" oppure "dynamic". */
+    var themeMode: String
+        get() = sp.getString("themeMode", "auto") ?: "auto"
+        set(v) = sp.edit().putString("themeMode", v).apply()
+
     var calendarEnabled: Boolean
         get() = sp.getBoolean("calendarEnabled", false)
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()

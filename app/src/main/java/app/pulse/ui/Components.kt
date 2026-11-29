@@ -194,9 +194,7 @@ fun HealthGate(
     content: @Composable (DayMetrics) -> Unit,
 ) {
     when (vm.status) {
-        HcStatus.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = C.recovery)
-        }
+        HcStatus.CHECKING -> SkeletonScreen()
         HcStatus.UNAVAILABLE -> CenterMessage(
             "Health Connect non disponibile",
             "Questo telefono non ha Health Connect attivo. Aprilo da Impostazioni > Salute e Fitness (o installalo dal Play Store) e riprova.",
@@ -223,9 +221,7 @@ fun HealthGate(
                             "Nessun dato per questo giorno",
                             "Pulse non ha dati salvati per questa data. L'importazione dello storico copre i giorni scelti in Impostazioni.",
                         )
-                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = C.recovery)
-                        }
+                        else -> SkeletonScreen()
                     }
                 }
             }
