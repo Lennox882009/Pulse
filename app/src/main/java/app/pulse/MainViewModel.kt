@@ -18,7 +18,9 @@ import app.pulse.data.GeminiClient
 import app.pulse.data.HealthRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.NutritionStore
+import androidx.glance.appwidget.updateAll
 import app.pulse.data.DailyPoint
+import app.pulse.widget.PulseWidget
 import app.pulse.data.HistoryImporter
 import app.pulse.data.ImportProgress
 import app.pulse.data.SleepHistoryStore
@@ -169,7 +171,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshCalendar()
             loading = false
-            if (status == HcStatus.READY) startHistoryImport()
+            if (status == HcStatus.READY) {
+                runCatching { PulseWidget().updateAll(getApplication<Application>()) }
+                startHistoryImport()
+            }
         }
     }
 

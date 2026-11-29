@@ -35,6 +35,18 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".widget.PulseWidgetReceiver"
+            android:exported="true"
+            android:label="Pulse">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pulse_widget_info" />
+        </receiver>
+
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Pulse</string>
+    <string name="widget_description">Recupero, sforzo e sonno di oggi</string>
 </resources>

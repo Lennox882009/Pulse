@@ -22,7 +22,9 @@ import app.pulse.data.HealthRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.SleepHistoryStore
+import androidx.glance.appwidget.updateAll
 import app.pulse.data.SyncPlan
+import app.pulse.widget.PulseWidget
 import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
 import java.time.LocalDate
@@ -109,6 +111,8 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 m.sleep?.let { sleepStore.save(listOf(date to it.asleepMin)) }
             }
         }
+
+        runCatching { PulseWidget().updateAll(applicationContext) }
 
         val editor = syncPrefs.edit()
         cursors.forEach { cursor ->
