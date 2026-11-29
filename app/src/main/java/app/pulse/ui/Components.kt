@@ -212,7 +212,15 @@ fun HealthGate(
             val pastDay = dayNav && vm.selectedDate != null
             Column(Modifier.fillMaxSize()) {
                 if (dayNav) DayHeader(vm)
-                Box(Modifier.weight(1f)) {
+                val shown = vm.selectedDate ?: java.time.LocalDate.now()
+                Box(
+                    Modifier.weight(1f).then(
+                        if (dayNav) Modifier.swipeHorizontal(
+                            onLeft = { vm.selectDate(shown.plusDays(1).takeIf { it.isBefore(java.time.LocalDate.now()) }) },
+                            onRight = { vm.selectDate(shown.minusDays(1)) },
+                        ) else Modifier,
+                    ),
+                ) {
                     when {
                         m != null -> content(m)
                         pastDay -> CenterMessage(

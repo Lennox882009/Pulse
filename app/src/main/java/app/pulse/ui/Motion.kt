@@ -1,10 +1,14 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,4 +46,18 @@ fun rememberSpringValue(target: Float, id: String): Float {
         played = true
     }
     return anim.value
+}
+
+/** Scorrimento orizzontale oltre ~96 dp: a destra chiama [onRight], a sinistra [onLeft]. Non toglie i gesti ai figli. */
+fun Modifier.swipeHorizontal(onLeft: () -> Unit = {}, onRight: () -> Unit = {}): Modifier = pointerInput(onLeft, onRight) {
+    var total = 0f
+    val threshold = 96.dp.toPx()
+    detectHorizontalDragGestures(
+        onDragStart = { total = 0f },
+        onDragEnd = {
+            if (total > threshold) onRight() else if (total < -threshold) onLeft()
+            total = 0f
+        },
+        onDragCancel = { total = 0f },
+    ) { _, dx -> total += dx }
 }
