@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -210,6 +211,36 @@ fun SettingsScreen(
             enabled = vm.backgroundReadFeatureAvailable(),
         ) {
             Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
+        }
+
+        SectionTitle("Diagnostica")
+        var diag by remember { mutableStateOf<String?>(null) }
+        var diagBusy by remember { mutableStateOf(false) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        Text(
+            "Un riepilogo tecnico (solo conteggi e stati, nessun dato personale) da incollare in chat se qualcosa non funziona.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        OutlinedButton(
+            onClick = {
+                diagBusy = true
+                scope.launch {
+                    diag = vm.diagnosticsText()
+                    diagBusy = false
+                }
+            },
+            enabled = !diagBusy,
+        ) { Text(if (diagBusy) "Raccolgo i dati…" else "Prepara diagnostica", color = C.text) }
+        diag?.let { text ->
+            PCard {
+                Text(text, color = C.text, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) }) {
+                    Text("Copia", color = C.text)
+                }
+            }
         }
 
         SectionTitle("Storico")
