@@ -177,6 +177,7 @@ fun PulseApp(
                 onSelect = {
                     tab = it
                     showSettings = false
+                    detailName = null
                 },
             )
         },
