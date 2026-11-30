@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
@@ -158,6 +159,8 @@ object C {
 
     val bg get() = palette.bg
     val card get() = palette.card
+    /** Fondo pieno per finestre e popup: la card è traslucida e davanti al contenuto sarebbe illeggibile. */
+    val sheet get() = palette.cardHi.compositeOver(palette.bg)
     val cardHi get() = palette.cardHi
     val text get() = palette.text
     val dim get() = palette.dim
