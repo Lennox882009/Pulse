@@ -76,6 +76,8 @@ class ScreenshotTest {
         for ((i, t) in listOf("Sonno", "Sport", "Cibo", "Coach").withIndex()) {
             step("1${i}_tab_$t") { clickDesc(t); settle() }
         }
+        step("15_cibo_cerca") { clickDesc("Cibo"); click("Cerca o scansiona"); settle() }
+        step("16_cibo_chiudi") { click("Chiudi"); settle() }
         step("20_oggi") { clickDesc("Oggi"); settle() }
         step("21_impostazioni") { clickDesc("Impostazioni"); settle() }
         step("22_tema_chiaro") { click("Chiaro"); settle() }

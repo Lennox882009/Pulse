@@ -21,6 +21,7 @@ fun GlassField(
     isError: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
@@ -29,7 +30,7 @@ fun GlassField(
     OutlinedTextField(
         value, onValueChange, modifier,
         label = label, placeholder = placeholder, supportingText = supportingText, isError = isError,
-        visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = singleLine, maxLines = maxLines,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(

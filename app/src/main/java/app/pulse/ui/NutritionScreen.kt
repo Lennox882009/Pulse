@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,6 +44,7 @@ fun NutritionScreen(vm: MainViewModel) {
     val c = today.sumOf { it.carbs }
     val f = today.sumOf { it.fat }
     var showAdd by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -82,12 +84,16 @@ fun NutritionScreen(vm: MainViewModel) {
             LabeledBar("Grassi", f, vm.prefs.fatGoal, C.sleep, "g")
         }
         Button(
-            onClick = { showAdd = true },
+            onClick = { showSearch = true },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Text("Aggiungi pasto", modifier = Modifier.padding(start = 8.dp))
+            Icon(Icons.Filled.Search, contentDescription = null)
+            Text("Cerca o scansiona", modifier = Modifier.padding(start = 8.dp))
+        }
+        TextButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = C.accent)
+            Text("Inserisci a mano", color = C.accent, modifier = Modifier.padding(start = 8.dp))
         }
         SectionTitle("Pasti di oggi")
         if (today.isEmpty()) {
@@ -113,6 +119,15 @@ fun NutritionScreen(vm: MainViewModel) {
         Spacer(Modifier.height(12.dp))
     }
 
+    if (showSearch) {
+        FoodSearchDialog(
+            onDismiss = { showSearch = false },
+            onSave = { n, k, pr, ca, fa ->
+                vm.addFood(n, k, pr, ca, fa)
+                showSearch = false
+            },
+        )
+    }
     if (showAdd) {
         AddFoodDialog(
             onDismiss = { showAdd = false },
