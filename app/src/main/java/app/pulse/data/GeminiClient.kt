@@ -31,8 +31,17 @@ object GeminiClient {
             kotlinx.coroutines.delay(waitMs)
             result = chat(apiKey, model, system, history)
         }
+        // Il modello scelto non risponde in tempo (capita con gli alias "latest"): riprova col modello stabile.
+        val msg = result.exceptionOrNull()?.message.orEmpty()
+        if (isTimeout(msg) && model.trim().removePrefix("models/") != STABLE_MODEL) {
+            result = chat(apiKey, STABLE_MODEL, system, history)
+        }
         return result
     }
+
+    const val STABLE_MODEL = "gemini-2.5-flash"
+
+    private fun isTimeout(msg: String) = msg.contains("timeout", ignoreCase = true) || msg.contains("timed out", ignoreCase = true)
 
     /** Nomi dei modelli che la chiave può usare con generateContent (per la diagnostica). */
     suspend fun listModels(apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
@@ -66,8 +75,23 @@ object GeminiClient {
         history: List<ChatMessage>,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            try {
+                chatOnce(apiKey, model, system, history)
+            } catch (e: java.net.SocketTimeoutException) {
+                throw IllegalStateException("Gemini: nessuna risposta in tempo (timeout)")
+            }
+        }
+    }
+
+    private fun chatOnce(
+        apiKey: String,
+        model: String,
+        system: String,
+        history: List<ChatMessage>,
+    ): String {
+        return run {
             require(apiKey.isNotBlank()) { "Inserisci la API key di Gemini nelle Impostazioni." }
-            val name = model.trim().removePrefix("models/").ifBlank { "gemini-flash-latest" }
+            val name = model.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
 
             val contents = JSONArray()
             history.filter { !it.error }.forEach { m ->
@@ -89,7 +113,7 @@ object GeminiClient {
             try {
                 conn.requestMethod = "POST"
                 conn.connectTimeout = 20000
-                conn.readTimeout = 60000
+                conn.readTimeout = 90000
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("x-goog-api-key", apiKey.trim())
