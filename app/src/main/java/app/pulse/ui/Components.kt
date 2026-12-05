@@ -208,7 +208,7 @@ fun HealthGate(
             onSecondaryClick = vm::showDemoData,
         )
         HcStatus.READY -> {
-            val m = if (dayNav) vm.shownMetrics() else vm.metrics
+            val m = if (dayNav) vm.shownMetrics() else vm.metrics?.let { vm.personalize(it) }
             val pastDay = dayNav && vm.selectedDate != null
             Column(Modifier.fillMaxSize()) {
                 if (dayNav) DayHeader(vm)
@@ -233,7 +233,7 @@ fun HealthGate(
             }
         }
         HcStatus.DEMO -> {
-            val m = vm.metrics
+            val m = vm.metrics?.let { vm.personalize(it) }
             if (m == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = C.accent)
