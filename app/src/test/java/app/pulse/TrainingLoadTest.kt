@@ -20,7 +20,7 @@ class TrainingLoadTest {
     }
 
     @Test fun sumsPerWindow() {
-        val s = TrainingLoad.summarize(listOf(w(0, 10.0), w(6, 5.0), w(7, 8.0), w(20, 4.0)), today, 50, zone)
+        val s = TrainingLoad.summarize(listOf(w(0, 10.0), w(6, 5.0), w(7, 8.0), w(24, 4.0)), today, 50, zone)
         assertEquals(15.0, s.current.load, 1e-9)
         assertEquals(2, s.current.sessions)
         assertEquals(120, s.current.minutes)
