@@ -96,7 +96,7 @@ class Prefs(context: Context) {
         }
 
     var geminiModel: String
-        get() = sp.getString("geminiModel", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        get() = sp.getString("geminiModel", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
         set(v) = sp.edit().putString("geminiModel", v).apply()
 
     private fun readGeminiKey(): String {

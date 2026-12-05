@@ -309,7 +309,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.proteinGoal = protein
         prefs.carbsGoal = carbs
         prefs.fatGoal = fat
-        prefs.geminiModel = model.trim().ifBlank { "gemini-2.5-flash" }
+        prefs.geminiModel = model.trim().ifBlank { "gemini-3.5-flash-lite" }
         prefs.calendarEnabled = calendarEnabled
         settingsRev++
         refresh()
