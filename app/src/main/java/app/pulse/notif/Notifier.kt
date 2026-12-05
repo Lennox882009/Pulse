@@ -1,0 +1,141 @@
+package app.pulse.notif
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import app.pulse.MainActivity
+import app.pulse.R
+import app.pulse.data.Prefs
+import app.pulse.data.QuietHours
+import app.pulse.data.RatingStore
+import app.pulse.data.WorkoutItem
+import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+
+/** Notifiche con i cinque tasti di voto: dopo un allenamento e la domanda del mattino. */
+object Notifier {
+    const val CHANNEL = "pulse-ratings"
+    const val MORNING_ID = 7001
+    private const val MIN_AFTER_END_MIN = 10L
+    private const val MAX_AGE_HOURS = 12L
+    private const val MORNING_LATEST_HOUR = 14
+
+    fun canNotify(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun ensureChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Voti e calibrazione", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Ti chiede com'è andato un allenamento e come ti senti al mattino"
+                },
+            )
+        }
+    }
+
+    private fun nowMinute(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
+
+    private fun quiet(prefs: Prefs) = QuietHours.isQuiet(nowMinute(), prefs.quietStartMinute, prefs.quietEndMinute)
+
+    private fun build(
+        context: Context,
+        id: Int,
+        title: String,
+        text: String,
+        kind: String,
+        refId: String,
+        refTitle: String,
+        strain: Double,
+    ) {
+        ensureChannel(context)
+        val views = RemoteViews(context.packageName, R.layout.notif_rating).apply {
+            setTextViewText(R.id.n_title, title)
+            setTextViewText(R.id.n_text, text)
+            val ids = intArrayOf(R.id.b1, R.id.b2, R.id.b3, R.id.b4, R.id.b5)
+            ids.forEachIndexed { i, viewId ->
+                val intent = Intent(context, RatingReceiver::class.java)
+                    .setAction("app.pulse.RATE.$kind.$refId.${i + 1}")
+                    .putExtra(RatingReceiver.EXTRA_KIND, kind)
+                    .putExtra(RatingReceiver.EXTRA_ID, refId)
+                    .putExtra(RatingReceiver.EXTRA_TITLE, refTitle)
+                    .putExtra(RatingReceiver.EXTRA_STRAIN, strain)
+                    .putExtra(RatingReceiver.EXTRA_RATING, i + 1)
+                    .putExtra(RatingReceiver.EXTRA_NOTIF, id)
+                setOnClickPendingIntent(
+                    viewId,
+                    PendingIntent.getBroadcast(context, id * 10 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+                )
+            }
+        }
+        val open = PendingIntent.getActivity(
+            context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(views)
+            .setCustomBigContentView(views)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(id, n) }
+    }
+
+    /** Allenamenti finiti da almeno 10 minuti (e da meno di 12 ore), non ancora votati né notificati. */
+    suspend fun checkWorkouts(context: Context, workouts: List<WorkoutItem>) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyWorkout || !canNotify(context) || quiet(prefs)) return
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        val done = sp.getStringSet("workouts", emptySet())!!.toMutableSet()
+        val rated = RatingStore(context).observeWorkout().first().map { it.workoutId }.toSet()
+        val now = Instant.now()
+        var changed = false
+        for (w in workouts) {
+            if (w.id in done || w.id in rated || w.standardStrain < 1.0) continue
+            if (w.end.isAfter(now.minusSeconds(MIN_AFTER_END_MIN * 60))) continue
+            if (w.end.isBefore(now.minusSeconds(MAX_AGE_HOURS * 3600))) continue
+            build(
+                context, w.id.hashCode(), "Com'è andato ${w.title.lowercase()}?",
+                "Sforzo ${"%.1f".format(w.standardStrain)} · da 1 (molto facile) a 5 (massimo sforzo)",
+                RatingReceiver.KIND_WORKOUT, w.id, w.title, w.standardStrain,
+            )
+            done += w.id
+            changed = true
+        }
+        if (changed) sp.edit().putStringSet("workouts", done.toList().takeLast(60).toSet()).apply()
+    }
+
+    /** Una volta al giorno, dopo l'ora scelta, se non hai già votato e non sei nelle ore di silenzio. */
+    suspend fun checkMorning(context: Context) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyMorning || !canNotify(context) || quiet(prefs)) return
+        val minute = nowMinute()
+        if (minute < prefs.morningMinute || minute >= MORNING_LATEST_HOUR * 60) return
+        val today = LocalDate.now().toString()
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        if (sp.getString("morning", null) == today) return
+        sp.edit().putString("morning", today).apply()
+        if (RatingStore(context).observeMorning().first().any { it.date == today }) return
+        build(
+            context, MORNING_ID, "Come ti senti stamattina?",
+            "Da 1 (distrutto) a 5 (al top): aiuta Pulse a tarare il recupero su di te",
+            RatingReceiver.KIND_MORNING, today, "", 0.0,
+        )
+    }
+}

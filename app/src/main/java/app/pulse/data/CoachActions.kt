@@ -116,6 +116,23 @@ object CoachActions {
             doneText = "Voto salvato ✓",
         ),
         ActionSpec(
+            "NOTIFICHE", "Notifiche", "Applica",
+            listOf(
+                ActionField("allenamenti", "Dopo l'allenamento (si/no)", numeric = false), ActionField("mattina", "Domanda del mattino (si/no)", numeric = false),
+                ActionField("ora_mattina", "Ora domanda mattino (HH:MM)", numeric = false),
+                ActionField("silenzio_da", "Silenzio da (HH:MM)", numeric = false), ActionField("silenzio_a", "Silenzio fino a (HH:MM)", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f ->
+                listOfNotNull(
+                    num(f["allenamenti"])?.let { "dopo allenamento: $it" }, num(f["mattina"])?.let { "mattina: $it" },
+                    num(f["ora_mattina"])?.let { "domanda alle $it" },
+                    if (num(f["silenzio_da"]) != null || num(f["silenzio_a"]) != null) "silenzio ${f["silenzio_da"] ?: "…"}–${f["silenzio_a"] ?: "…"}" else null,
+                ).joinToString(" · ")
+            },
+            doneText = "Notifiche aggiornate ✓",
+        ),
+        ActionSpec(
             "TEMA", "Aspetto", "Applica",
             listOf(
                 ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),

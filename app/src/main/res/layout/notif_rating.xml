@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:id="@+id/n_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/n_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/b1" style="@style/NotifRatingBtn" android:text="1" />
+        <TextView android:id="@+id/b2" style="@style/NotifRatingBtn" android:text="2" />
+        <TextView android:id="@+id/b3" style="@style/NotifRatingBtn" android:text="3" />
+        <TextView android:id="@+id/b4" style="@style/NotifRatingBtn" android:text="4" />
+        <TextView android:id="@+id/b5" style="@style/NotifRatingBtn" android:text="5" />
+    </LinearLayout>
+</LinearLayout>

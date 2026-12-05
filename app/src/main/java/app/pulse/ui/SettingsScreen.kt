@@ -51,6 +51,7 @@ fun SettingsScreen(
     onRequestCalendarPermission: () -> Unit,
     onRequestBackgroundPermission: () -> Unit,
     onRequestHistoryPermission: () -> Unit = {},
+    onRequestNotificationPermission: () -> Unit = {},
 ) {
     val p = vm.prefs
     var age by remember { mutableStateOf(p.age.toString()) }
@@ -287,6 +288,36 @@ fun SettingsScreen(
         }
         Text(
             "Se attivi questa opzione, Pulse chiederà il permesso di sola lettura e mostrerà fino a 10 eventi delle prossime 24 ore. Non modifica né invia il calendario.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+
+        SectionTitle("Notifiche di voto")
+        @Suppress("UNUSED_VARIABLE") val nrev = vm.notifRev
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Dopo ogni allenamento", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = p.notifyWorkout, onCheckedChange = { vm.setNotifications(workout = it); if (it) onRequestNotificationPermission() })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Domanda del mattino", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = p.notifyMorning, onCheckedChange = { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() })
+        }
+        fun pick(current: Int, onPicked: (Int) -> Unit) {
+            android.app.TimePickerDialog(context, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { pick(p.morningMinute) { vm.setNotifications(morningMin = it) } }, modifier = Modifier.weight(1f)) {
+                Text("Mattina ${app.pulse.data.QuietHours.format(p.morningMinute)}", color = C.text, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = { pick(p.quietStartMinute) { vm.setNotifications(quietStart = it) } }, modifier = Modifier.weight(1f)) {
+                Text("Silenzio da ${app.pulse.data.QuietHours.format(p.quietStartMinute)}", color = C.text, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = { pick(p.quietEndMinute) { vm.setNotifications(quietEnd = it) } }, modifier = Modifier.weight(1f)) {
+                Text("a ${app.pulse.data.QuietHours.format(p.quietEndMinute)}", color = C.text, fontSize = 13.sp)
+            }
+        }
+        Text(
+            "Pulse controlla in background ogni ~15 minuti: circa 10 minuti dopo la fine di un allenamento ti chiede com'è andato, con i tasti da 1 a 5 direttamente nella notifica. Nelle ore di silenzio non arriva nulla. Per gli allenamenti serve il permesso di lettura in background di Health Connect.",
             color = C.dim,
             fontSize = 12.sp,
         )
