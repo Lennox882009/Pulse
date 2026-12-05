@@ -59,8 +59,9 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit) {
                         Big("Sforzo medio", "%.1f".format(m.workouts.map { it.strain }.average()), C.strain)
                     }
                 }
+                item { Box(Modifier.cascade(1)) { LoadCard(vm) } }
                 itemsIndexed(m.workouts) { i, w ->
-                    Box(Modifier.cascade(i + 1)) { WorkoutCard(w) { open = w } }
+                    Box(Modifier.cascade(i + 2)) { WorkoutCard(w) { open = w } }
                 }
             }
             open?.let { w ->

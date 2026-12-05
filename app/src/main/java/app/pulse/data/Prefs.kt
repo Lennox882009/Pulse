@@ -29,6 +29,11 @@ class Prefs(context: Context) {
         get() = sp.getFloat("weightGoalKg", 0f)
         set(v) = sp.edit().putFloat("weightGoalKg", v).apply()
 
+    /** Avviso se il carico settimanale supera la media precedente di questa percentuale; 0 = nessun avviso. */
+    var loadWarnPct: Int
+        get() = sp.getInt("loadWarnPct", 50)
+        set(v) = sp.edit().putInt("loadWarnPct", v.coerceIn(0, 300)).apply()
+
     var notifyWorkout: Boolean
         get() = sp.getBoolean("notifyWorkout", true)
         set(v) = sp.edit().putBoolean("notifyWorkout", v).apply()

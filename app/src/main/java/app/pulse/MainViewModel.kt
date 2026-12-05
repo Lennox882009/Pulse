@@ -264,6 +264,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Storico con sforzo e recupero calibrati. */
+    /** Carico degli ultimi 28 giorni con sforzi personalizzati. */
+    fun trainingLoad(): app.pulse.data.LoadSummary? {
+        @Suppress("UNUSED_VARIABLE") val rev = settingsRev
+        val m = metrics?.let { personalize(it) } ?: return null
+        return app.pulse.data.TrainingLoad.summarize(m.workouts, LocalDate.now(), prefs.loadWarnPct)
+    }
+
+    fun setLoadWarn(pct: Int) {
+        prefs.loadWarnPct = pct
+        settingsRev++
+    }
+
     fun personalHistory(): List<DailyPoint> {
         val c = calibration
         if (c.isDefault) return history
@@ -537,7 +549,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Acqua: [[ACQUA {"ml":500}]]""")
             appendLine("""- Caffeina: [[CAFFEINA {"nome":"Espresso","mg":80}]] (circa 80 mg un espresso, 40 un tè, 80 un energy drink)""")
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
-            appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70}]]""")
+            appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00"}]]""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
@@ -558,6 +570,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("- HRV: ${m.hrv?.let { "%.0f ms".format(it) } ?: "n/d"} (media 14 giorni: ${m.hrvBase?.let { "%.0f ms".format(it) } ?: "n/d"})")
                 appendLine("- FC a riposo: ${m.rhr?.let { "%.0f bpm".format(it) } ?: "n/d"} (media 14 giorni: ${m.rhrBase?.let { "%.0f bpm".format(it) } ?: "n/d"})")
                 appendLine("- Passi: ${m.steps}, calorie attive: ${m.activeKcal} kcal")
+                trainingLoad()?.let { l ->
+                    appendLine("- Carico di allenamento (somma sforzi, finestre di 7 giorni, dalla più vecchia): ${l.weeks.joinToString(" → ") { "%.0f".format(it.load) }}; ultima settimana ${l.current.sessions} sessioni, ${l.current.minutes} min" +
+                        (l.ratio?.let { ", ${"%.0f".format((it - 1) * 100)}% rispetto alla media delle 3 precedenti" } ?: "") +
+                        (if (l.warning) " — SOPRA la soglia di avviso (${prefs.loadWarnPct}%)" else "") + ". Soglia avviso: ${if (prefs.loadWarnPct == 0) "disattivata" else "${prefs.loadWarnPct}%"}.")
+                }
                 if (m.workouts.isNotEmpty()) {
                     appendLine("- Ultimi allenamenti:")
                     m.workouts.take(5).forEach {
@@ -648,6 +665,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 i("acqua_ml")?.takeIf { it > 0 }?.let { setWaterGoal(it) }
                 i("caffeina_max_mg")?.takeIf { it > 0 }?.let { prefs.caffeineLimitMg = it }
                 d("peso_kg")?.let { setWeightGoal(it.toFloat()) }
+                i("carico_max_aumento_pct")?.takeIf { it in 0..300 }?.let { prefs.loadWarnPct = it }
                 settingsRev++
                 true
             }

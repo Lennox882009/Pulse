@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -290,6 +291,22 @@ fun SettingsScreen(
             "Se attivi questa opzione, Pulse chiederà il permesso di sola lettura e mostrerà fino a 10 eventi delle prossime 24 ore. Non modifica né invia il calendario.",
             color = C.dim,
             fontSize = 12.sp,
+        )
+
+        SectionTitle("Carico di allenamento")
+        @Suppress("UNUSED_VARIABLE") val loadRev = vm.settingsRev
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                if (p.loadWarnPct == 0) "Avviso aumento rapido: disattivato" else "Avvisa se il carico sale oltre +${p.loadWarnPct} %",
+                color = C.text, modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct - 10).coerceAtLeast(0)) }) { Text("−", color = C.text) }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct + 10).coerceAtMost(200)) }) { Text("+", color = C.text) }
+        }
+        Text(
+            "Il carico è la somma degli sforzi degli ultimi 7 giorni, confrontata con la media delle 3 settimane prima. 0 = nessun avviso.",
+            color = C.dim, fontSize = 12.sp,
         )
 
         SectionTitle("Notifiche di voto")
