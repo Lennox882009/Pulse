@@ -11,8 +11,8 @@ data class ChatMessage(
     val role: String, // "user" oppure "model"
     val text: String,
     val error: Boolean = false,
-    /** Pasti proposti dal coach come card da registrare con un tocco. */
-    val meals: List<MealProposal> = emptyList(),
+    /** Azioni proposte dal coach come card da confermare con un tocco. */
+    val actions: List<CoachAction> = emptyList(),
 )
 
 /** Client minimale per l'API REST di Gemini (funziona con la chiave gratuita di Google AI Studio). */

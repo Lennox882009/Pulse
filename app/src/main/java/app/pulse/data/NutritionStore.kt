@@ -159,21 +159,66 @@ interface HealthHistoryDao {
     suspend fun deleteWorkoutsFromExcept(fromMs: Long, keepIds: List<String>)
 }
 
+/** Acqua (ml) e caffeina (mg) bevute: una riga per ogni registrazione. */
+@Entity(tableName = "intake_entries", indices = [Index(value = ["time"])])
+data class IntakeEntry(
+    @PrimaryKey val id: Long,
+    val kind: String, // "acqua" oppure "caffeina"
+    val amount: Int,
+    val label: String,
+    val time: Long,
+)
+
+@Dao
+interface IntakeDao {
+    @Query("SELECT * FROM intake_entries WHERE time >= :fromMs ORDER BY time DESC")
+    fun observeFrom(fromMs: Long): Flow<List<IntakeEntry>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: IntakeEntry)
+
+    @Query("DELETE FROM intake_entries WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+/** Peso: un valore al giorno (registrarlo di nuovo nello stesso giorno lo sostituisce). */
+@Entity(tableName = "weight_entries")
+data class WeightEntry(
+    @PrimaryKey val date: String,
+    val kg: Double,
+)
+
+@Dao
+interface WeightDao {
+    @Query("SELECT * FROM weight_entries ORDER BY date ASC")
+    fun observeAll(): Flow<List<WeightEntry>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: WeightEntry)
+
+    @Query("DELETE FROM weight_entries WHERE date = :date")
+    suspend fun delete(date: String)
+}
+
 @Database(
     entities = [
+        IntakeEntry::class,
+        WeightEntry::class,
         FoodEntry::class,
         SleepHistoryEntry::class,
         DailyMetricsEntity::class,
         WorkoutEntity::class,
         SleepStageEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
     abstract fun foodEntryDao(): FoodEntryDao
     abstract fun sleepHistoryDao(): SleepHistoryDao
     abstract fun healthHistoryDao(): HealthHistoryDao
+    abstract fun intakeDao(): IntakeDao
+    abstract fun weightDao(): WeightDao
 }
 
 internal object PulseDatabaseProvider {
@@ -181,7 +226,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
             .also { instance = it }
     }
@@ -193,6 +238,18 @@ internal object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS intake_entries (" +
+                    "id INTEGER NOT NULL PRIMARY KEY, kind TEXT NOT NULL, amount INTEGER NOT NULL, " +
+                    "label TEXT NOT NULL, time INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_intake_entries_time ON intake_entries(time)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS weight_entries (date TEXT NOT NULL PRIMARY KEY, kg REAL NOT NULL)")
         }
     }
 

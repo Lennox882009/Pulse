@@ -109,6 +109,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 }
             }
         }
+        Box(Modifier.cascade(3)) { BodySection(vm) }
         Spacer(Modifier.height(12.dp))
     }
 

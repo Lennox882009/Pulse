@@ -16,6 +16,19 @@ class Prefs(context: Context) {
         get() = sp.getFloat("sleepTargetH", 8f)
         set(v) = sp.edit().putFloat("sleepTargetH", v).apply()
 
+    var waterGoalMl: Int
+        get() = sp.getInt("waterGoalMl", 2500)
+        set(v) = sp.edit().putInt("waterGoalMl", v).apply()
+
+    var caffeineLimitMg: Int
+        get() = sp.getInt("caffeineLimitMg", 400)
+        set(v) = sp.edit().putInt("caffeineLimitMg", v).apply()
+
+    /** Peso obiettivo in kg; 0 = nessun obiettivo. */
+    var weightGoalKg: Float
+        get() = sp.getFloat("weightGoalKg", 0f)
+        set(v) = sp.edit().putFloat("weightGoalKg", v).apply()
+
     var kcalGoal: Int
         get() = sp.getInt("kcalGoal", 2200)
         set(v) = sp.edit().putInt("kcalGoal", v).apply()
