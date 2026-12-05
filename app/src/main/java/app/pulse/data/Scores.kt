@@ -40,6 +40,8 @@ data class WorkoutItem(
     val strain: Double,
     val kcal: Int?,
     val id: String = start.toString(),
+    /** Sforzo calcolato con la scala standard, prima della calibrazione personale. */
+    val standardStrain: Double = strain,
 )
 
 data class DayMetrics(
@@ -56,6 +58,9 @@ data class DayMetrics(
     val workouts: List<WorkoutItem>,
     val recoveryCalibrationDays: Int = 0,
     val sleepHistoryDetails: List<SleepSummary> = emptyList(),
+    /** Valori con la scala standard, prima della calibrazione personale. */
+    val standardStrain: Double = strain,
+    val standardRecovery: Int? = recovery,
 )
 
 /** Obiettivo di sforzo del giorno sulla scala 0-21, in base al recupero. Intervalli di partenza da calibrare. */

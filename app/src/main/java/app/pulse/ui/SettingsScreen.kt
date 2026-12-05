@@ -291,6 +291,28 @@ fun SettingsScreen(
             fontSize = 12.sp,
         )
 
+        SectionTitle("Calibrazione personale")
+        val cal = vm.calibration
+        Text(
+            "Voti sugli allenamenti: ${cal.workoutCount} · voti del mattino: ${cal.morningCount}. " +
+                "Sforzo ×${"%.2f".format(cal.strainFactor)} · recupero ${if (cal.recoveryShift >= 0) "+" else ""}${cal.recoveryShift}. " +
+                if (cal.isDefault) "Scala standard: più voti dai, più Pulse si adatta a te." else "I valori mostrati sono già adattati a te; il calcolo standard resta nel dettaglio.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        var confirmReset by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { confirmReset = true }, enabled = cal.workoutCount + cal.morningCount > 0) { Text("Azzera calibrazione", color = C.text) }
+        if (confirmReset) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmReset = false },
+                containerColor = C.sheet,
+                title = { Text("Azzerare la calibrazione?", color = C.text) },
+                text = { Text("Cancella tutti i voti e torna alla scala standard.", color = C.dim) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.resetCalibration(); confirmReset = false }) { Text("Azzera", color = C.warn) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Annulla", color = C.dim) } },
+            )
+        }
+
         SectionTitle("Coach AI (Gemini)")
         Text(
             "Crea una chiave gratuita su aistudio.google.com/apikey. Con il piano gratuito Google puo usare i messaggi per migliorare i suoi prodotti: non scrivere dati che non vuoi condividere.",

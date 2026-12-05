@@ -41,7 +41,8 @@ private val rangeDays = listOf(7, 30, 90, 365)
 @Composable
 fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Unit) {
     var days by rememberSaveable { mutableIntStateOf(30) }
-    val series = remember(vm.history, metric, days) { trendSeries(vm.history, metric, days) }
+    val calibration = vm.calibration
+    val series = remember(vm.history, calibration, metric, days) { trendSeries(vm.personalHistory(), metric, days) }
     val summary = ChartMath.summary(series.map { it.value })
     val m = vm.metrics
     val latest = series.lastOrNull { it.value != null }?.value

@@ -72,6 +72,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     ) { onOpenDetail(TrendMetric.SLEEP) }
                 }
                 if (vm.prefs.calendarEnabled) CalendarCard(vm)
+                MorningCard(vm)
                 Box(Modifier.cascade(2)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader("Dati di oggi", "tocca per i dettagli")
@@ -270,6 +271,37 @@ private fun CalendarCard(vm: MainViewModel) {
                         .format(Instant.ofEpochMilli(event.startMillis))
                 }
                 Text(time, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MorningCard(vm: MainViewModel) {
+    val given = vm.morningRatingToday()
+    var note by remember(given?.date) { mutableStateOf(given?.note.orEmpty()) }
+    var editing by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(24.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Come ti senti stamattina?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        RatingButtons(given?.rating) { vm.rateMorning(it, note) }
+        Text(
+            if (given != null) "Oggi: ${feelingWord(given.rating)}. Aiuta Pulse a tarare il recupero su di te."
+            else "Da 1 (distrutto) a 5 (al top). Facoltativo: calibra il recupero su di te.",
+            color = C.dim, fontSize = 12.sp,
+        )
+        if (given != null) {
+            if (editing) {
+                GlassField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Nota (facoltativa)") }, singleLine = true)
+                androidx.compose.material3.TextButton(onClick = { vm.rateMorning(given.rating, note); editing = false }) { Text("Salva nota", color = C.accent) }
+            } else {
+                androidx.compose.material3.TextButton(onClick = { editing = true }) { Text(if (given.note.isBlank()) "Aggiungi nota" else "Nota: ${given.note}", color = C.accent) }
             }
         }
     }

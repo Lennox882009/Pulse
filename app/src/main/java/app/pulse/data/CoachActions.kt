@@ -103,6 +103,19 @@ object CoachActions {
             doneText = "Profilo aggiornato ✓",
         ),
         ActionSpec(
+            "VALUTAZIONE_ALLENAMENTO", "Voto all'allenamento", "Salva voto",
+            listOf(ActionField("id", "id", numeric = false, hidden = true), ActionField("voto", "Voto (1-5)"), ActionField("nota", "Nota", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Fatica ${f["voto"] ?: "?"}/5" + (num(f["nota"])?.let { " · $it" } ?: "") },
+            doneText = "Voto salvato ✓",
+        ),
+        ActionSpec(
+            "VALUTAZIONE_MATTINA", "Come ti senti", "Salva voto",
+            listOf(ActionField("voto", "Voto (1-5)"), ActionField("nota", "Nota", numeric = false)), onlyPresent = false,
+            summary = { f -> "Mattina ${f["voto"] ?: "?"}/5" + (num(f["nota"])?.let { " · $it" } ?: "") },
+            doneText = "Voto salvato ✓",
+        ),
+        ActionSpec(
             "TEMA", "Aspetto", "Applica",
             listOf(
                 ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),

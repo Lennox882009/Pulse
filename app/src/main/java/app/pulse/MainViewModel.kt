@@ -9,6 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pulse.data.BodyStore
+import app.pulse.data.Calibration
+import app.pulse.data.CalibrationState
+import app.pulse.data.MorningRating
+import app.pulse.data.MorningSample
+import app.pulse.data.WorkoutItem
+import app.pulse.data.WorkoutRating
+import app.pulse.data.WorkoutSample
 import app.pulse.data.CalendarEvent
 import app.pulse.data.CalendarRepository
 import app.pulse.data.ChatMessage
@@ -44,6 +51,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
+    private val ratingStore = app.pulse.data.RatingStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
     private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
@@ -100,6 +108,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var weights by mutableStateOf<List<app.pulse.data.WeightEntry>>(emptyList())
         private set
+    var workoutRatings by mutableStateOf<List<WorkoutRating>>(emptyList())
+        private set
+    var morningRatings by mutableStateOf<List<MorningRating>>(emptyList())
+        private set
+
+    /** Correzione personale di sforzo e recupero, calcolata dai voti dell'utente. */
+    val calibration: CalibrationState
+        get() = Calibration.state(
+            workoutRatings.map { WorkoutSample(it.strain, it.rating) },
+            morningRatings.mapNotNull { r -> r.recovery?.let { MorningSample(it, r.rating) } },
+        )
 
     init {
         viewModelScope.launch {
@@ -122,6 +141,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             bodyStore.observeWeights().collect { weights = it }
         }
+        viewModelScope.launch { ratingStore.observeWorkout().collect { workoutRatings = it } }
+        viewModelScope.launch { ratingStore.observeMorning().collect { morningRatings = it } }
         viewModelScope.launch {
             try {
                 store.migrateLegacyDataIfNeeded()
@@ -213,7 +234,61 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Dati del giorno mostrato: oggi oppure un giorno passato letto dal database. */
-    fun shownMetrics(): DayMetrics? = if (selectedDate == null) metrics else pastMetrics
+    fun shownMetrics(): DayMetrics? = (if (selectedDate == null) metrics else pastMetrics)?.let { personalize(it) }
+
+    /** Applica la calibrazione personale ai valori standard del giorno. */
+    fun personalize(m: DayMetrics): DayMetrics {
+        val c = calibration
+        if (c.isDefault) return m
+        return m.copy(
+            strain = Calibration.personalStrain(m.standardStrain, c.strainFactor),
+            recovery = Calibration.personalRecovery(m.standardRecovery, c.recoveryShift),
+            workouts = m.workouts.map { it.copy(strain = Calibration.personalStrain(it.standardStrain, c.strainFactor)) },
+        )
+    }
+
+    /** Storico con sforzo e recupero calibrati. */
+    fun personalHistory(): List<DailyPoint> {
+        val c = calibration
+        if (c.isDefault) return history
+        return history.map {
+            it.copy(
+                strain = Calibration.personalStrain(it.strain, c.strainFactor),
+                recovery = Calibration.personalRecovery(it.recovery, c.recoveryShift),
+            )
+        }
+    }
+
+    fun workoutRating(id: String): WorkoutRating? = workoutRatings.firstOrNull { it.workoutId == id }
+    fun morningRatingToday(): MorningRating? = morningRatings.firstOrNull { it.date == LocalDate.now().toString() }
+
+    fun rateWorkout(w: WorkoutItem, rating: Int, note: String = "") {
+        if (rating !in 1..5) return
+        viewModelScope.launch {
+            runCatching {
+                ratingStore.rateWorkout(WorkoutRating(w.id, rating, note.trim(), w.standardStrain, w.title, System.currentTimeMillis()))
+            }.onFailure { error = "Impossibile salvare la valutazione." }
+        }
+    }
+
+    fun removeWorkoutRating(id: String) {
+        viewModelScope.launch { runCatching { ratingStore.removeWorkout(id) } }
+    }
+
+    fun rateMorning(rating: Int, note: String = "") {
+        if (rating !in 1..5) return
+        val today = LocalDate.now().toString()
+        val standard = metrics?.standardRecovery
+        val keepNote = if (note.isBlank()) morningRatingToday()?.note.orEmpty() else note.trim()
+        viewModelScope.launch {
+            runCatching { ratingStore.rateMorning(MorningRating(today, rating, keepNote, standard)) }
+                .onFailure { error = "Impossibile salvare la valutazione." }
+        }
+    }
+
+    fun resetCalibration() {
+        viewModelScope.launch { runCatching { ratingStore.clearAll() } }
+    }
 
     /** Riepilogo tecnico da incollare in chat per capire cosa non va. Contiene solo conteggi e stati. */
     suspend fun diagnosticsText(): String {
@@ -449,6 +524,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
+            appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
+            appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
+            appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
             appendLine("Non puoi toccare la chiave API di Gemini né altre cose che l'utente non può modificare.")
             appendLine()
             appendLine("DATI DI OGGI:")
@@ -476,6 +554,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             appendLine("- Acqua oggi: ${waterToday()} ml (obiettivo ${prefs.waterGoalMl}); caffeina: ${caffeineToday()} mg (massimo ${prefs.caffeineLimitMg})")
             latestWeight()?.let { appendLine("- Ultimo peso: ${it.kg} kg (${it.date})" + if (prefs.weightGoalKg > 0f) ", obiettivo ${prefs.weightGoalKg} kg" else "") }
+            metrics?.workouts?.take(5)?.takeIf { it.isNotEmpty() }?.let { ws ->
+                appendLine("- Allenamenti recenti (con id per valutarli):")
+                ws.forEach { w ->
+                    appendLine("  * id=${w.id}: ${w.title}, sforzo ${"%.1f".format(w.strain)}" + (workoutRating(w.id)?.let { ", voto ${it.rating}/5" } ?: ", senza voto"))
+                }
+            }
+            calibration.let { c ->
+                appendLine("- Calibrazione personale: ${c.workoutCount} voti sugli allenamenti (fattore sforzo ${"%.2f".format(c.strainFactor)}), ${c.morningCount} voti del mattino (spostamento recupero ${c.recoveryShift}).")
+            }
             appendLine("- Obiettivi: sonno ${prefs.sleepTargetH} h, proteine ${prefs.proteinGoal} g, carboidrati ${prefs.carbsGoal} g, grassi ${prefs.fatGoal} g")
             appendLine("- Alimentazione oggi: ${today.sumOf { it.kcal }} kcal (obiettivo ${prefs.kcalGoal}), proteine ${today.sumOf { it.protein }} g, carboidrati ${today.sumOf { it.carbs }} g, grassi ${today.sumOf { it.fat }} g")
         }
@@ -554,6 +641,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refresh()
                 true
             }
+            "VALUTAZIONE_ALLENAMENTO" -> {
+                val w = (metrics?.workouts.orEmpty() + (pastMetrics?.workouts.orEmpty())).firstOrNull { it.id == text("id") }
+                val v = i("voto")
+                if (w == null || v == null || v !in 1..5) {
+                    error = "Non trovo quell'allenamento o il voto non è valido."
+                    false
+                } else {
+                    rateWorkout(w, v, text("nota").orEmpty())
+                    true
+                }
+            }
+            "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
             "TEMA" -> {
                 text("modo")?.lowercase()?.let {
                     when (it) {

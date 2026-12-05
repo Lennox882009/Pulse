@@ -181,6 +181,50 @@ interface IntakeDao {
     suspend fun delete(id: Long)
 }
 
+/** Voto 1-5 su un allenamento, con lo sforzo standard di allora (serve a calibrare la scala personale). */
+@Entity(tableName = "workout_ratings")
+data class WorkoutRating(
+    @PrimaryKey val workoutId: String,
+    val rating: Int,
+    val note: String,
+    val strain: Double,
+    val title: String,
+    val time: Long,
+)
+
+/** Voto 1-5 su "come mi sento" di un mattino, con il Recupero standard di quel giorno. */
+@Entity(tableName = "morning_ratings")
+data class MorningRating(
+    @PrimaryKey val date: String,
+    val rating: Int,
+    val note: String,
+    val recovery: Int?,
+)
+
+@Dao
+interface RatingDao {
+    @Query("SELECT * FROM workout_ratings ORDER BY time DESC")
+    fun observeWorkout(): Flow<List<WorkoutRating>>
+
+    @Query("SELECT * FROM morning_ratings ORDER BY date DESC")
+    fun observeMorning(): Flow<List<MorningRating>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkout(r: WorkoutRating)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMorning(r: MorningRating)
+
+    @Query("DELETE FROM workout_ratings WHERE workoutId = :id")
+    suspend fun deleteWorkout(id: String)
+
+    @Query("DELETE FROM workout_ratings")
+    suspend fun clearWorkout()
+
+    @Query("DELETE FROM morning_ratings")
+    suspend fun clearMorning()
+}
+
 /** Peso: un valore al giorno (registrarlo di nuovo nello stesso giorno lo sostituisce). */
 @Entity(tableName = "weight_entries")
 data class WeightEntry(
@@ -204,13 +248,15 @@ interface WeightDao {
     entities = [
         IntakeEntry::class,
         WeightEntry::class,
+        WorkoutRating::class,
+        MorningRating::class,
         FoodEntry::class,
         SleepHistoryEntry::class,
         DailyMetricsEntity::class,
         WorkoutEntity::class,
         SleepStageEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -219,6 +265,7 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun healthHistoryDao(): HealthHistoryDao
     abstract fun intakeDao(): IntakeDao
     abstract fun weightDao(): WeightDao
+    abstract fun ratingDao(): RatingDao
 }
 
 internal object PulseDatabaseProvider {
@@ -226,7 +273,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
             .also { instance = it }
     }
@@ -237,6 +284,19 @@ internal object PulseDatabaseProvider {
                 "CREATE TABLE IF NOT EXISTS sleep_history (" +
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
+            )
+        }
+    }
+
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS workout_ratings (workoutId TEXT NOT NULL PRIMARY KEY, rating INTEGER NOT NULL, " +
+                    "note TEXT NOT NULL, strain REAL NOT NULL, title TEXT NOT NULL, time INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS morning_ratings (date TEXT NOT NULL PRIMARY KEY, rating INTEGER NOT NULL, " +
+                    "note TEXT NOT NULL, recovery INTEGER)",
             )
         }
     }
