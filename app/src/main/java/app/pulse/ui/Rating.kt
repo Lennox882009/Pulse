@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 
 /** Cinque tasti da 1 a 5: quello scelto si colora con l'accento. */
 @Composable
-fun RatingButtons(selected: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun RatingButtons(selected: Int?, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         (1..5).forEach { n ->
             val on = selected == n
