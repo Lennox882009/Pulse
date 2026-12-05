@@ -17,7 +17,7 @@ data class ChatMessage(
 
 /** Client minimale per l'API REST di Gemini (funziona con la chiave gratuita di Google AI Studio). */
 object GeminiClient {
-    private val retryable = listOf("Gemini (429)", "Gemini (500)", "Gemini (503)")
+    private val retryable = listOf("Gemini (429)", "Gemini (500)", "Gemini (503)", "Rete assente")
 
     /** Come [chat], ma riprova due volte (dopo 2 e 5 secondi) se il server è sovraccarico o in errore temporaneo. */
     suspend fun chatWithRetry(
@@ -33,15 +33,18 @@ object GeminiClient {
             kotlinx.coroutines.delay(waitMs)
             result = chat(apiKey, model, system, history)
         }
-        // Il modello scelto non risponde in tempo (capita con gli alias "latest"): riprova col modello stabile.
+        // Il modello scelto non risponde in tempo o non è più disponibile: riprova col modello di ripiego.
         val msg = result.exceptionOrNull()?.message.orEmpty()
-        if (isTimeout(msg) && model.trim().removePrefix("models/") != STABLE_MODEL) {
+        if ((isTimeout(msg) || isGone(msg)) && model.trim().removePrefix("models/") != STABLE_MODEL) {
             result = chat(apiKey, STABLE_MODEL, system, history)
         }
         return result
     }
 
-    const val STABLE_MODEL = "gemini-2.5-flash"
+    const val STABLE_MODEL = "gemini-3.5-flash-lite"
+
+    private fun isGone(msg: String) =
+        msg.startsWith("Gemini (404)") || msg.contains("no longer available", ignoreCase = true)
 
     private fun isTimeout(msg: String) = msg.contains("timeout", ignoreCase = true) || msg.contains("timed out", ignoreCase = true)
 
@@ -81,6 +84,8 @@ object GeminiClient {
                 chatOnce(apiKey, model, system, history)
             } catch (e: java.net.SocketTimeoutException) {
                 throw IllegalStateException("Gemini: nessuna risposta in tempo (timeout)")
+            } catch (e: java.io.IOException) {
+                throw IllegalStateException("Rete assente o instabile: controlla la connessione e riprova.")
             }
         }
     }
@@ -93,7 +98,7 @@ object GeminiClient {
     ): String {
         return run {
             require(apiKey.isNotBlank()) { "Inserisci la API key di Gemini nelle Impostazioni." }
-            val name = model.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
+            val name = model.trim().removePrefix("models/").ifBlank { "gemini-3.5-flash-lite" }
 
             val contents = JSONArray()
             history.filter { !it.error }.forEach { m ->
