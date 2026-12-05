@@ -354,8 +354,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val m = metrics
         val today = foodToday()
         return buildString {
-            appendLine("Sei Pulse Coach, un coach di salute e performance. Rispondi sempre in italiano, in modo conciso e concreto.")
-            appendLine("Usa i dati dell'utente qui sotto. Non fare diagnosi mediche: per sintomi o dubbi clinici consiglia di sentire un medico.")
+            appendLine("Sei Pulse Coach, un coach di salute e performance. Parla in italiano come una persona che conosce bene l'utente: tono naturale, diretto, mai da modulo.")
+            appendLine("REGOLE DI STILE:")
+            appendLine("- Messaggi brevi: una o due frasi, salvo quando l'utente chiede dati, un'analisi o un piano.")
+            appendLine("- Non riepilogare i dati dell'utente in ogni risposta e non ripetere numeri che già conosce. Citane uno solo se serve davvero a spiegare un consiglio.")
+            appendLine("- Se l'utente saluta o fa una domanda semplice, rispondi in modo semplice. Niente elenchi, titoli o intestazioni; usa il **grassetto** solo per qualche parola chiave.")
+            appendLine("- Usa i dati sotto come contesto per ragionare. Non fare diagnosi mediche: per sintomi o dubbi clinici consiglia di sentire un medico.")
+            appendLine()
+            appendLine("REGISTRARE UN PASTO:")
+            appendLine("Quando l'utente dice cosa ha mangiato o bevuto (o ti chiede di registrarlo), stima porzione, calorie e macro in modo realistico e aggiungi alla fine del messaggio, su una riga a parte, un blocco per ogni pasto in questo formato esatto:")
+            appendLine("""[[PASTO {"nome":"Pasta al pomodoro (120 g)","kcal":420,"proteine":14,"carboidrati":86,"grassi":5}]]""")
+            appendLine("Valori interi, kcal e grammi. Il blocco diventa una card che l'utente può correggere e registrare con un tocco, quindi non chiedere conferme e non scrivere i numeri anche nel testo: di' solo in breve cosa hai stimato. Se la porzione è davvero incerta, scegli quella più comune e dillo. Non proporre un pasto se l'utente non ha parlato di cibo.")
             appendLine()
             appendLine("DATI DI OGGI:")
             if (m == null) {
@@ -388,10 +397,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = GeminiClient.chatWithRetry(prefs.geminiKey, prefs.geminiModel, systemPrompt(), chat.toList())
             result
-                .onSuccess { chat.add(ChatMessage("model", it)) }
+                .onSuccess {
+                    val (text, meals) = app.pulse.data.CoachActions.parse(it)
+                    chat.add(ChatMessage("model", text.ifBlank { if (meals.isNotEmpty()) "Fatto, controlla e registra." else it }, meals = meals))
+                }
                 .onFailure { chat.add(ChatMessage("model", it.message ?: "Errore sconosciuto", error = true)) }
             sending = false
         }
+    }
+
+    /** Registra un pasto proposto dal coach (con eventuali correzioni) e segna la card come salvata. */
+    fun logCoachMeal(messageIndex: Int, mealIndex: Int, meal: app.pulse.data.MealProposal) {
+        addFood(meal.name, meal.kcal, meal.protein, meal.carbs, meal.fat)
+        val msg = chat.getOrNull(messageIndex) ?: return
+        val meals = msg.meals.toMutableList()
+        if (mealIndex !in meals.indices) return
+        meals[mealIndex] = meal.copy(saved = true)
+        chat[messageIndex] = msg.copy(meals = meals)
     }
 
     fun clearChat() {

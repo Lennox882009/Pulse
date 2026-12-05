@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,7 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.input.KeyboardType
 import app.pulse.MainViewModel
+import app.pulse.data.MealProposal
 
 private val suggestions = listOf(
     "Come sto oggi?",
@@ -93,26 +100,37 @@ fun CoachScreen(vm: MainViewModel) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(vm.chat.toList()) { msg ->
+                itemsIndexed(vm.chat.toList()) { msgIndex, msg ->
                     val mine = msg.role == "user"
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
-                    ) {
-                        Box(
-                            Modifier
-                                .cascade(0)
-                                .fillMaxWidth(0.85f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    when {
-                                        msg.error -> C.bad.copy(alpha = 0.25f)
-                                        mine -> C.accent
-                                        else -> C.card
-                                    },
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                        ) {
+                            Box(
+                                Modifier
+                                    .cascade(0)
+                                    .fillMaxWidth(0.85f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(
+                                        when {
+                                            msg.error -> C.bad.copy(alpha = 0.25f)
+                                            mine -> C.accent
+                                            else -> C.card
+                                        },
+                                    )
+                                    .padding(12.dp),
+                            ) {
+                                Text(
+                                    markdownText(msg.text),
+                                    color = if (mine && !msg.error) C.onAccent else C.text,
+                                    fontSize = 14.sp,
                                 )
-                                .padding(12.dp),
-                        ) { Text(msg.text, color = if (mine && !msg.error) C.onAccent else C.text, fontSize = 14.sp) }
+                            }
+                        }
+                        msg.meals.forEachIndexed { mealIndex, meal ->
+                            MealCard(meal) { edited -> vm.logCoachMeal(msgIndex, mealIndex, edited) }
+                        }
                     }
                 }
                 if (vm.sending) {
@@ -142,5 +160,88 @@ fun CoachScreen(vm: MainViewModel) {
                 Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.onAccent)
             }
         }
+    }
+}
+
+/** Card di un pasto proposto dal coach: si registra con un tocco, oppure si apre per correggere i valori. */
+@Composable
+private fun MealCard(meal: MealProposal, onLog: (MealProposal) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth(0.85f)
+            .cascade(1)
+            .glass(RoundedCornerShape(20.dp))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(meal.name, color = C.text, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(
+                    "${meal.kcal} kcal · P ${meal.protein} · C ${meal.carbs} · G ${meal.fat}",
+                    color = C.dim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (!meal.saved) {
+                IconButton(onClick = { editing = true }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Modifica", tint = C.dim)
+                }
+            }
+        }
+        if (meal.saved) {
+            Text("Registrato in Cibo ✓", color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+        } else {
+            Button(
+                onClick = { onLog(meal) },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+            ) { Text("Registra", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        }
+    }
+    if (editing) MealEditSheet(meal, { editing = false }) { edited ->
+        editing = false
+        onLog(edited)
+    }
+}
+
+@Composable
+private fun MealEditSheet(meal: MealProposal, onDismiss: () -> Unit, onSave: (MealProposal) -> Unit) {
+    var name by remember { mutableStateOf(meal.name) }
+    var kcal by remember { mutableStateOf(meal.kcal.toString()) }
+    var prot by remember { mutableStateOf(meal.protein.toString()) }
+    var carb by remember { mutableStateOf(meal.carbs.toString()) }
+    var fat by remember { mutableStateOf(meal.fat.toString()) }
+    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+    DetailSheet(onDismiss) {
+        Text("Controlla il pasto", color = C.text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text("Sono stime del coach: correggile se serve.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+            GlassField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassField(prot, { prot = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Prot. g") }, singleLine = true, keyboardOptions = num)
+                GlassField(carb, { carb = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Carb. g") }, singleLine = true, keyboardOptions = num)
+                GlassField(fat, { fat = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Grassi g") }, singleLine = true, keyboardOptions = num)
+            }
+        }
+        Button(
+            onClick = {
+                onSave(
+                    meal.copy(
+                        name = name.trim().ifBlank { "Pasto" },
+                        kcal = kcal.toIntOrNull() ?: 0,
+                        protein = prot.toIntOrNull() ?: 0,
+                        carbs = carb.toIntOrNull() ?: 0,
+                        fat = fat.toIntOrNull() ?: 0,
+                    ),
+                )
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        ) { Text("Registra", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
     }
 }
