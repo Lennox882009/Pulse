@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pulse.data.BodyStore
+import app.pulse.data.QuietHours
 import app.pulse.data.RatingStore
 import app.pulse.data.Calibration
 import app.pulse.data.CalibrationState
@@ -60,6 +61,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val permissions: Set<String> get() = repo.permissions
 
     fun backgroundReadFeatureAvailable(): Boolean = repo.backgroundReadFeatureAvailable()
+
+    var notifRev by mutableStateOf(0)
+        private set
+
+    /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null) {
+        workout?.let { prefs.notifyWorkout = it }
+        morning?.let { prefs.notifyMorning = it }
+        morningMin?.let { prefs.morningMinute = it }
+        quietStart?.let { prefs.quietStartMinute = it }
+        quietEnd?.let { prefs.quietEndMinute = it }
+        notifRev++
+        ensureBackgroundSync()
+    }
 
     fun ensureBackgroundSync() {
         viewModelScope.launch { HealthSyncScheduler.ensureScheduled(appContext) }
@@ -524,6 +539,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
+            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00"}]]""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
@@ -654,6 +670,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
+            "NOTIFICHE" -> {
+                fun yes(k: String) = text(k)?.lowercase()?.let { it == "si" || it == "sì" || it == "true" }
+                setNotifications(
+                    workout = yes("allenamenti"), morning = yes("mattina"),
+                    morningMin = QuietHours.parse(text("ora_mattina")),
+                    quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
+                )
+                true
+            }
             "TEMA" -> {
                 text("modo")?.lowercase()?.let {
                     when (it) {

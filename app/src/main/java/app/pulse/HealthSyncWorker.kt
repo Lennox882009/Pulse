@@ -45,28 +45,31 @@ object HealthSyncScheduler {
     private const val WORK_NAME = "pulse-health-connect-periodic-sync"
 
     suspend fun ensureScheduled(context: Context) {
-        val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull() ?: return
-        val supported = runCatching {
+        val prefs = Prefs(context)
+        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning
+        val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
+        val hcBackground = client != null && runCatching {
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
-                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE &&
+                HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in client.permissionController.getGrantedPermissions()
         }.getOrDefault(false)
-        if (!supported) return
-        val granted = runCatching { client.permissionController.getGrantedPermissions() }.getOrNull() ?: return
-        if (HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND !in granted) return
-        val request = PeriodicWorkRequestBuilder<HealthSyncWorker>(6, TimeUnit.HOURS)
-            .setInitialDelay(1, TimeUnit.HOURS)
+        val manager = WorkManager.getInstance(context)
+        if (!hcBackground && !wantsNotifications) {
+            manager.cancelUniqueWork(WORK_NAME)
+            return
+        }
+        // Controllo ogni ~15 minuti (il minimo di Android) per notificare gli allenamenti poco dopo la fine.
+        val request = PeriodicWorkRequestBuilder<HealthSyncWorker>(15, TimeUnit.MINUTES)
+            .setInitialDelay(15, TimeUnit.MINUTES)
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request,
-        )
+        manager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 }
 
 class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         return try {
+        runCatching { app.pulse.notif.Notifier.checkMorning(applicationContext) }
         val client = HealthConnectClient.getOrCreate(applicationContext)
         val repo = HealthRepository(applicationContext)
         val granted = client.permissionController.getGrantedPermissions()
@@ -113,6 +116,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         }
 
         runCatching { PulseWidget().updateAll(applicationContext) }
+        runCatching { app.pulse.notif.Notifier.checkWorkouts(applicationContext, metrics.workouts) }
 
         val editor = syncPrefs.edit()
         cursors.forEach { cursor ->

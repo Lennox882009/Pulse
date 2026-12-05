@@ -143,6 +143,22 @@ fun PulseApp(
         ActivityResultContracts.RequestPermission(),
     ) { vm.refresh() }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { vm.setNotifications() }
+    val notifContext = androidx.compose.ui.platform.LocalContext.current
+    val askNotifications = {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !app.pulse.notif.Notifier.canNotify(notifContext)) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!vm.prefs.notifPermissionAsked) {
+            vm.prefs.notifPermissionAsked = true
+            askNotifications()
+        }
+    }
+
     BackHandler(enabled = showSettings) { showSettings = false }
     BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
@@ -210,6 +226,7 @@ fun PulseApp(
                     onRequestCalendarPermission = {
                         calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                     },
+                    onRequestNotificationPermission = { askNotifications() },
                     onRequestHistoryPermission = {
                         if (vm.historyReadFeatureAvailable()) {
                             historyPermissionLauncher.launch(

@@ -29,6 +29,31 @@ class Prefs(context: Context) {
         get() = sp.getFloat("weightGoalKg", 0f)
         set(v) = sp.edit().putFloat("weightGoalKg", v).apply()
 
+    var notifyWorkout: Boolean
+        get() = sp.getBoolean("notifyWorkout", true)
+        set(v) = sp.edit().putBoolean("notifyWorkout", v).apply()
+
+    var notifyMorning: Boolean
+        get() = sp.getBoolean("notifyMorning", true)
+        set(v) = sp.edit().putBoolean("notifyMorning", v).apply()
+
+    /** Orari in minuti dalla mezzanotte. */
+    var morningMinute: Int
+        get() = sp.getInt("morningMinute", 8 * 60)
+        set(v) = sp.edit().putInt("morningMinute", v.coerceIn(0, 1439)).apply()
+
+    var quietStartMinute: Int
+        get() = sp.getInt("quietStartMinute", 23 * 60)
+        set(v) = sp.edit().putInt("quietStartMinute", v.coerceIn(0, 1439)).apply()
+
+    var quietEndMinute: Int
+        get() = sp.getInt("quietEndMinute", 7 * 60)
+        set(v) = sp.edit().putInt("quietEndMinute", v.coerceIn(0, 1439)).apply()
+
+    var notifPermissionAsked: Boolean
+        get() = sp.getBoolean("notifPermissionAsked", false)
+        set(v) = sp.edit().putBoolean("notifPermissionAsked", v).apply()
+
     var kcalGoal: Int
         get() = sp.getInt("kcalGoal", 2200)
         set(v) = sp.edit().putInt("kcalGoal", v).apply()
