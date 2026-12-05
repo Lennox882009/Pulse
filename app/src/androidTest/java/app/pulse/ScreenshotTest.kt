@@ -72,7 +72,7 @@ class ScreenshotTest {
             click("Prova con dati demo"); settle()
         }
         step("08_dettaglio_recupero") { rule.onAllNodesWithText("Recupero")[0].performClick(); settle() }
-        step("09_dettaglio_indietro") { click("‹ Indietro"); settle() }
+        step("09_dettaglio_indietro") { clickDesc("Indietro"); settle() }
         for ((i, t) in listOf("Sonno", "Sport", "Cibo", "Coach").withIndex()) {
             step("1${i}_tab_$t") { clickDesc(t); settle() }
         }

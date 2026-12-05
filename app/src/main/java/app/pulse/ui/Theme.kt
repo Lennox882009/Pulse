@@ -138,7 +138,7 @@ private fun build(light: Boolean, amoled: Boolean, accent: Accent): Palette {
     val blob1 = if (light) fill.copy(alpha = 0.55f) else fill
     val p = base.copy(
         accent = fill,
-        onAccent = accent.onFill,
+        onAccent = if (light) Color.White else accent.onFill,
         blob1 = blob1,
         blob3 = accent.secondary,
     )
