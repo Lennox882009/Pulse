@@ -99,7 +99,7 @@ fun FoodSearchDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int, Int)
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = C.card,
+            containerColor = C.sheet,
             title = { Text("Cerca alimento", color = C.text) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,7 +146,7 @@ private fun PortionDialog(product: FoodProduct, onBack: () -> Unit, onSave: (Str
     val portion = product.forGrams(grams.toDoubleOrNull() ?: 0.0)
     AlertDialog(
         onDismissRequest = onBack,
-        containerColor = C.card,
+        containerColor = C.sheet,
         title = { Text(product.name, color = C.text, fontSize = 18.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

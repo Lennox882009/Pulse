@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,13 +35,16 @@ import java.util.Locale
 
 private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
-/** Dettaglio di una metrica: andamento con selettore di intervallo, riepilogo e spiegazione. */
+private val rangeDays = listOf(7, 30, 90, 365)
+
+/** Dettaglio di una metrica: valore, scelta dell'intervallo, grafico, riepilogo e spiegazione. */
 @Composable
 fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Unit) {
     var days by rememberSaveable { mutableIntStateOf(30) }
     val series = remember(vm.history, metric, days) { trendSeries(vm.history, metric, days) }
     val summary = ChartMath.summary(series.map { it.value })
     val m = vm.metrics
+    val latest = series.lastOrNull { it.value != null }?.value
 
     Column(
         Modifier
@@ -47,13 +53,30 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Indietro", color = C.text) }
-            Text(metric.label, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.cascade(0), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", onBack)
+            Text(metric.label, color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
         }
-        PCard {
-            RangeSelector(days, { days = it })
-            Spacer(Modifier.height(12.dp))
+        Row(Modifier.cascade(1).padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+            val shown = latest?.let { rememberSpringValue(it.toFloat(), "detail-num-${metric.name}") }
+            Text(
+                shown?.let { metric.fmt(it.toDouble()) } ?: "--",
+                color = metric.color, fontSize = 48.sp, fontWeight = FontWeight.Bold,
+            )
+            summary?.let {
+                Text(
+                    "  media ${metric.fmt(it.avg)}",
+                    color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+        }
+        PillSelector(
+            listOf("7 g", "30 g", "90 g", "Tutto"),
+            rangeDays.indexOf(days).coerceAtLeast(0),
+            { days = rangeDays[it] },
+            Modifier.cascade(2),
+        )
+        PCard(Modifier.cascade(3)) {
             if (summary == null) {
                 Text(
                     "Nessun dato per questo periodo. L'importazione dello storico può richiedere qualche minuto.",
@@ -61,22 +84,28 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
                     fontSize = 13.sp,
                 )
             } else if (metric.bars) {
-                BarChart(series, metric.color, "detail-${metric.name}", fmt = metric.fmt)
+                BarChart(series, metric.color, "detail-${metric.name}-$days", fmt = metric.fmt)
             } else {
-                LineChart(series, metric.color, "detail-${metric.name}", fmt = metric.fmt)
+                LineChart(series, metric.color, "detail-${metric.name}-$days", fmt = metric.fmt)
             }
         }
         summary?.let {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Media", metric.fmt(it.avg), null, Modifier.weight(1f))
-                StatTile("Minimo", metric.fmt(it.min), null, Modifier.weight(1f))
-                StatTile("Massimo", metric.fmt(it.max), null, Modifier.weight(1f))
+            DataList(Modifier.cascade(4)) {
+                DataRow("Media del periodo", metric.fmt(it.avg))
+                RowDivider()
+                DataRow("Più alto", metric.fmt(it.max), series.lastOrNull { p -> p.value == it.max }?.date?.format(shortDay))
+                RowDivider()
+                DataRow("Più basso", metric.fmt(it.min), series.lastOrNull { p -> p.value == it.min }?.date?.format(shortDay))
+                RowDivider()
+                DataRow("Giorni con dati", "${series.count { p -> p.value != null }} su ${series.size}")
             }
         }
-        if (m != null) Explanation(metric, m)
+        if (m != null) Box(Modifier.cascade(5)) { Explanation(metric, m) }
         Spacer(Modifier.height(12.dp))
     }
 }
+
+private val shortDay: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
 
 @Composable
 private fun Explanation(metric: TrendMetric, m: DayMetrics) {

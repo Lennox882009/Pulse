@@ -67,22 +67,23 @@ fun CoachScreen(vm: MainViewModel) {
                 Modifier.weight(1f).padding(16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("Chiedi al tuo coach", color = C.text, fontSize = 20.sp)
+                Text("Chiedi al tuo coach", color = C.text, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(
                     "Ha accesso ai tuoi punteggi di oggi, agli allenamenti e ai pasti registrati.",
                     color = C.dim,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
-                suggestions.forEach { s ->
+                suggestions.forEachIndexed { i, s ->
                     Box(
                         Modifier
+                            .cascade(i)
                             .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(C.card)
-                            .clickable { vm.send(s) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) { Text(s, color = C.text, fontSize = 14.sp) }
+                            .fillMaxWidth()
+                            .pressScale { vm.send(s) }
+                            .glass(RoundedCornerShape(16.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) { Text(s, color = C.text, fontSize = 15.sp) }
                 }
             }
         } else {
@@ -100,17 +101,18 @@ fun CoachScreen(vm: MainViewModel) {
                     ) {
                         Box(
                             Modifier
+                                .cascade(0)
                                 .fillMaxWidth(0.85f)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(
                                     when {
                                         msg.error -> C.bad.copy(alpha = 0.25f)
-                                        mine -> C.accent.copy(alpha = 0.3f)
+                                        mine -> C.accent
                                         else -> C.card
                                     },
                                 )
                                 .padding(12.dp),
-                        ) { Text(msg.text, color = C.text, fontSize = 14.sp) }
+                        ) { Text(msg.text, color = if (mine && !msg.error) C.onAccent else C.text, fontSize = 14.sp) }
                     }
                 }
                 if (vm.sending) {
@@ -135,8 +137,9 @@ fun CoachScreen(vm: MainViewModel) {
                     input = ""
                 },
                 enabled = !vm.sending,
+                modifier = Modifier.padding(start = 8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.accent),
             ) {
-                Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.accent)
+                Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.onAccent)
             }
         }
     }

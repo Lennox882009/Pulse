@@ -274,21 +274,6 @@ fun LabeledBar(label: String, value: Int, goal: Int, color: Color, unit: String)
             Text("$value / $goal $unit", color = C.dim, fontSize = 13.sp)
         }
         Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(color.copy(alpha = 0.18f)),
-        ) {
-            val frac = if (goal > 0) (value.toFloat() / goal).coerceIn(0f, 1f) else 0f
-            Box(
-                Modifier
-                    .fillMaxWidth(frac)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(color),
-            )
-        }
+        AnimatedBar(if (goal > 0) value.toFloat() / goal else 0f, color, "bar-$label-$goal-$value", height = 8.dp)
     }
 }
