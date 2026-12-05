@@ -150,7 +150,7 @@ private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int,
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = C.card,
+        containerColor = C.sheet,
         title = { Text("Aggiungi pasto", color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
