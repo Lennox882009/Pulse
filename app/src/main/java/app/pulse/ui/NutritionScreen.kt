@@ -1,6 +1,8 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +47,9 @@ fun NutritionScreen(vm: MainViewModel) {
     val f = today.sumOf { it.fat }
     var showAdd by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var openMeal by remember { mutableStateOf<app.pulse.data.FoodEntry?>(null) }
+    var showMacros by remember { mutableStateOf(false) }
+    val goal = vm.prefs.kcalGoal.coerceAtLeast(1)
 
     Column(
         Modifier
@@ -53,70 +58,90 @@ fun NutritionScreen(vm: MainViewModel) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PCard(Modifier.cascade(0)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Ring(
-                    progress = kcal.toFloat() / vm.prefs.kcalGoal.coerceAtLeast(1),
-                    color = C.warn,
-                    diameter = 100.dp,
-                    stroke = 10.dp,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$kcal", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("kcal", color = C.dim, fontSize = 11.sp)
-                    }
-                }
-                Column(Modifier.padding(start = 20.dp)) {
-                    Text("Oggi", color = C.dim, fontSize = 13.sp)
-                    Text(
-                        "${(vm.prefs.kcalGoal - kcal).coerceAtLeast(0)} kcal rimaste",
-                        color = C.text,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text("Obiettivo ${vm.prefs.kcalGoal} kcal", color = C.dim, fontSize = 13.sp)
-                }
+        Column(
+            Modifier
+                .cascade(0)
+                .fillMaxWidth()
+                .pressScale { showMacros = true }
+                .glass(RoundedCornerShape(24.dp))
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                val left = rememberSpringValue((goal - kcal).coerceAtLeast(0).toFloat(), "food-left")
+                Text("${left.toInt()}", color = C.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(" kcal rimaste", color = C.dim, fontSize = 15.sp, modifier = Modifier.padding(bottom = 5.dp).weight(1f))
+                Text("su $goal", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
+            }
+            AnimatedBar(kcal.toFloat() / goal, C.accent, "food-kcal-bar", Modifier.padding(top = 10.dp), height = 6.dp)
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Macro("Proteine", p, vm.prefs.proteinGoal, C.recovery, Modifier.weight(1f))
+                Macro("Carboidrati", c, vm.prefs.carbsGoal, C.strain, Modifier.weight(1f))
+                Macro("Grassi", f, vm.prefs.fatGoal, C.sleep, Modifier.weight(1f))
             }
         }
-        PCard(Modifier.cascade(1)) {
-            LabeledBar("Proteine", p, vm.prefs.proteinGoal, C.recovery, "g")
-            LabeledBar("Carboidrati", c, vm.prefs.carbsGoal, C.strain, "g")
-            LabeledBar("Grassi", f, vm.prefs.fatGoal, C.sleep, "g")
+        Column(Modifier.cascade(1), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(
+                onClick = { showSearch = true },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null)
+                Text("Cerca o scansiona", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+            }
+            TextButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = C.accent)
+                Text("Inserisci a mano", color = C.accent, modifier = Modifier.padding(start = 8.dp))
+            }
         }
-        Button(
-            onClick = { showSearch = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
-        ) {
-            Icon(Icons.Filled.Search, contentDescription = null)
-            Text("Cerca o scansiona", modifier = Modifier.padding(start = 8.dp))
-        }
-        TextButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = C.accent)
-            Text("Inserisci a mano", color = C.accent, modifier = Modifier.padding(start = 8.dp))
-        }
-        SectionTitle("Pasti di oggi")
-        if (today.isEmpty()) {
-            Text("Ancora nessun pasto registrato.", color = C.dim, fontSize = 14.sp)
-        }
-        today.forEach { e ->
-            PCard {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(e.name, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            "${e.kcal} kcal  ·  P ${e.protein}  C ${e.carbs}  G ${e.fat}",
-                            color = C.dim,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    IconButton(onClick = { vm.removeFood(e.id) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Elimina", tint = C.dim)
+        Box(Modifier.cascade(2)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader("Pasti di oggi", if (today.isNotEmpty()) "tocca per i dettagli" else null)
+                if (today.isEmpty()) {
+                    Text("Ancora nessun pasto registrato.", color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                } else {
+                    DataList {
+                        today.forEachIndexed { i, e ->
+                            if (i > 0) RowDivider()
+                            DataRow(e.name, "${e.kcal} kcal", "P ${e.protein} · C ${e.carbs} · G ${e.fat}") { openMeal = e }
+                        }
                     }
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
+    }
+
+    openMeal?.let { e ->
+        DetailSheet({ openMeal = null }) {
+            SheetHeader(e.name, "${e.kcal} kcal", C.accent)
+            DataList {
+                DataRow("Proteine", "${e.protein} g", dot = C.recovery)
+                RowDivider()
+                DataRow("Carboidrati", "${e.carbs} g", dot = C.strain)
+                RowDivider()
+                DataRow("Grassi", "${e.fat} g", dot = C.sleep)
+            }
+            TextButton(
+                onClick = {
+                    vm.removeFood(e.id)
+                    openMeal = null
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = null, tint = C.bad)
+                Text("Elimina pasto", color = C.bad, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+    if (showMacros) {
+        DetailSheet({ showMacros = false }) {
+            SheetHeader("Oggi", "$kcal kcal", C.accent, "obiettivo $goal kcal")
+            LabeledBar("Proteine", p, vm.prefs.proteinGoal, C.recovery, "g")
+            LabeledBar("Carboidrati", c, vm.prefs.carbsGoal, C.strain, "g")
+            LabeledBar("Grassi", f, vm.prefs.fatGoal, C.sleep, "g")
+            SheetNote("Gli obiettivi si cambiano in Impostazioni.")
+        }
     }
 
     if (showSearch) {
@@ -136,6 +161,18 @@ fun NutritionScreen(vm: MainViewModel) {
                 showAdd = false
             },
         )
+    }
+}
+
+@Composable
+private fun Macro(label: String, value: Int, goal: Int, color: Color, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, color = C.dim, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("$value", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(" / $goal g", color = C.dim, fontSize = 12.sp)
+        }
+        AnimatedBar(if (goal > 0) value.toFloat() / goal else 0f, color, "macro-$label-$value-$goal", Modifier.padding(top = 6.dp), height = 4.dp)
     }
 }
 

@@ -29,7 +29,7 @@ data class Accent(
 object Accents {
     val all = listOf(
         Accent("blue", "Blu", Color(0xFF2563EB), Color(0xFF1D4ED8), Color.White, Color(0xFF06B6D4)),
-        Accent("indigo", "Indaco", Color(0xFF6366F1), Color(0xFF4F46E5), Color.White, Color(0xFFA855F7)),
+        Accent("indigo", "Indaco", Color(0xFF8B92FF), Color(0xFF4F46E5), Color(0xFF0A0A0C), Color(0xFFA78BFA)),
         Accent("violet", "Viola", Color(0xFF7C3AED), Color(0xFF6D28D9), Color.White, Color(0xFFEC4899)),
         Accent("pink", "Rosa", Color(0xFFDB2777), Color(0xFFBE185D), Color.White, Color(0xFFF59E0B)),
         Accent("orange", "Arancio", Color(0xFFEA580C), Color(0xFFC2410C), Color.White, Color(0xFFEF4444)),
@@ -73,20 +73,20 @@ data class Palette(
 )
 
 private val DarkBase = Palette(
-    bg = Color(0xFF07070C),
-    card = Color(0x1FFFFFFF),
-    cardHi = Color(0x33FFFFFF),
-    text = Color(0xFFF4F4F7),
-    dim = Color(0xFFB4B4C8),
-    recovery = Color(0xFF22C55E),
-    strain = Color(0xFF3B82F6),
+    bg = Color(0xFF0A0A0C),
+    card = Color(0xFF131316),
+    cardHi = Color(0xFF1B1B20),
+    text = Color(0xFFF2F2F5),
+    dim = Color(0xFF8C8C98),
+    recovery = Color(0xFF4ADE80),
+    strain = Color(0xFFFB923C),
     sleep = Color(0xFFA78BFA),
-    warn = Color(0xFFF59E0B),
-    bad = Color(0xFFEF4444),
-    deep = Color(0xFF6D4AE0),
-    rem = Color(0xFFC4B5FD),
-    light = Color(0xFF8B7BD8),
-    awake = Color(0xFF52526A),
+    warn = Color(0xFFFBBF24),
+    bad = Color(0xFFF87171),
+    deep = Color(0xFF5B5FEF),
+    rem = Color(0xFFC58AF9),
+    light = Color(0xFF7DB4FF),
+    awake = Color(0xFFFB923C),
     accent = Color.Unspecified,
     onAccent = Color.White,
     blob1 = Color.Unspecified,
@@ -103,13 +103,13 @@ private val DarkBase = Palette(
 )
 
 private val LightBase = Palette(
-    bg = Color(0xFFEEF0FA),
-    card = Color(0xB8FFFFFF),
-    cardHi = Color(0xE6FFFFFF),
+    bg = Color(0xFFF2F2F7),
+    card = Color(0xFFFFFFFF),
+    cardHi = Color(0xFFFFFFFF),
     text = Color(0xFF14141A),
     dim = Color(0xFF555566),
     recovery = Color(0xFF15803D),
-    strain = Color(0xFF2563EB),
+    strain = Color(0xFFEA580C),
     sleep = Color(0xFF7C3AED),
     warn = Color(0xFFB45309),
     bad = Color(0xFFDC2626),
@@ -138,12 +138,12 @@ private fun build(light: Boolean, amoled: Boolean, accent: Accent): Palette {
     val blob1 = if (light) fill.copy(alpha = 0.55f) else fill
     val p = base.copy(
         accent = fill,
-        onAccent = accent.onFill,
+        onAccent = if (light) Color.White else accent.onFill,
         blob1 = blob1,
         blob3 = accent.secondary,
     )
     return if (!light && amoled) {
-        p.copy(bg = Color.Black, blobAlpha = 0.45f, navTint = Color(0xE6000000))
+        p.copy(bg = Color.Black, card = Color(0xFF0E0E10), navTint = Color(0xE6000000))
     } else {
         p
     }
@@ -176,6 +176,10 @@ object C {
     val accent get() = palette.accent
     val onAccent get() = palette.onAccent
     val isLight get() = palette.isLight
+    /** Sfondo opaco di popup e fogli. */
+    val sheet get() = palette.cardHi.compositeOver(palette.bg)
+    /** Bordo sottile delle card piene. */
+    val line get() = palette.text.copy(alpha = if (palette.isLight) 0.08f else 0.07f)
 
     fun recoveryColor(r: Int): Color = when {
         r >= 67 -> recovery

@@ -267,12 +267,16 @@ private fun MainTabs(
 ) {
     androidx.compose.animation.AnimatedContent(
         targetState = tab,
-        transitionSpec = { androidx.compose.animation.fadeIn(softSpring()) togetherWith androidx.compose.animation.fadeOut(softSpring()) },
+        transitionSpec = {
+            val dir = if (targetState > initialState) 1 else -1
+            (androidx.compose.animation.slideInHorizontally(softSpring()) { it / 3 * dir } + androidx.compose.animation.fadeIn(softSpring()))
+                .togetherWith(androidx.compose.animation.slideOutHorizontally(softSpring()) { -it / 3 * dir } + androidx.compose.animation.fadeOut(softSpring()))
+        },
         label = "tabs",
     ) { t ->
         when (t) {
             0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
-            1 -> SleepScreen(vm, requestPermissions)
+            1 -> SleepScreen(vm, requestPermissions, onOpenDetail)
             2 -> WorkoutsScreen(vm, requestPermissions)
             3 -> NutritionScreen(vm)
             else -> CoachScreen(vm)

@@ -1,7 +1,9 @@
 package app.pulse.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,161 +13,240 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
+import app.pulse.data.ChartMath
 import app.pulse.data.DayMetrics
 import app.pulse.data.Scores
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.size
+import kotlin.math.roundToInt
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
     HealthGate(vm, onRequest, dayNav = true) { m ->
+        var sheet by remember { mutableStateOf<String?>(null) }
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = vm.loading,
             onRefresh = { vm.refresh(force = true) },
         ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.cascade(0)) { ThreeRings(m, onOpenDetail) }
-            StrainGoalLine(m)
-            if (vm.prefs.calendarEnabled) CalendarCard(vm)
-            Row(Modifier.cascade(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile(
-                    "HRV",
-                    m.hrv?.let { "%.0f ms".format(it) } ?: "--",
-                    m.hrvBase?.let { "mediana 28g: %.0f ms".format(it) },
-                    Modifier.weight(1f).pressScale { onOpenDetail(TrendMetric.HRV) },
-                )
-                StatTile(
-                    "FC a riposo",
-                    m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
-                    m.rhrBase?.let { "mediana 28g: %.0f bpm".format(it) },
-                    Modifier.weight(1f).pressScale { onOpenDetail(TrendMetric.RHR) },
-                )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.cascade(0)) { Hero(m) { onOpenDetail(TrendMetric.RECOVERY) } }
+                Row(Modifier.cascade(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val g = Scores.strainGoal(m.recovery)
+                    ScoreCard(
+                        "Sforzo", C.strain, m.strain.toFloat(), "%.1f".format(m.strain), " / 21",
+                        (m.strain / 21.0).toFloat(), "Obiettivo ${g.low.toInt()}–${g.high.toInt()}",
+                        Modifier.weight(1f),
+                    ) { onOpenDetail(TrendMetric.STRAIN) }
+                    val sl = m.sleep
+                    val target = (vm.prefs.sleepTargetH * 60).toInt().coerceAtLeast(1)
+                    ScoreCard(
+                        "Sonno", C.sleep, sl?.asleepMin?.toFloat(), sl?.let { fmtMin(it.asleepMin) } ?: "--", "",
+                        (sl?.asleepMin ?: 0).toFloat() / target, sl?.let { "Punteggio ${it.score}" } ?: "Nessun dato",
+                        Modifier.weight(1f),
+                    ) { onOpenDetail(TrendMetric.SLEEP) }
+                }
+                if (vm.prefs.calendarEnabled) CalendarCard(vm)
+                Box(Modifier.cascade(2)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeader("Dati di oggi", "tocca per i dettagli")
+                        DataList {
+                            val hrvDelta = delta(m.hrv, m.hrvBase)
+                            DataRow(
+                                "HRV", m.hrv?.let { "%.0f ms".format(it) } ?: "--",
+                                hrvDelta?.let { arrow(it) }, if ((hrvDelta ?: 0) >= 0) C.recovery else C.bad,
+                            ) { onOpenDetail(TrendMetric.HRV) }
+                            RowDivider()
+                            val rhrDelta = delta(m.rhr, m.rhrBase)
+                            DataRow(
+                                "Frequenza a riposo", m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
+                                rhrDelta?.let { arrow(it) }, if ((rhrDelta ?: 0) <= 0) C.recovery else C.bad,
+                            ) { onOpenDetail(TrendMetric.RHR) }
+                            RowDivider()
+                            DataRow("Passi", "%,d".format(m.steps), "${(m.steps * 100 / 10_000).coerceAtMost(999)} %") { sheet = "steps" }
+                            RowDivider()
+                            DataRow("Calorie attive", "${m.activeKcal} kcal") { sheet = "kcal" }
+                        }
+                    }
+                }
+                if (m.recoveryCalibrationDays in 1..6) {
+                    Text(
+                        "Recupero in calibrazione: ${m.recoveryCalibrationDays}/7 giorni con dati personali.",
+                        color = C.dim,
+                        fontSize = 12.sp,
+                    )
+                } else if (m.recovery == null) {
+                    Text(
+                        "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo.",
+                        color = C.dim,
+                        fontSize = 12.sp,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
             }
-            Row(Modifier.cascade(2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Passi", "%,d".format(m.steps), null, Modifier.weight(1f))
-                StatTile("Calorie attive", "${m.activeKcal} kcal", null, Modifier.weight(1f))
-            }
-            TrendCard(vm.history, Modifier.cascade(3))
-            if (m.recoveryCalibrationDays in 1..6) {
-                Text(
-                    "Recupero in calibrazione: ${m.recoveryCalibrationDays}/7 giorni con dati personali.",
-                    color = C.dim,
-                    fontSize = 12.sp,
-                )
-            } else if (m.recovery == null) {
-                Text(
-                    "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo.",
-                    color = C.dim,
-                    fontSize = 12.sp,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
         }
+        when (sheet) {
+            "steps" -> StepsSheet(vm, m) { sheet = null }
+            "kcal" -> KcalSheet(m) { sheet = null }
+        }
+    }
+}
+
+private fun delta(v: Double?, base: Double?): Int? =
+    if (v != null && base != null && base > 0) ((v - base) / base * 100).roundToInt() else null
+
+private fun arrow(pct: Int): String = when {
+    pct > 0 -> "▲ $pct %"
+    pct < 0 -> "▼ ${-pct} %"
+    else -> "="
+}
+
+@Composable
+private fun Hero(m: DayMetrics, onClick: () -> Unit) {
+    val rec = m.recovery
+    val calibrating = m.recoveryCalibrationDays in 1..6
+    val color = rec?.let { C.recoveryColor(it) } ?: C.dim
+    val counted = if (!calibrating && rec != null) rememberSpringValue(rec.toFloat(), "today-hero") else null
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pressScale(onClick)
+            .glass(RoundedCornerShape(24.dp))
+            .padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Ring(
+            progress = if (calibrating) 0f else (rec ?: 0) / 100f,
+            color = color,
+            diameter = 132.dp,
+            stroke = 12.dp,
+            animationId = "today-hero-ring",
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    counted?.let { "${it.toInt()}" } ?: "--",
+                    color = C.text, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                )
+                Text("Recupero", color = C.dim, fontSize = 12.sp)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                when {
+                    calibrating -> "IN CALIBRAZIONE"
+                    rec == null -> "NESSUN DATO"
+                    else -> Scores.recoveryLabel(rec).uppercase()
+                },
+                color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
+            )
+            Text(
+                when {
+                    calibrating || rec == null -> "Servono ancora dati."
+                    rec >= 67 -> "Puoi spingere oggi."
+                    rec >= 34 -> "Vai con equilibrio."
+                    else -> "Oggi punta a recuperare."
+                },
+                color = C.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            val hrv = delta(m.hrv, m.hrvBase)
+            val why = listOfNotNull(
+                hrv?.let { if (it >= 0) "HRV sopra la tua media" else "HRV sotto la tua media" },
+                m.sleep?.let { "${fmtMin(it.asleepMin)} di sonno" },
+            ).joinToString(" e ")
+            if (why.isNotEmpty()) Text(why + ".", color = C.dim, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
 
 @Composable
-private fun ThreeRings(m: DayMetrics, onOpenDetail: (TrendMetric) -> Unit) {
-    PCard {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Top,
-        ) {
-            val rec = m.recovery
-            val calibrating = m.recoveryCalibrationDays in 1..6
-            RingItem(
-                onClick = { onOpenDetail(TrendMetric.RECOVERY) },
-                label = "Recupero",
-                progress = (rec ?: 0) / 100f,
-                color = rec?.let { C.recoveryColor(it) } ?: C.dim,
-                value = if (calibrating) "--" else rec?.let { "$it%" } ?: "--",
-                number = if (calibrating) null else rec?.toFloat(),
-                format = { "${it.toInt()}%" },
-                caption = if (calibrating) "in calibrazione" else rec?.let { Scores.recoveryLabel(it) } ?: "",
-            )
-            RingItem(
-                onClick = { onOpenDetail(TrendMetric.STRAIN) },
-                goalArc = Scores.strainGoal(m.recovery).let { (it.low / 21f)..(it.high / 21f) },
-                label = "Sforzo",
-                progress = (m.strain / 21.0).toFloat(),
-                color = C.strain,
-                value = "%.1f".format(m.strain),
-                number = m.strain.toFloat(),
-                format = { "%.1f".format(it) },
-                caption = "su 21",
-            )
-            val sl = m.sleep
-            RingItem(
-                onClick = { onOpenDetail(TrendMetric.SLEEP) },
-                label = "Sonno",
-                progress = (sl?.score ?: 0) / 100f,
-                color = C.sleep,
-                value = sl?.score?.toString() ?: "--",
-                number = sl?.score?.toFloat(),
-                format = { it.toInt().toString() },
-                caption = sl?.let { fmtMin(it.asleepMin) } ?: "",
-            )
-        }
-    }
-}
-
-@Composable
-private fun RingItem(
+private fun ScoreCard(
     label: String,
-    progress: Float,
     color: Color,
+    number: Float?,
     value: String,
+    unit: String,
+    fraction: Float,
     caption: String,
-    number: Float? = null,
-    format: (Float) -> String = { it.toString() },
-    onClick: () -> Unit = {},
-    goalArc: ClosedFloatingPointRange<Float>? = null,
+    modifier: Modifier,
+    onClick: () -> Unit,
 ) {
-    val counted = number?.let { rememberSpringValue(it, "today-num-$label") }
-    val shownValue = if (counted != null) format(counted) else value
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressScale(onClick)) {
-        Ring(progress = progress, color = color, diameter = 92.dp, stroke = 9.dp, animationId = "today-ring-$label", goalArc = goalArc) {
-            Text(shownValue, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    val counted = number?.let { rememberSpringValue(it, "today-score-$label") }
+    val shown = if (counted == null) value else when (label) {
+        "Sforzo" -> "%.1f".format(counted)
+        else -> fmtMin(counted.toInt())
+    }
+    Column(
+        modifier
+            .pressScale(onClick)
+            .glass(RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.size(8.dp))
+            Text(label, color = C.dim, fontSize = 13.sp)
         }
-        Spacer(Modifier.height(8.dp))
-        Text(label, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Text(caption, color = C.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 8.dp)) {
+            Text(shown, color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            if (unit.isNotEmpty()) Text(unit, color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
+        }
+        AnimatedBar(fraction, color, "today-bar-$label", Modifier.padding(top = 8.dp), height = 5.dp)
+        Text(caption, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
 @Composable
-private fun StrainGoalLine(m: DayMetrics) {
-    val g = Scores.strainGoal(m.recovery)
-    Text(
-        "Obiettivo di oggi: giornata ${g.label}, sforzo tra ${g.low.toInt()} e ${g.high.toInt()} (arco tratteggiato). Valori di partenza, da calibrare sui tuoi dati.",
-        color = C.dim,
-        fontSize = 12.sp,
-    )
+private fun StepsSheet(vm: MainViewModel, m: DayMetrics, onDismiss: () -> Unit) {
+    val today = LocalDate.now()
+    val byDate = remember(vm.history) { vm.history.associate { it.date to it.steps.toDouble().takeIf { s -> s > 0 } } }
+    val series = remember(byDate) { ChartMath.fillDays(14, today, byDate).map { (d, v) -> ChartPoint(d, v) } }
+    val avg = series.mapNotNull { it.value }.average().takeIf { !it.isNaN() }
+    DetailSheet(onDismiss) {
+        SheetHeader("Passi", "%,d".format(m.steps), C.accent, "${(m.steps * 100 / 10_000).coerceAtMost(999)} % dell'obiettivo di 10.000")
+        BarChart(series, C.accent, "steps-sheet", goal = 10_000.0, fmt = { "%,.0f".format(it) })
+        avg?.let { SheetNote("Media degli ultimi 14 giorni: %,.0f passi. Tocca una barra per vedere il giorno.".format(it)) }
+    }
+}
+
+@Composable
+private fun KcalSheet(m: DayMetrics, onDismiss: () -> Unit) {
+    DetailSheet(onDismiss) {
+        SheetHeader("Calorie attive", "${m.activeKcal} kcal", C.strain)
+        val workoutKcal = m.workouts.sumOf { it.kcal ?: 0 }
+        DataList {
+            DataRow("Totale di oggi", "${m.activeKcal} kcal")
+            RowDivider()
+            DataRow("Allenamenti recenti", "$workoutKcal kcal")
+        }
+        SheetNote("Le calorie attive sono quelle bruciate col movimento, senza il metabolismo di base. Arrivano dal dispositivo tramite Health Connect.")
+    }
 }
 
 @Composable

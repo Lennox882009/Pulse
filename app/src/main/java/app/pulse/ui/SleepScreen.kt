@@ -1,6 +1,7 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,15 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,16 +28,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
+import app.pulse.data.SleepSummary
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.max
 
+private class Phase(val name: String, val min: Int, val color: Color, val about: String, val typical: String)
+
 @Composable
-fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
+fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
     HealthGate(vm, onRequest, dayNav = true) { m ->
         // legge settingsRev per ricomporre se cambia l'obiettivo
         @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
         val sl = m.sleep
+        var phase by remember { mutableStateOf<Phase?>(null) }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -43,7 +51,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (sl == null) {
-                PCard {
+                PCard(Modifier.cascade(0)) {
                     Text("Nessun dato di sonno per stanotte", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -53,122 +61,128 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit) {
                     )
                 }
             } else {
-                PCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Ring(progress = sl.score / 100f, color = C.sleep, diameter = 110.dp, stroke = 11.dp) {
-                            Text("${sl.score}", color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Column(Modifier.padding(start = 20.dp)) {
-                            Text("Punteggio sonno", color = C.dim, fontSize = 13.sp)
-                            Text(fmtMin(sl.asleepMin), color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                            val eff = if (sl.inBedMin > 0) sl.asleepMin * 100 / sl.inBedMin else 0
-                            Text("Efficienza $eff%", color = C.dim, fontSize = 13.sp)
-                            Text(
-                                "Obiettivo ${"%.1f".format(vm.prefs.sleepTargetH)} h",
-                                color = C.dim,
-                                fontSize = 13.sp,
-                            )
-                        }
+                Row(
+                    Modifier
+                        .cascade(0)
+                        .fillMaxWidth()
+                        .pressScale { onOpenDetail(TrendMetric.SLEEP) }
+                        .glass(RoundedCornerShape(24.dp))
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Durata", color = C.dim, fontSize = 13.sp)
+                        val shown = rememberSpringValue(sl.asleepMin.toFloat(), "sleep-dur")
+                        Text(fmtMin(shown.toInt()), color = C.text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        val eff = if (sl.inBedMin > 0) sl.asleepMin * 100 / sl.inBedMin else 0
+                        Text("Efficienza $eff % · obiettivo ${"%.1f".format(vm.prefs.sleepTargetH)} h", color = C.dim, fontSize = 12.sp)
+                    }
+                    Box(Modifier.size(width = 1.dp, height = 56.dp).background(C.line))
+                    Column(Modifier.padding(start = 20.dp), horizontalAlignment = Alignment.Start) {
+                        Text("Punteggio", color = C.dim, fontSize = 13.sp)
+                        val shown = rememberSpringValue(sl.score.toFloat(), "sleep-score")
+                        Text("${shown.toInt()}", color = C.sleep, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 if (sl.hasStages && sl.stages.isNotEmpty()) {
-                    PCard {
-                        Text("Ipnogramma", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    PCard(Modifier.cascade(1)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Ipnogramma", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${clock.format(sl.start)} – ${clock.format(sl.end)}", color = C.dim, fontSize = 12.sp)
+                        }
                         Spacer(Modifier.height(8.dp))
                         Hypnogram(sl.stages, sl.start, sl.end)
                     }
                 } else if (!sl.hasStages) {
-                    PCard {
+                    PCard(Modifier.cascade(1)) {
                         Text("Il dispositivo non ha fornito le fasi del sonno: vedi solo la durata complessiva.", color = C.dim, fontSize = 13.sp)
                     }
                 }
                 if (sl.hasStages) {
-                    PCard {
-                        Text("Fasi del sonno", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        val stages = listOf(
-                            Triple("Profondo", sl.deepMin, C.deep),
-                            Triple("REM", sl.remMin, C.rem),
-                            Triple("Leggero", sl.lightMin, C.light),
-                            Triple("Sveglio", sl.awakeMin, C.awake),
-                        )
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(16.dp)
-                                .clip(RoundedCornerShape(8.dp)),
-                        ) {
-                            stages.filter { it.second > 0 }.forEach { (_, min, color) ->
-                                Box(
-                                    Modifier
-                                        .weight(min.toFloat())
-                                        .height(16.dp)
-                                        .background(color),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        stages.forEach { (name, min, color) ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-                                Text(name, color = C.text, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
-                                Text(fmtMin(min), color = C.dim, fontSize = 14.sp)
+                    val phases = phasesOf(sl)
+                    Box(Modifier.cascade(2)) {
+                        DataList {
+                            phases.forEachIndexed { i, p ->
+                                if (i > 0) RowDivider()
+                                DataRow(p.name, fmtMin(p.min), "${share(p, phases)} %", dot = p.color) { phase = p }
                             }
                         }
                     }
                 }
             }
 
-            PCard {
-                Text("Ultimi 14 giorni", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                val target = (vm.prefs.sleepTargetH * 60).toInt()
-                val top = max(target, m.sleepHistory.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(150.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    m.sleepHistory.forEach { (date, min) ->
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            if (min > 0) {
+            val target = (vm.prefs.sleepTargetH * 60).toInt()
+            var picked by remember { mutableStateOf<Int?>(null) }
+            Box(Modifier.cascade(3)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val hist = m.sleepHistory
+                    val sel = picked?.let { hist.getOrNull(it) }
+                    SectionHeader(
+                        "Ultimi 14 giorni",
+                        sel?.let { "${it.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN)} ${it.first.dayOfMonth}: ${if (it.second > 0) fmtMin(it.second) else "nessun dato"}" }
+                            ?: "obiettivo ${"%.1f".format(vm.prefs.sleepTargetH)} h",
+                    )
+                    val top = max(target, hist.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .glass(RoundedCornerShape(20.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .height(132.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        hist.forEachIndexed { i, (date, min) ->
+                            val on = picked == i
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { picked = if (on) null else i },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                            ) {
+                                val h = rememberSpringValue((90f * min / top).coerceAtLeast(if (min > 0) 4f else 2f), "sleep-bar-$i-$min")
+                                val color = when {
+                                    on -> C.accent
+                                    min >= target -> C.sleep
+                                    else -> C.sleep.copy(alpha = 0.4f)
+                                }
+                                Box(Modifier.size(width = 16.dp, height = h.dp).clip(RoundedCornerShape(5.dp)).background(color))
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "%.1f".format(min / 60f),
-                                    color = C.dim,
+                                    date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ITALIAN).uppercase(),
+                                    color = if (on) C.text else C.dim,
                                     fontSize = 10.sp,
+                                    maxLines = 1,
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            val h = (96f * min / top).coerceAtLeast(if (min > 0) 4f else 2f)
-                            Box(
-                                Modifier
-                                    .size(width = 18.dp, height = h.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (min >= target) C.sleep else C.sleep.copy(alpha = 0.45f)),
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ITALIAN),
-                                color = C.dim,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
+        phase?.let { p ->
+            val all = sl?.let { phasesOf(it) } ?: emptyList()
+            DetailSheet({ phase = null }) {
+                SheetHeader(p.name, fmtMin(p.min), p.color, "${share(p, all)} % della notte · tipico ${p.typical}")
+                AnimatedBar(share(p, all) / 100f, p.color, "phase-${p.name}", height = 8.dp)
+                SheetNote(p.about)
+            }
+        }
     }
+}
+
+private val clock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
+
+private fun phasesOf(sl: SleepSummary): List<Phase> = listOf(
+    Phase("Profondo", sl.deepMin, C.deep, "Il sonno più riposante: il corpo si ripara, rafforza le difese e recupera la fatica fisica. Si concentra nella prima metà della notte.", "13–23 %"),
+    Phase("REM", sl.remMin, C.rem, "Serve a memoria, apprendimento ed equilibrio emotivo. Aumenta verso il mattino.", "20–25 %"),
+    Phase("Leggero", sl.lightMin, C.light, "È la fase di passaggio e occupa la parte più lunga della notte. Un valore alto da solo non è un problema.", "45–55 %"),
+    Phase("Sveglio", sl.awakeMin, C.awake, "Brevi risvegli durante la notte sono normali e spesso non te ne accorgi.", "fino al 5–8 %"),
+)
+
+private fun share(p: Phase, all: List<Phase>): Int {
+    val total = all.sumOf { it.min }
+    return if (total > 0) (p.min * 100f / total).toInt() else 0
 }
