@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pulse.data.BodyStore
+import app.pulse.data.RatingStore
 import app.pulse.data.Calibration
 import app.pulse.data.CalibrationState
 import app.pulse.data.MorningRating
@@ -51,7 +52,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
-    private val ratingStore = app.pulse.data.RatingStore(app)
+    private val ratingStore = RatingStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
     private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
