@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse.data.BodyStore
 import app.pulse.data.CalendarEvent
 import app.pulse.data.CalendarRepository
 import app.pulse.data.ChatMessage
@@ -42,7 +43,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = HealthRepository(app)
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
-    private val bodyStore = app.pulse.data.BodyStore(app)
+    private val bodyStore = BodyStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
     private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)

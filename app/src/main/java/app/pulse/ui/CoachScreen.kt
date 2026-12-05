@@ -40,6 +40,7 @@ import app.pulse.data.ActionSpec
 import app.pulse.data.CoachAction
 import app.pulse.data.CoachActions
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.Color
 
 private val suggestions = listOf(
     "Come sto oggi?",
