@@ -42,6 +42,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = HealthRepository(app)
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
+    private val bodyStore = app.pulse.data.BodyStore(app)
     private val sleepHistoryStore = SleepHistoryStore(app)
     private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
@@ -93,6 +94,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var sending by mutableStateOf(false)
         private set
     val chat = mutableStateListOf<ChatMessage>()
+    /** Acqua e caffeina degli ultimi 30 giorni, e storico del peso. */
+    var intake by mutableStateOf<List<app.pulse.data.IntakeEntry>>(emptyList())
+        private set
+    var weights by mutableStateOf<List<app.pulse.data.WeightEntry>>(emptyList())
+        private set
 
     init {
         viewModelScope.launch {
@@ -107,6 +113,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             sleepHistoryStore.observeRecent().collect { history ->
                 metrics = metrics?.copy(sleepHistory = history)
             }
+        }
+        viewModelScope.launch {
+            val from = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+            bodyStore.observeIntakeFrom(from).collect { intake = it }
+        }
+        viewModelScope.launch {
+            bodyStore.observeWeights().collect { weights = it }
         }
         viewModelScope.launch {
             try {
@@ -266,8 +279,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return food.filter { it.time >= start }.sortedByDescending { it.time }
     }
 
+    // ---------- Acqua, caffeina, peso ----------
+
+    private fun dayStartMs() = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    fun intakeToday(kind: String): List<app.pulse.data.IntakeEntry> =
+        intake.filter { it.kind == kind && it.time >= dayStartMs() }.sortedByDescending { it.time }
+
+    fun waterToday(): Int = intakeToday("acqua").sumOf { it.amount }
+    fun caffeineToday(): Int = intakeToday("caffeina").sumOf { it.amount }
+    fun latestWeight(): app.pulse.data.WeightEntry? = weights.lastOrNull()
+
+    fun addIntake(kind: String, amount: Int, label: String) {
+        if (amount <= 0) return
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            try {
+                bodyStore.addIntake(app.pulse.data.IntakeEntry(now, kind, amount, label, now))
+            } catch (_: Exception) {
+                error = "Impossibile salvare la registrazione."
+            }
+        }
+    }
+
+    fun removeIntake(id: Long) {
+        viewModelScope.launch { runCatching { bodyStore.removeIntake(id) } }
+    }
+
+    fun setWeight(kg: Double, date: LocalDate = LocalDate.now()) {
+        if (kg !in 20.0..400.0) return
+        viewModelScope.launch {
+            try {
+                bodyStore.setWeight(app.pulse.data.WeightEntry(date.toString(), Math.round(kg * 10) / 10.0))
+            } catch (_: Exception) {
+                error = "Impossibile salvare il peso."
+            }
+        }
+    }
+
+    fun removeWeight(date: String) {
+        viewModelScope.launch { runCatching { bodyStore.removeWeight(date) } }
+    }
+
+    fun setWaterGoal(ml: Int) {
+        prefs.waterGoalMl = ml.coerceIn(500, 10000)
+        settingsRev++
+    }
+
+    fun setWeightGoal(kg: Float) {
+        prefs.weightGoalKg = if (kg in 20f..400f) kg else 0f
+        settingsRev++
+    }
+
     fun addFood(name: String, kcal: Int, protein: Int, carbs: Int, fat: Int) {
         val e = FoodEntry(System.currentTimeMillis(), name, kcal, protein, carbs, fat, System.currentTimeMillis())
+        viewModelScope.launch {
+            try {
+                food = store.add(e)
+            } catch (_: Exception) {
+                error = "Impossibile salvare il pasto."
+            }
+        }
+    }
+
+    private fun putFood(e: FoodEntry) {
         viewModelScope.launch {
             try {
                 food = store.add(e)
@@ -361,10 +436,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("- Se l'utente saluta o fa una domanda semplice, rispondi in modo semplice. Niente elenchi, titoli o intestazioni; usa il **grassetto** solo per qualche parola chiave.")
             appendLine("- Usa i dati sotto come contesto per ragionare. Non fare diagnosi mediche: per sintomi o dubbi clinici consiglia di sentire un medico.")
             appendLine()
-            appendLine("REGISTRARE UN PASTO:")
-            appendLine("Quando l'utente dice cosa ha mangiato o bevuto (o ti chiede di registrarlo), stima porzione, calorie e macro in modo realistico e aggiungi alla fine del messaggio, su una riga a parte, un blocco per ogni pasto in questo formato esatto:")
-            appendLine("""[[PASTO {"nome":"Pasta al pomodoro (120 g)","kcal":420,"proteine":14,"carboidrati":86,"grassi":5}]]""")
-            appendLine("Valori interi, kcal e grammi. Il blocco diventa una card che l'utente può correggere e registrare con un tocco, quindi non chiedere conferme e non scrivere i numeri anche nel testo: di' solo in breve cosa hai stimato. Se la porzione è davvero incerta, scegli quella più comune e dillo. Non proporre un pasto se l'utente non ha parlato di cibo.")
+            appendLine("AZIONI NELL'APP:")
+            appendLine("Puoi fare, inserire e modificare qualunque dato o impostazione che l'utente può toccare nell'app. Per farlo aggiungi alla fine del messaggio, su righe separate, un blocco per ogni azione nel formato [[TAG {json}]]. Ogni blocco diventa una card che l'utente conferma (o corregge) con un tocco: non chiedere conferme a parole e non ripetere i numeri nel testo, di' solo in breve cosa hai fatto o stimato. Valori numerici senza unità. Usa un blocco solo se l'utente ha parlato di quel dato o te lo chiede.")
+            appendLine("Formati:")
+            appendLine("""- Nuovo pasto o bevanda con calorie: [[PASTO {"nome":"Pasta al pomodoro (120 g)","kcal":420,"proteine":14,"carboidrati":86,"grassi":5}]] (stima tu porzione e macro, scegli la porzione più comune se è incerta e dillo)""")
+            appendLine("""- Correggere un pasto di oggi: [[PASTO_MODIFICA {"id":123,"kcal":500}]] (solo i campi da cambiare; l'id è nell'elenco qui sotto)""")
+            appendLine("""- Eliminare un pasto di oggi: [[PASTO_ELIMINA {"id":123,"nome":"Pasta al pomodoro"}]]""")
+            appendLine("""- Acqua: [[ACQUA {"ml":500}]]""")
+            appendLine("""- Caffeina: [[CAFFEINA {"nome":"Espresso","mg":80}]] (circa 80 mg un espresso, 40 un tè, 80 un energy drink)""")
+            appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
+            appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70}]]""")
+            appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
+            appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
+            appendLine("Non puoi toccare la chiave API di Gemini né altre cose che l'utente non può modificare.")
             appendLine()
             appendLine("DATI DI OGGI:")
             if (m == null) {
@@ -385,6 +469,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            if (today.isNotEmpty()) {
+                appendLine("- Pasti di oggi (con id per modificarli):")
+                today.forEach { appendLine("  * id=${it.id}: ${it.name}, ${it.kcal} kcal, P ${it.protein} C ${it.carbs} G ${it.fat}") }
+            }
+            appendLine("- Acqua oggi: ${waterToday()} ml (obiettivo ${prefs.waterGoalMl}); caffeina: ${caffeineToday()} mg (massimo ${prefs.caffeineLimitMg})")
+            latestWeight()?.let { appendLine("- Ultimo peso: ${it.kg} kg (${it.date})" + if (prefs.weightGoalKg > 0f) ", obiettivo ${prefs.weightGoalKg} kg" else "") }
+            appendLine("- Obiettivi: sonno ${prefs.sleepTargetH} h, proteine ${prefs.proteinGoal} g, carboidrati ${prefs.carbsGoal} g, grassi ${prefs.fatGoal} g")
             appendLine("- Alimentazione oggi: ${today.sumOf { it.kcal }} kcal (obiettivo ${prefs.kcalGoal}), proteine ${today.sumOf { it.protein }} g, carboidrati ${today.sumOf { it.carbs }} g, grassi ${today.sumOf { it.fat }} g")
         }
     }
@@ -398,22 +489,90 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = GeminiClient.chatWithRetry(prefs.geminiKey, prefs.geminiModel, systemPrompt(), chat.toList())
             result
                 .onSuccess {
-                    val (text, meals) = app.pulse.data.CoachActions.parse(it)
-                    chat.add(ChatMessage("model", text.ifBlank { if (meals.isNotEmpty()) "Fatto, controlla e registra." else it }, meals = meals))
+                    val (text, actions) = app.pulse.data.CoachActions.parse(it)
+                    chat.add(ChatMessage("model", text.ifBlank { if (actions.isNotEmpty()) "Controlla e conferma." else it }, actions = actions))
                 }
                 .onFailure { chat.add(ChatMessage("model", it.message ?: "Errore sconosciuto", error = true)) }
             sending = false
         }
     }
 
-    /** Registra un pasto proposto dal coach (con eventuali correzioni) e segna la card come salvata. */
-    fun logCoachMeal(messageIndex: Int, mealIndex: Int, meal: app.pulse.data.MealProposal) {
-        addFood(meal.name, meal.kcal, meal.protein, meal.carbs, meal.fat)
+    /**
+     * Esegue un'azione proposta dal coach (con le correzioni dell'utente) e segna la card come fatta.
+     * Il coach può agire su ogni parametro che anche l'utente può toccare, ma solo dopo il tocco sulla card.
+     */
+    fun applyCoachAction(messageIndex: Int, actionIndex: Int, action: app.pulse.data.CoachAction) {
+        val f = action.fields
+        fun d(k: String) = f[k]?.trim()?.replace(',', '.')?.toDoubleOrNull()
+        fun i(k: String) = d(k)?.toInt()
+        fun text(k: String) = f[k]?.trim()?.takeIf { it.isNotEmpty() }
+        val ok: Boolean = when (action.tag) {
+            "PASTO" -> {
+                addFood(text("nome") ?: "Pasto", i("kcal") ?: 0, i("proteine") ?: 0, i("carboidrati") ?: 0, i("grassi") ?: 0)
+                true
+            }
+            "PASTO_MODIFICA" -> {
+                val e = food.firstOrNull { it.id == f["id"]?.trim()?.toLongOrNull() }
+                if (e == null) {
+                    error = "Non trovo più quel pasto."
+                    false
+                } else {
+                    putFood(e.copy(name = text("nome") ?: e.name, kcal = i("kcal") ?: e.kcal, protein = i("proteine") ?: e.protein, carbs = i("carboidrati") ?: e.carbs, fat = i("grassi") ?: e.fat))
+                    true
+                }
+            }
+            "PASTO_ELIMINA" -> {
+                val id = f["id"]?.trim()?.toLongOrNull()
+                if (id == null || food.none { it.id == id }) {
+                    error = "Non trovo più quel pasto."
+                    false
+                } else {
+                    removeFood(id)
+                    true
+                }
+            }
+            "ACQUA" -> (i("ml") ?: 0).let { if (it > 0) { addIntake("acqua", it, "Acqua"); true } else false }
+            "CAFFEINA" -> (i("mg") ?: 0).let { if (it > 0) { addIntake("caffeina", it, text("nome") ?: "Caffè"); true } else false }
+            "PESO" -> d("kg")?.let { if (it in 20.0..400.0) { setWeight(it); true } else false } ?: false
+            "OBIETTIVI" -> {
+                i("kcal")?.takeIf { it > 0 }?.let { prefs.kcalGoal = it }
+                i("proteine")?.takeIf { it > 0 }?.let { prefs.proteinGoal = it }
+                i("carboidrati")?.takeIf { it > 0 }?.let { prefs.carbsGoal = it }
+                i("grassi")?.takeIf { it > 0 }?.let { prefs.fatGoal = it }
+                d("sonno_ore")?.takeIf { it in 3.0..14.0 }?.let { prefs.sleepTargetH = it.toFloat() }
+                i("acqua_ml")?.takeIf { it > 0 }?.let { setWaterGoal(it) }
+                i("caffeina_max_mg")?.takeIf { it > 0 }?.let { prefs.caffeineLimitMg = it }
+                d("peso_kg")?.let { setWeightGoal(it.toFloat()) }
+                settingsRev++
+                true
+            }
+            "PROFILO" -> {
+                i("eta")?.takeIf { it in 10..100 }?.let { prefs.age = it }
+                i("fc_max")?.takeIf { it in 120..230 }?.let { prefs.maxHrOverride = it }
+                settingsRev++
+                refresh()
+                true
+            }
+            "TEMA" -> {
+                text("modo")?.lowercase()?.let {
+                    when (it) {
+                        "chiaro", "light" -> changeTheme("light")
+                        "scuro", "dark" -> changeTheme("dark")
+                        "auto" -> changeTheme("auto")
+                    }
+                }
+                text("amoled")?.lowercase()?.let { changeAmoled(it == "si" || it == "sì" || it == "true") }
+                text("colore")?.lowercase()?.let { c -> if (app.pulse.ui.Accents.byKey(c).key == c) changeAccent(c) }
+                true
+            }
+            else -> false
+        }
+        if (!ok) return
         val msg = chat.getOrNull(messageIndex) ?: return
-        val meals = msg.meals.toMutableList()
-        if (mealIndex !in meals.indices) return
-        meals[mealIndex] = meal.copy(saved = true)
-        chat[messageIndex] = msg.copy(meals = meals)
+        val list = msg.actions.toMutableList()
+        if (actionIndex !in list.indices) return
+        list[actionIndex] = action.copy(saved = true)
+        chat[messageIndex] = msg.copy(actions = list)
     }
 
     fun clearChat() {

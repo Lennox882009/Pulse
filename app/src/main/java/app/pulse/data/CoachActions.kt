@@ -2,39 +2,147 @@ package app.pulse.data
 
 import org.json.JSONObject
 
-/** Un pasto proposto dal coach: l'utente lo registra (anche dopo averlo corretto) con un tocco. */
-data class MealProposal(
-    val name: String,
-    val kcal: Int,
-    val protein: Int,
-    val carbs: Int,
-    val fat: Int,
+/**
+ * Azione che il coach propone: l'utente la conferma (anche dopo averla corretta) con un tocco.
+ * Principio dell'app: il coach può fare, inserire e modificare qualunque parametro che anche l'utente può toccare,
+ * ma sempre attraverso una card da confermare. La chiave API di Gemini non è modificabile dal coach.
+ */
+data class CoachAction(
+    val tag: String,
+    val fields: Map<String, String>,
     val saved: Boolean = false,
 )
 
-/**
- * Il coach propone azioni scrivendo nel testo un blocco come
- * `[[PASTO {"nome":"Pasta al pomodoro","kcal":420,"proteine":14,"carboidrati":86,"grassi":5}]]`.
- * Qui i blocchi vengono tolti dal testo e trasformati in card; un blocco malformato viene ignorato.
- */
-object CoachActions {
-    private val mealTag = Regex("""\[\[\s*PASTO\s*(\{.*?\})\s*\]\]""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+class ActionField(
+    val key: String,
+    val label: String,
+    val numeric: Boolean = true,
+    /** Campo tecnico (per esempio l'id di un pasto): non si mostra né si modifica. */
+    val hidden: Boolean = false,
+)
 
-    fun parse(raw: String): Pair<String, List<MealProposal>> {
-        val meals = mutableListOf<MealProposal>()
-        for (m in mealTag.findAll(raw)) {
-            runCatching {
-                val o = JSONObject(m.groupValues[1])
-                meals += MealProposal(
-                    name = o.optString("nome").trim().ifBlank { "Pasto" },
-                    kcal = o.optDouble("kcal", 0.0).toInt().coerceAtLeast(0),
-                    protein = o.optDouble("proteine", 0.0).toInt().coerceAtLeast(0),
-                    carbs = o.optDouble("carboidrati", 0.0).toInt().coerceAtLeast(0),
-                    fat = o.optDouble("grassi", 0.0).toInt().coerceAtLeast(0),
-                )
+class ActionSpec(
+    val tag: String,
+    val title: String,
+    val button: String,
+    val fields: List<ActionField>,
+    /** Se vero, la card e il foglio mostrano solo i campi presenti: quelli assenti restano invariati. */
+    val onlyPresent: Boolean,
+    val destructive: Boolean = false,
+    val summary: (Map<String, String>) -> String,
+    val doneText: String = "Fatto ✓",
+)
+
+object CoachActions {
+    private val num = { v: String? -> v?.takeIf { it.isNotBlank() } }
+
+    val specs: Map<String, ActionSpec> = listOf(
+        ActionSpec(
+            "PASTO", "Nuovo pasto", "Registra",
+            listOf(
+                ActionField("nome", "Nome", numeric = false), ActionField("kcal", "Calorie (kcal)"),
+                ActionField("proteine", "Proteine (g)"), ActionField("carboidrati", "Carboidrati (g)"), ActionField("grassi", "Grassi (g)"),
+            ),
+            onlyPresent = false,
+            summary = { f -> "${f["nome"] ?: "Pasto"} · ${f["kcal"] ?: "0"} kcal · P ${f["proteine"] ?: "0"} · C ${f["carboidrati"] ?: "0"} · G ${f["grassi"] ?: "0"}" },
+            doneText = "Registrato in Cibo ✓",
+        ),
+        ActionSpec(
+            "PASTO_MODIFICA", "Modifica pasto", "Applica",
+            listOf(
+                ActionField("id", "id", hidden = true), ActionField("nome", "Nome", numeric = false), ActionField("kcal", "Calorie (kcal)"),
+                ActionField("proteine", "Proteine (g)"), ActionField("carboidrati", "Carboidrati (g)"), ActionField("grassi", "Grassi (g)"),
+            ),
+            onlyPresent = true,
+            summary = { f -> listOfNotNull(f["nome"], num(f["kcal"])?.let { "$it kcal" }, num(f["proteine"])?.let { "P $it" }, num(f["carboidrati"])?.let { "C $it" }, num(f["grassi"])?.let { "G $it" }).joinToString(" · ") },
+            doneText = "Pasto modificato ✓",
+        ),
+        ActionSpec(
+            "PASTO_ELIMINA", "Elimina pasto", "Elimina",
+            listOf(ActionField("id", "id", hidden = true), ActionField("nome", "Nome", numeric = false, hidden = true)),
+            onlyPresent = true, destructive = true,
+            summary = { f -> f["nome"] ?: "Pasto" },
+            doneText = "Pasto eliminato ✓",
+        ),
+        ActionSpec(
+            "ACQUA", "Acqua", "Registra",
+            listOf(ActionField("ml", "Quantità (ml)")), onlyPresent = false,
+            summary = { f -> "${f["ml"] ?: "0"} ml" }, doneText = "Registrata ✓",
+        ),
+        ActionSpec(
+            "CAFFEINA", "Caffeina", "Registra",
+            listOf(ActionField("nome", "Bevanda", numeric = false), ActionField("mg", "Caffeina (mg)")), onlyPresent = false,
+            summary = { f -> "${f["nome"] ?: "Caffè"} · ${f["mg"] ?: "0"} mg" }, doneText = "Registrata ✓",
+        ),
+        ActionSpec(
+            "PESO", "Peso", "Registra",
+            listOf(ActionField("kg", "Peso (kg)")), onlyPresent = false,
+            summary = { f -> "${f["kg"] ?: "0"} kg" }, doneText = "Registrato ✓",
+        ),
+        ActionSpec(
+            "OBIETTIVI", "Obiettivi", "Applica",
+            listOf(
+                ActionField("kcal", "Calorie al giorno"), ActionField("proteine", "Proteine (g)"), ActionField("carboidrati", "Carboidrati (g)"),
+                ActionField("grassi", "Grassi (g)"), ActionField("sonno_ore", "Sonno (ore)"), ActionField("acqua_ml", "Acqua (ml)"),
+                ActionField("caffeina_max_mg", "Caffeina massima (mg)"), ActionField("peso_kg", "Peso obiettivo (kg)"),
+            ),
+            onlyPresent = true,
+            summary = { f ->
+                listOfNotNull(
+                    num(f["kcal"])?.let { "$it kcal" }, num(f["proteine"])?.let { "P $it g" }, num(f["carboidrati"])?.let { "C $it g" },
+                    num(f["grassi"])?.let { "G $it g" }, num(f["sonno_ore"])?.let { "sonno $it h" }, num(f["acqua_ml"])?.let { "acqua $it ml" },
+                    num(f["caffeina_max_mg"])?.let { "caffeina max $it mg" }, num(f["peso_kg"])?.let { "peso $it kg" },
+                ).joinToString(" · ")
+            },
+            doneText = "Obiettivi aggiornati ✓",
+        ),
+        ActionSpec(
+            "PROFILO", "Profilo", "Applica",
+            listOf(ActionField("eta", "Età"), ActionField("fc_max", "Frequenza cardiaca massima (bpm)")), onlyPresent = true,
+            summary = { f -> listOfNotNull(num(f["eta"])?.let { "età $it" }, num(f["fc_max"])?.let { "FC max $it bpm" }).joinToString(" · ") },
+            doneText = "Profilo aggiornato ✓",
+        ),
+        ActionSpec(
+            "TEMA", "Aspetto", "Applica",
+            listOf(
+                ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),
+                ActionField("colore", "Colore", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f -> listOfNotNull(num(f["modo"])?.let { "tema $it" }, num(f["amoled"])?.let { "nero puro: $it" }, num(f["colore"])?.let { "colore $it" }).joinToString(" · ") },
+            doneText = "Aspetto aggiornato ✓",
+        ),
+    ).associateBy { it.tag }
+
+    private val tagRegex = Regex("""\[\[\s*([A-Z_]+)\s*(\{.*?\})\s*\]\]""", setOf(RegexOption.DOT_MATCHES_ALL))
+
+    /** Toglie dal testo i blocchi `[[TAG {json}]]` e li restituisce come azioni; i blocchi malformati o sconosciuti si ignorano. */
+    fun parse(raw: String): Pair<String, List<CoachAction>> {
+        val actions = mutableListOf<CoachAction>()
+        val text = tagRegex.replace(raw) { m ->
+            val tag = m.groupValues[1].uppercase()
+            val spec = specs[tag]
+            val parsed = if (spec == null) null else runCatching {
+                val o = JSONObject(m.groupValues[2])
+                val allowed = spec.fields.map { it.key }.toSet()
+                val map = linkedMapOf<String, String>()
+                for (k in o.keys()) {
+                    if (k !in allowed) continue
+                    val v = o.get(k)
+                    map[k] = when (v) {
+                        is Double -> if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
+                        else -> v.toString().trim()
+                    }
+                }
+                CoachAction(tag, map)
+            }.getOrNull()
+            if (parsed != null && (parsed.fields.isNotEmpty() || !spec!!.onlyPresent)) {
+                actions += parsed
+                ""
+            } else {
+                m.value
             }
         }
-        val text = mealTag.replace(raw, "").replace(Regex("\n{3,}"), "\n\n").trim()
-        return text to meals
+        return text.replace(Regex("\n{3,}"), "\n\n").trim() to actions
     }
 }

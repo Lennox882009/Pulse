@@ -36,7 +36,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.text.input.KeyboardType
 import app.pulse.MainViewModel
-import app.pulse.data.MealProposal
+import app.pulse.data.ActionSpec
+import app.pulse.data.CoachAction
+import app.pulse.data.CoachActions
+import androidx.compose.runtime.mutableStateMapOf
 
 private val suggestions = listOf(
     "Come sto oggi?",
@@ -127,8 +130,8 @@ fun CoachScreen(vm: MainViewModel) {
                                 )
                             }
                         }
-                        msg.meals.forEachIndexed { mealIndex, meal ->
-                            MealCard(meal) { edited -> vm.logCoachMeal(msgIndex, mealIndex, edited) }
+                        msg.actions.forEachIndexed { actionIndex, action ->
+                            ActionCard(action) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
                         }
                     }
                 }
@@ -162,10 +165,12 @@ fun CoachScreen(vm: MainViewModel) {
     }
 }
 
-/** Card di un pasto proposto dal coach: si registra con un tocco, oppure si apre per correggere i valori. */
+/** Card di un'azione proposta dal coach: si conferma con un tocco, oppure si apre per correggere i valori. */
 @Composable
-private fun MealCard(meal: MealProposal, onLog: (MealProposal) -> Unit) {
+private fun ActionCard(action: CoachAction, onApply: (CoachAction) -> Unit) {
+    val spec = CoachActions.specs[action.tag] ?: return
     var editing by remember { mutableStateOf(false) }
+    val editable = spec.fields.any { !it.hidden && (!spec.onlyPresent || it.key in action.fields) }
     Column(
         Modifier
             .fillMaxWidth(0.85f)
@@ -175,72 +180,65 @@ private fun MealCard(meal: MealProposal, onLog: (MealProposal) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(meal.name, color = C.text, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(spec.title, color = C.dim, fontSize = 12.sp)
                 Text(
-                    "${meal.kcal} kcal · P ${meal.protein} · C ${meal.carbs} · G ${meal.fat}",
-                    color = C.dim,
-                    fontSize = 12.sp,
+                    spec.summary(action.fields),
+                    color = C.text,
+                    fontSize = 16.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            if (!meal.saved) {
+            if (!action.saved && editable && !spec.destructive) {
                 IconButton(onClick = { editing = true }) {
                     Icon(Icons.Filled.Edit, contentDescription = "Modifica", tint = C.dim)
                 }
             }
         }
-        if (meal.saved) {
-            Text("Registrato in Cibo ✓", color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+        if (action.saved) {
+            Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         } else {
             Button(
-                onClick = { onLog(meal) },
+                onClick = { onApply(action) },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
-            ) { Text("Registra", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                colors = ButtonDefaults.buttonColors(containerColor = if (spec.destructive) C.bad else C.accent, contentColor = if (spec.destructive) Color.White else C.onAccent),
+            ) { Text(spec.button, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
         }
     }
-    if (editing) MealEditSheet(meal, { editing = false }) { edited ->
+    if (editing) ActionEditSheet(action, spec, { editing = false }) { edited ->
         editing = false
-        onLog(edited)
+        onApply(edited)
     }
 }
 
 @Composable
-private fun MealEditSheet(meal: MealProposal, onDismiss: () -> Unit, onSave: (MealProposal) -> Unit) {
-    var name by remember { mutableStateOf(meal.name) }
-    var kcal by remember { mutableStateOf(meal.kcal.toString()) }
-    var prot by remember { mutableStateOf(meal.protein.toString()) }
-    var carb by remember { mutableStateOf(meal.carbs.toString()) }
-    var fat by remember { mutableStateOf(meal.fat.toString()) }
-    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+private fun ActionEditSheet(action: CoachAction, spec: ActionSpec, onDismiss: () -> Unit, onSave: (CoachAction) -> Unit) {
+    val shown = spec.fields.filter { !it.hidden && (!spec.onlyPresent || it.key in action.fields) }
+    val values = remember { mutableStateMapOf<String, String>().apply { shown.forEach { put(it.key, action.fields[it.key] ?: "") } } }
     DetailSheet(onDismiss) {
-        Text("Controlla il pasto", color = C.text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        Text("Sono stime del coach: correggile se serve.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+        Text(spec.title, color = C.text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text("Sono proposte del coach: correggile se serve.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
-            GlassField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassField(prot, { prot = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Prot. g") }, singleLine = true, keyboardOptions = num)
-                GlassField(carb, { carb = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Carb. g") }, singleLine = true, keyboardOptions = num)
-                GlassField(fat, { fat = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Grassi g") }, singleLine = true, keyboardOptions = num)
+            shown.forEach { f ->
+                GlassField(
+                    values[f.key] ?: "",
+                    { v -> values[f.key] = if (f.numeric) v.filter { it.isDigit() || it == '.' || it == ',' } else v },
+                    label = { Text(f.label) },
+                    singleLine = true,
+                    keyboardOptions = if (f.numeric) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+                )
             }
         }
         Button(
             onClick = {
-                onSave(
-                    meal.copy(
-                        name = name.trim().ifBlank { "Pasto" },
-                        kcal = kcal.toIntOrNull() ?: 0,
-                        protein = prot.toIntOrNull() ?: 0,
-                        carbs = carb.toIntOrNull() ?: 0,
-                        fat = fat.toIntOrNull() ?: 0,
-                    ),
-                )
+                val merged = action.fields.toMutableMap()
+                shown.forEach { f -> values[f.key]?.let { merged[f.key] = it } }
+                onSave(action.copy(fields = merged))
             },
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
-        ) { Text("Registra", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        ) { Text(spec.button, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
     }
 }

@@ -53,3 +53,7 @@ Dati reali dell'autore via Health Connect e uno screenshot delle schermate nell'
 ## Accessibility & Inclusion
 
 Rispettare il movimento ridotto del sistema (già fatto) e la trasparenza ridotta; testi leggibili in chiaro e in scuro. Altre esigenze non ancora raccolte.
+
+## Principio: il coach può fare tutto ciò che può fare l'utente
+
+Il coach AI può inserire, modificare ed eliminare qualunque dato o impostazione che l'utente può toccare nell'app (pasti, acqua, caffeina, peso, obiettivi, profilo, aspetto, e in futuro allenamenti manuali). Ogni azione arriva in chat come card che l'utente conferma con un tocco, o corregge prima di confermare: il coach non cambia nulla da solo. Resta fuori solo ciò che non è un dato dell'utente, come la chiave API di Gemini. Ogni nuova funzione che l'utente può usare a mano va resa disponibile anche al coach (nuovo tipo di azione in `CoachActions` e in `MainViewModel.applyCoachAction`).
