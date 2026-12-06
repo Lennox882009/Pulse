@@ -84,9 +84,10 @@ class MainActivity : ComponentActivity() {
             val tabState = rememberSaveable { mutableIntStateOf(0) }
             val settingsState = rememberSaveable { mutableStateOf(false) }
             val detailState = rememberSaveable { mutableStateOf<String?>(null) }
+            val settingsPageState = rememberSaveable { mutableStateOf<String?>(null) }
             PulseTheme(vm.themeMode, vm.amoled, vm.accentKey) {
                 if (vm.onboardingDone) {
-                    PulseApp(vm, tabState, settingsState, detailState)
+                    PulseApp(vm, tabState, settingsState, detailState, settingsPageState)
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         AuroraBackground()
@@ -120,6 +121,7 @@ fun PulseApp(
     tabState: MutableIntState,
     settingsState: MutableState<Boolean>,
     detailState: MutableState<String?>,
+    settingsPageState: MutableState<String?>,
 ) {
     var tab by tabState
     var showSettings by settingsState
@@ -161,7 +163,7 @@ fun PulseApp(
         }
     }
 
-    var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsPage by settingsPageState
     BackHandler(enabled = showSettings) { if (settingsPage != null) settingsPage = null else showSettings = false }
     BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
