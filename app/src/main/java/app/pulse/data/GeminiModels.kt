@@ -19,12 +19,12 @@ object ModelCatalog {
         m("gemini-4-hydrogen", "Gemini 4 Hydrogen", 5, 250_000, 20),
         m("gemini-3.8-flash", "Gemini 3.8 Flash", 5, 250_000, 20),
         m("gemini-3.6-flash", "Gemini 3.6 Flash", 5, 250_000, 20),
-        m("gemini-3-flash", "Gemini 3 Flash", 5, 250_000, 20),
+        m("gemini-3-flash-preview", "Gemini 3 Flash", 5, 250_000, 20),
         m("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 15, 250_000, 500),
         m("gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite", 15, 250_000, 500),
         m("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", 10, 250_000, 20),
         m("gemma-4-31b-it", "Gemma 4 31B", 30, 16_000, 14_400),
-        m("gemma-4-26b-it", "Gemma 4 26B", 30, 16_000, 14_400),
+        m("gemma-4-26b-a4b-it", "Gemma 4 26B", 30, 16_000, 14_400),
     )
 
     val defaults: List<ModelEntry> = listOf("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite")
