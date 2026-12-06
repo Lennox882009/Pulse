@@ -28,6 +28,7 @@ import app.pulse.data.ApiKeyEntry
 import app.pulse.data.ChatHistory
 import app.pulse.data.ChatStore
 import app.pulse.data.ChatThread
+import app.pulse.data.CoachAction
 import app.pulse.data.CoachEngine
 import app.pulse.data.CoachStyle
 import app.pulse.data.WhoCats
