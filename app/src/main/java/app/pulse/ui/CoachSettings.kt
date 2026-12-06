@@ -57,7 +57,7 @@ import app.pulse.data.UsageSnapshot
 
 private fun limitsText(l: ModelLimits): String {
     val parts = listOfNotNull(l.rpm.takeIf { it > 0 }?.let { "$it al minuto" }, l.rpd.takeIf { it > 0 }?.let { "$it al giorno" })
-    return if (parts.isEmpty()) "limiti non impostati" else parts.joinToString(" · ") + " per chiave"
+    return if (parts.isEmpty()) "limiti non impostati" else parts.joinToString(" · ")
 }
 
 private fun fmtCount(n: Int): String = when {
@@ -373,6 +373,7 @@ internal fun UsagePage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             val tokMin = tabKeys.sumOf { snap.tokensLastMinute(it.id, m.id, now) }
             val anyOk = tabKeys.any { Router.isAvailable(m, it, snap, now) }
             val status = when {
+                tabKeys.isEmpty() -> "Nessuna chiave"
                 !anyOk -> "Esaurito"
                 m.id == best?.id -> "In uso"
                 else -> "Disponibile"
