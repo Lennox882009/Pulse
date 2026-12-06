@@ -14,7 +14,9 @@ class CoachEngine(private val prefs: Prefs, private val usage: UsageStore) {
     private val retryable = listOf("Gemini (500)", "Gemini (503)", "Rete assente")
 
     suspend fun ask(system: String, history: List<ChatMessage>, complex: Boolean, onUsage: () -> Unit = {}): CoachOutcome {
-        val models = prefs.models
+        val needsImages = history.lastOrNull { it.role == "user" }?.images?.isNotEmpty() == true
+        val models = if (needsImages) prefs.models.filter { ModelCatalog.readsImages(it.id) } else prefs.models
+        if (needsImages && models.isEmpty()) return CoachOutcome.Failure("Nessuno dei modelli attivi legge le foto (Gemma no). Attiva un modello Gemini in Coach AI → Modelli.")
         val keys = prefs.keyEntries
         if (keys.isEmpty()) return CoachOutcome.Failure("Inserisci una API key di Gemini nelle Impostazioni (Coach AI → Chiavi API).")
         val now = System.currentTimeMillis()

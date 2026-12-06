@@ -16,6 +16,10 @@ data class ChatMessage(
     /** Con quale modello è stata scritta la risposta (nome leggibile e id). */
     val modelLabel: String? = null,
     val modelId: String? = null,
+    /** Foto allegate (JPEG in base64, lato lungo ~1000 px). Non si salvano: servono solo per la richiesta in corso. */
+    val images: List<String> = emptyList(),
+    /** Miniature delle foto (JPEG in base64), salvate nella cronologia. */
+    val thumbs: List<String> = emptyList(),
 )
 
 data class GeminiReply(val text: String, val tokens: Int)
@@ -68,6 +72,33 @@ object GeminiClient {
         }
     }
 
+    /**
+     * Costruisce i messaggi per Gemini. Le foto vere partono solo con l'ultima domanda dell'utente:
+     * per quelle più vecchie (o ricaricate dalla cronologia) resta una nota testuale, così non si rimandano a ogni richiesta.
+     */
+    internal fun buildContents(history: List<ChatMessage>): JSONArray {
+        val msgs = history.filter { !it.error }
+        val lastUser = msgs.indexOfLast { it.role == "user" }
+        val contents = JSONArray()
+        msgs.forEachIndexed { i, m ->
+            val parts = JSONArray()
+            val sendImages = i == lastUser && m.images.isNotEmpty()
+            if (sendImages) {
+                m.images.forEach { b64 ->
+                    parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", b64)))
+                }
+            }
+            var text = m.text
+            if (!sendImages) {
+                val n = maxOf(m.images.size, m.thumbs.size)
+                if (n > 0) text = (text + "\n[" + (if (n == 1) "foto allegata" else "$n foto allegate") + ", non più visibili]").trim()
+            }
+            if (text.isNotBlank() || parts.length() == 0) parts.put(JSONObject().put("text", text))
+            contents.put(JSONObject().put("role", m.role).put("parts", parts))
+        }
+        return contents
+    }
+
     private fun chatOnce(
         apiKey: String,
         model: String,
@@ -78,14 +109,7 @@ object GeminiClient {
             require(apiKey.isNotBlank()) { "Inserisci la API key di Gemini nelle Impostazioni." }
             val name = model.trim().removePrefix("models/").ifBlank { "gemini-3.5-flash-lite" }
 
-            val contents = JSONArray()
-            history.filter { !it.error }.forEach { m ->
-                contents.put(
-                    JSONObject()
-                        .put("role", m.role)
-                        .put("parts", JSONArray().put(JSONObject().put("text", m.text)))
-                )
-            }
+            val contents = buildContents(history)
             val body = JSONObject()
                 .put(
                     "systemInstruction",

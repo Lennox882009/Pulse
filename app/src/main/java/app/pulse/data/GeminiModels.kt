@@ -12,9 +12,12 @@ data class ModelEntry(val id: String, val label: String, val limits: ModelLimits
 data class ApiKeyEntry(val id: String, val name: String)
 
 object ModelCatalog {
+    /** Solo i Gemini leggono le foto; i Gemma dell'API gratuita le rifiutano. */
+    fun readsImages(id: String): Boolean = !id.startsWith("gemma")
+
     private fun m(id: String, label: String, rpm: Int, tpm: Int, rpd: Int) = ModelEntry(id, label, ModelLimits(rpm, tpm, rpd))
 
-    /** Modelli di testo del piano gratuito con i limiti letti da AI Studio (dicembre 2026). Gli id degli ultimi sono da verificare. */
+    /** Modelli di testo del piano gratuito con i limiti letti da AI Studio (dicembre 2026). */
     val known: List<ModelEntry> = listOf(
         m("gemini-4-hydrogen", "Gemini 4 Hydrogen", 5, 250_000, 20),
         m("gemini-3.8-flash", "Gemini 3.8 Flash", 5, 250_000, 20),

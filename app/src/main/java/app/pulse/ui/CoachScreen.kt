@@ -39,6 +39,25 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.text.input.KeyboardType
 import app.pulse.MainViewModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import app.pulse.data.ImageUtil
+import java.io.File
 import app.pulse.data.ActionSpec
 import app.pulse.data.CoachAction
 import app.pulse.data.CoachActions
@@ -60,6 +79,19 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val hasKey = vm.prefs.geminiKey.isNotBlank()
+    val context = LocalContext.current
+    var attachMenu by remember { mutableStateOf(false) }
+    var photoWarning by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ImageUtil.MAX_PHOTOS)) { uris -> vm.addPhotos(uris) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) cameraUri?.let { vm.addPhotos(listOf(it)) } }
+    fun launchCamera() {
+        val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", File.createTempFile("foto", ".jpg", dir))
+        cameraUri = uri
+        camera.launch(uri)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchCamera() }
 
     // Quando si apre la tastiera la chat si accorcia: porta in vista la parte più bassa, cioè l'ultimo messaggio.
     val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
@@ -139,11 +171,24 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                                     )
                                     .padding(12.dp),
                             ) {
-                                Text(
-                                    markdownText(msg.text),
-                                    color = if (mine && !msg.error) C.onAccent else C.text,
-                                    fontSize = 14.sp,
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (msg.thumbs.isNotEmpty()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            msg.thumbs.forEach { t ->
+                                                val bmp = remember(t) { ImageUtil.decodeThumb(t) }
+                                                if (bmp != null) Image(
+                                                    bmp.asImageBitmap(), contentDescription = "Foto allegata", contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (msg.text.isNotBlank()) Text(
+                                        markdownText(msg.text),
+                                        color = if (mine && !msg.error) C.onAccent else C.text,
+                                        fontSize = 14.sp,
+                                    )
+                                }
                             }
                         }
                         msg.actions.forEachIndexed { actionIndex, action ->
@@ -182,10 +227,49 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 androidx.compose.material3.TextButton(onClick = { vm.cancelEdit(); input = "" }) { Text("Annulla", color = C.dim) }
             }
         }
+        if (vm.pending.isNotEmpty()) {
+            LazyRow(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(vm.pending.toList()) { i, a ->
+                    val bmp = remember(a.thumb) { ImageUtil.decodeThumb(a.thumb) }
+                    Box(Modifier.size(64.dp)) {
+                        if (bmp != null) Image(
+                            bmp.asImageBitmap(), contentDescription = "Foto da inviare", contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                        )
+                        IconButton(
+                            onClick = { vm.removePending(i) },
+                            modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),
+                        ) { Icon(Icons.Filled.Close, contentDescription = "Togli la foto", tint = Color.White, modifier = Modifier.size(14.dp)) }
+                    }
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box {
+                IconButton(
+                    onClick = { if (vm.prefs.photoWarningSeen) attachMenu = true else photoWarning = true },
+                    enabled = vm.pending.size < ImageUtil.MAX_PHOTOS,
+                    modifier = Modifier.padding(end = 4.dp),
+                ) { Icon(Icons.Filled.Add, contentDescription = "Allega una foto", tint = C.accent) }
+                DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                    DropdownMenuItem(text = { Text("Scatta una foto") }, onClick = {
+                        attachMenu = false
+                        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera()
+                        else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                    })
+                    DropdownMenuItem(text = { Text("Scegli dalla galleria") }, onClick = {
+                        attachMenu = false
+                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    })
+                }
+            }
             GlassField(
                 value = input,
                 onValueChange = { input = it },
@@ -205,6 +289,20 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
             }
         }
     }
+    if (photoWarning) AlertDialog(
+        onDismissRequest = { photoWarning = false },
+        title = { Text("Prima di allegare una foto") },
+        text = {
+            Text(
+                "Con la chiave gratuita di Gemini, Google può usare ciò che invii (foto comprese) per migliorare i suoi prodotti. " +
+                    "Evita foto di documenti, di altre persone o di cose private. Ogni foto conta nei limiti giornalieri, fino a ${ImageUtil.MAX_PHOTOS} per messaggio.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.prefs.photoWarningSeen = true; photoWarning = false; attachMenu = true }) { Text("Ho capito") }
+        },
+        dismissButton = { TextButton(onClick = { photoWarning = false }) { Text("Annulla") } },
+    )
     if (styleSheet) DetailSheet({ styleSheet = false }) {
         Text("Quanto è duro il Coach", color = C.text, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
         IntensityControl(vm)

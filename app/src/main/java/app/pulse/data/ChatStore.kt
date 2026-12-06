@@ -36,6 +36,8 @@ data class ChatMessageRow(
     val actionsJson: String,
     val modelLabel: String?,
     val modelId: String?,
+    /** Miniature delle foto, separate da "|" (base64 non contiene mai questo carattere). */
+    @androidx.room.ColumnInfo(defaultValue = "") val thumbs: String = "",
 )
 
 @Dao
@@ -78,7 +80,7 @@ class ChatStore(context: Context) {
     suspend fun latest(): ChatThread? = dao.latest()
 
     suspend fun load(id: Long): List<ChatMessage> = dao.messages(id).map { r ->
-        ChatMessage(r.role, r.text, r.error, actionsFromJson(r.actionsJson), r.modelLabel, r.modelId)
+        ChatMessage(r.role, r.text, r.error, actionsFromJson(r.actionsJson), r.modelLabel, r.modelId, thumbs = r.thumbs.split('|').filter { it.isNotEmpty() })
     }
 
     suspend fun save(thread: ChatThread, messages: List<ChatMessage>) = db.withTransaction {
@@ -86,7 +88,7 @@ class ChatStore(context: Context) {
         dao.deleteMessages(thread.id)
         dao.insertMessages(
             messages.mapIndexed { i, m ->
-                ChatMessageRow(0, thread.id, i, m.role, m.text, m.error, actionsToJson(m.actions), m.modelLabel, m.modelId)
+                ChatMessageRow(0, thread.id, i, m.role, m.text, m.error, actionsToJson(m.actions), m.modelLabel, m.modelId, m.thumbs.joinToString("|"))
             },
         )
     }
