@@ -37,30 +37,7 @@ private const val LAST_PAGE = 3
 
 @Composable
 fun OnboardingScreen(vm: MainViewModel) {
-    val p = vm.prefs
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var age by rememberSaveable { mutableStateOf(p.age.toString()) }
-    var sex by rememberSaveable { mutableStateOf(p.sex) }
-    var height by rememberSaveable { mutableStateOf(if (p.heightCm > 0) p.heightCm.toString() else "") }
-    var weight by rememberSaveable {
-        mutableStateOf(if (p.weightKg > 0f) p.weightKg.toString().removeSuffix(".0") else "")
-    }
-    var goal by rememberSaveable { mutableStateOf(p.goal) }
-
-    val ageOk = ProfileValidation.age(age) != null
-    val canFinish = ageOk &&
-        ProfileValidation.optionalHeightOk(height) &&
-        ProfileValidation.optionalWeightOk(weight)
-
-    fun finish() {
-        vm.completeOnboarding(
-            age = ProfileValidation.age(age),
-            sex = sex,
-            heightCm = ProfileValidation.heightCm(height),
-            weightKg = ProfileValidation.weightKg(weight),
-            goal = goal,
-        )
-    }
 
     Column(
         Modifier
@@ -112,50 +89,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                         "Puoi cambiare permessi e impostazioni quando vuoi.",
                     ),
                 )
-                else -> {
-                    Text("Il tuo profilo", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Serve a stimare la frequenza cardiaca massima e a personalizzare i consigli. Altezza e peso sono facoltativi.",
-                        color = C.dim,
-                        fontSize = 13.sp,
-                    )
-                    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                    GlassField(
-                        age, { age = it.filter(Char::isDigit) },
-                        label = { Text("Età") }, singleLine = true, keyboardOptions = num,
-                        isError = age.isNotBlank() && !ageOk,
-                        supportingText = { if (age.isNotBlank() && !ageOk) Text("Inserisci un valore tra 10 e 100") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("Sesso", color = C.dim, fontSize = 13.sp)
-                    ChipRow(
-                        listOf("female" to "Donna", "male" to "Uomo", "unspecified" to "Preferisco non dirlo"),
-                        sex,
-                    ) { sex = it }
-                    GlassField(
-                        height, { height = it.filter(Char::isDigit) },
-                        label = { Text("Altezza (cm, facoltativa)") }, singleLine = true, keyboardOptions = num,
-                        isError = !ProfileValidation.optionalHeightOk(height),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    GlassField(
-                        weight, { weight = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
-                        label = { Text("Peso (kg, facoltativo)") }, singleLine = true, keyboardOptions = dec,
-                        isError = !ProfileValidation.optionalWeightOk(weight),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("Obiettivo principale", color = C.dim, fontSize = 13.sp)
-                    ChipRow(
-                        listOf(
-                            "health" to "Salute generale",
-                            "performance" to "Prestazioni",
-                            "lose" to "Perdere peso",
-                            "gain" to "Mettere massa",
-                        ),
-                        goal,
-                    ) { goal = it }
-                }
+                else -> GoalSetupFlow(vm, pad = 0.dp) {}
             }
         }
 
@@ -166,8 +100,6 @@ fun OnboardingScreen(vm: MainViewModel) {
             }
             if (page < LAST_PAGE) {
                 Button(onClick = { page++ }, modifier = Modifier.weight(1f)) { Text("Avanti") }
-            } else {
-                Button(onClick = { finish() }, enabled = canFinish, modifier = Modifier.weight(1f)) { Text("Inizia") }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -189,12 +121,23 @@ private fun Info(title: String, intro: String, points: List<String>) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ChipRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun ChipRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { (key, label) ->
             FilterChip(selected = selected == key, onClick = { onSelect(key) }, label = { Text(label) })
         }
+    }
+}
+
+/** Per chi ha già l'app: le domande sugli obiettivi compaiono una volta, già compilate con i valori attuali. */
+@Composable
+fun GoalSetupScreen(vm: MainViewModel) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
+    ) {
+        Text("Pulse", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 20.dp))
+        GoalSetupFlow(vm) {}
     }
 }

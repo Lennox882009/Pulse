@@ -30,6 +30,10 @@ import app.pulse.data.ChatStore
 import app.pulse.data.ChatThread
 import app.pulse.data.CoachEngine
 import app.pulse.data.CoachStyle
+import app.pulse.data.WhoCats
+import app.pulse.data.WhoItem
+import app.pulse.data.SetupInput
+import app.pulse.data.SetupResult
 import app.pulse.data.CoachOutcome
 import app.pulse.data.GeminiClient
 import app.pulse.data.ModelCatalog
@@ -125,6 +129,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var accentKey by mutableStateOf(prefs.accentKey)
         private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
+    var setupDone by mutableStateOf(prefs.setupDone)
+        private set
         private set
     /** Giorno mostrato nelle schede; null = oggi. */
     var selectedDate by mutableStateOf<LocalDate?>(null)
@@ -618,6 +624,126 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(force = true)
     }
 
+    // ---------- Chi sei ----------
+
+    fun addWho(cat: String, text: String): Long? {
+        val t = text.trim()
+        if (t.isEmpty() || !WhoCats.valid(cat)) return null
+        val cur = prefs.who
+        if (cur.any { it.cat == cat && it.text.equals(t, ignoreCase = true) }) return null
+        val id = (cur.maxOfOrNull { it.id } ?: 0L) + 1
+        prefs.who = cur + WhoItem(id, cat, t)
+        settingsRev++
+        return id
+    }
+
+    fun updateWho(id: Long, cat: String?, text: String?): WhoItem? {
+        val cur = prefs.who
+        val old = cur.firstOrNull { it.id == id } ?: return null
+        val new = old.copy(cat = cat?.takeIf { WhoCats.valid(it) } ?: old.cat, text = text?.trim()?.takeIf { it.isNotEmpty() } ?: old.text)
+        prefs.who = cur.map { if (it.id == id) new else it }
+        settingsRev++
+        return old
+    }
+
+    fun removeWho(id: Long): WhoItem? {
+        val cur = prefs.who
+        val old = cur.firstOrNull { it.id == id } ?: return null
+        prefs.who = cur.filter { it.id != id }
+        settingsRev++
+        return old
+    }
+
+    private fun restoreWho(item: WhoItem) {
+        val cur = prefs.who
+        prefs.who = if (cur.any { it.id == item.id }) cur.map { if (it.id == item.id) item else it } else (cur + item).sortedBy { it.id }
+        settingsRev++
+    }
+
+    /** Applica da solo un'azione "auto" del Coach e restituisce l'azione aggiornata (con i dati per annullare), o null se non c'è nulla da fare. */
+    private fun applyAuto(raw: CoachAction): CoachAction? {
+        val a = raw.copy(fields = raw.fields - "annulla" - "stato")
+        if (a.tag != "CHI_SEI") return null
+        val cat = WhoCats.resolve(a.fields["categoria"])
+        val text = a.fields["testo"]?.trim().orEmpty()
+        val id = a.fields["id"]?.toDoubleOrNull()?.toLong()
+        fun undo(op: String, item: WhoItem?, newId: Long? = null) = org.json.JSONObject().put("op", op)
+            .also { o -> item?.let { o.put("id", it.id).put("cat", it.cat).put("text", it.text) }; newId?.let { o.put("id", it) } }.toString()
+        return when (a.fields["azione"]?.lowercase()) {
+            "rimuovi" -> {
+                val target = id ?: prefs.who.firstOrNull { it.text.equals(text, true) && (cat == null || it.cat == cat) }?.id
+                val old = target?.let { removeWho(it) } ?: return null
+                a.copy(saved = true, fields = a.fields + mapOf("testo" to old.text, "annulla" to undo("restore", old)))
+            }
+            "modifica" -> {
+                val target = id ?: return null
+                val old = updateWho(target, cat, text) ?: return null
+                a.copy(saved = true, fields = a.fields + mapOf("annulla" to undo("restore", old)))
+            }
+            else -> {
+                val newId = cat?.let { addWho(it, text) } ?: return null
+                a.copy(saved = true, fields = a.fields + mapOf("categoria" to cat, "annulla" to undo("remove", null, newId)))
+            }
+        }
+    }
+
+    fun undoAuto(messageIndex: Int, actionIndex: Int) {
+        val msg = chat.getOrNull(messageIndex) ?: return
+        val a = msg.actions.getOrNull(actionIndex) ?: return
+        undoAutoAction(a)
+        val list = msg.actions.toMutableList()
+        list[actionIndex] = a.copy(fields = a.fields + mapOf("annulla" to "", "stato" to "annullato"))
+        chat[messageIndex] = msg.copy(actions = list)
+        persistChat()
+    }
+
+    private fun undoAutoAction(a: CoachAction) {
+        val json = a.fields["annulla"]?.takeIf { it.isNotBlank() } ?: return
+        runCatching {
+            val o = org.json.JSONObject(json)
+            when (o.getString("op")) {
+                "remove" -> removeWho(o.getLong("id"))
+                else -> restoreWho(WhoItem(o.getLong("id"), o.getString("cat"), o.getString("text")))
+            }
+        }
+    }
+
+    /** Salva le risposte alle domande iniziali e gli obiettivi (anche corretti a mano). */
+    fun applySetup(input: SetupInput, result: SetupResult, bedMin: Int, wakeMin: Int, whoTexts: Map<String, String>, askCoach: Boolean) {
+        prefs.age = input.age
+        prefs.sex = input.sex
+        prefs.heightCm = input.heightCm
+        prefs.weightKg = input.weightKg
+        prefs.goalDirection = input.direction
+        prefs.goal = when (input.direction) { "lose" -> "lose"; "gain" -> "gain"; else -> prefs.goal.takeIf { it == "performance" } ?: "health" }
+        prefs.goalPace = input.pace
+        prefs.activityLevel = input.activity
+        prefs.sessionsPerWeek = input.sessionsPerWeek
+        prefs.bedtimeMinute = bedMin
+        prefs.wakeMinute = wakeMin
+        prefs.kcalGoal = result.kcal
+        prefs.proteinGoal = result.protein
+        prefs.carbsGoal = result.carbs
+        prefs.fatGoal = result.fat
+        prefs.sleepTargetH = result.sleepH
+        prefs.waterGoalMl = result.waterMl
+        prefs.weightGoalKg = result.targetKg
+        whoTexts.forEach { (cat, text) -> app.pulse.data.WhoCats.split(text).forEach { addWho(cat, it) } }
+        setWeight(input.weightKg.toDouble())
+        prefs.setupDone = true
+        prefs.onboardingDone = true
+        setupDone = true
+        onboardingDone = true
+        settingsRev++
+        refresh(force = true)
+        if (askCoach && prefs.keyEntries.isNotEmpty()) {
+            send(
+                "Ho appena impostato i miei obiettivi: ${result.kcal} kcal, proteine ${result.protein} g, carboidrati ${result.carbs} g, grassi ${result.fat} g, " +
+                    "sonno ${"%.1f".format(result.sleepH)} h, acqua ${result.waterMl} ml, peso obiettivo ${"%.1f".format(result.targetKg)} kg. Commentali in breve e dimmi se ritoccheresti qualcosa.",
+            )
+        }
+    }
+
     /** Riapre la guida iniziale (e il profilo) senza cancellare nulla. */
     fun restartOnboarding() {
         onboardingDone = false
@@ -636,6 +762,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("- Non riepilogare i dati dell'utente in ogni risposta e non ripetere numeri che già conosce. Citane uno solo se serve davvero a spiegare un consiglio.")
             appendLine("- Se l'utente saluta o fa una domanda semplice, rispondi in modo semplice. Niente elenchi, titoli o intestazioni; usa il **grassetto** solo per qualche parola chiave.")
             appendLine("- Usa i dati sotto come contesto per ragionare. Non fare diagnosi mediche: per sintomi o dubbi clinici consiglia di sentire un medico.")
+            appendLine()
+            append(WhoCats.promptBlock(prefs.who))
+            appendLine("Quando l'utente dice qualcosa di stabile su di sé (uno sport e quanti allenamenti fa, attrezzatura o luoghi che ha, quando può allenarsi, cosa vuole migliorare, impegni fissi come lavoro o università) salvalo da solo, senza chiedere: aggiungi alla fine del messaggio [[CHI_SEI {\"azione\":\"aggiungi\",\"categoria\":\"sport\",\"testo\":\"Basket, 3 allenamenti a settimana (lun, mer, ven sera)\"}]] (categorie: sport, mezzi, quando, lavoro, impegni; per cambiare o togliere usa \"modifica\" o \"rimuovi\" con l'id della lista). Non salvare cose dette una volta sola o temporanee, né duplicati. L'app avvisa l'utente e gli lascia annullare.")
+            appendLine("Obiettivi di partenza: ${prefs.goalDirection.let { when (it) { "lose" -> "perdere peso"; "gain" -> "mettere massa"; else -> "mantenere il peso" } }}, ${prefs.sessionsPerWeek} allenamenti a settimana dichiarati, a letto di solito alle ${QuietHours.format(prefs.bedtimeMinute)} e sveglia alle ${QuietHours.format(prefs.wakeMinute)}. Gli allenamenti indicati qui e in Chi sei serviranno a organizzare la settimana.")
             appendLine()
             appendLine("AZIONI NELL'APP:")
             appendLine("Puoi fare, inserire e modificare qualunque dato o impostazione che l'utente può toccare nell'app. Per farlo aggiungi alla fine del messaggio, su righe separate, un blocco per ogni azione nel formato [[TAG {json}]]. Ogni blocco diventa una card che l'utente conferma (o corregge) con un tocco: non chiedere conferme a parole e non ripetere i numeri nel testo, di' solo in breve cosa hai fatto o stimato. Valori numerici senza unità. Usa un blocco solo se l'utente ha parlato di quel dato o te lo chiede.")
@@ -714,10 +844,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = engine.ask(systemPrompt(), chat.toList(), complex) { usageRev++ }
             when (outcome) {
                 is CoachOutcome.Success -> {
-                    val (text, actions) = app.pulse.data.CoachActions.parse(outcome.text)
+                    val (text, parsed) = app.pulse.data.CoachActions.parse(outcome.text)
+                    val actions = parsed.mapNotNull { a ->
+                        if (app.pulse.data.CoachActions.specs[a.tag]?.auto == true) applyAuto(a) else a
+                    }
                     chat.add(
                         ChatMessage(
-                            "model", text.ifBlank { if (actions.isNotEmpty()) "Controlla e conferma." else outcome.text },
+                            "model", text.ifBlank {
+                                when {
+                                    actions.isNotEmpty() && actions.all { app.pulse.data.CoachActions.specs[it.tag]?.auto == true } -> "Segnato."
+                                    actions.isNotEmpty() -> "Controlla e conferma."
+                                    parsed.isNotEmpty() -> "Già segnato."
+                                    else -> outcome.text
+                                }
+                            },
                             actions = actions, modelLabel = outcome.modelLabel, modelId = outcome.modelId,
                         ),
                     )
@@ -797,7 +937,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun dropTrailingAnswer() {
-        while (chat.isNotEmpty() && chat.last().role == "model") chat.removeAt(chat.lastIndex)
+        while (chat.isNotEmpty() && chat.last().role == "model") {
+            chat.last().actions.forEach { if (app.pulse.data.CoachActions.specs[it.tag]?.auto == true) undoAutoAction(it) }
+            chat.removeAt(chat.lastIndex)
+        }
     }
 
     /** Riscrive l'ultima risposta; con [best] usa il modello migliore tra quelli disponibili. */

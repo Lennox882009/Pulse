@@ -59,6 +59,7 @@ import app.pulse.ui.GlassIconButton
 import app.pulse.ui.GlassNavBar
 import app.pulse.ui.CoachScreen
 import app.pulse.ui.NutritionScreen
+import app.pulse.ui.GoalSetupScreen
 import app.pulse.ui.OnboardingScreen
 import app.pulse.ui.PulseTheme
 import app.pulse.ui.SettingsScreen
@@ -86,12 +87,12 @@ class MainActivity : ComponentActivity() {
             val detailState = rememberSaveable { mutableStateOf<String?>(null) }
             val settingsPageState = rememberSaveable { mutableStateOf<String?>(null) }
             PulseTheme(vm.themeMode, vm.amoled, vm.accentKey) {
-                if (vm.onboardingDone) {
+                if (vm.onboardingDone && vm.setupDone) {
                     PulseApp(vm, tabState, settingsState, detailState, settingsPageState)
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         AuroraBackground()
-                        OnboardingScreen(vm)
+                        if (vm.onboardingDone) GoalSetupScreen(vm) else OnboardingScreen(vm)
                     }
                 }
             }

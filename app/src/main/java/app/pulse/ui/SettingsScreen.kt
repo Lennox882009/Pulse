@@ -56,7 +56,7 @@ object SettingsPages {
     val titles = mapOf(
         "profile" to "Profilo", "goals" to "Obiettivi", "load" to "Allenamento e carico", "notifications" to "Notifiche",
         "calibration" to "Calibrazione", "coach" to "Coach AI", "calendar" to "Calendario", "data" to "Dati e permessi", "look" to "Aspetto",
-        "keys" to "Chiavi API", "usage" to "Utilizzo", "limits" to "Limiti",
+        "keys" to "Chiavi API", "usage" to "Utilizzo", "limits" to "Limiti", "who" to "Chi sei", "setup" to "Imposta obiettivi",
     )
     private val parents = mapOf("keys" to "coach", "usage" to "coach", "limits" to "usage")
     /** La pagina a cui si torna con Indietro (null = elenco). */
@@ -79,6 +79,8 @@ fun SettingsScreen(
     androidx.compose.runtime.DisposableEffect(page) { onDispose { if (page != null) vm.refresh() } }
     when (page) {
         null -> SettingsHome(vm, onOpen)
+        "who" -> WhoPage(vm)
+        "setup" -> Column(Modifier.verticalScroll(rememberScrollState())) { GoalSetupFlow(vm) { onOpen(null) } }
         "profile" -> ProfilePage(vm, onDone)
         "goals" -> GoalsPage(vm)
         "load" -> LoadPage(vm)
@@ -162,6 +164,12 @@ private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
     val q = app.pulse.data.QuietHours
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
     PageColumn {
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            CategoryRow(Color(0xFFEF5DA8), "Chi sei", p.who.size.let { if (it == 0) "Sport, impegni, cosa vuoi migliorare" else "$it cose che il Coach sa di te" }) { onOpen("who") }
+            CategoryDivider()
+            CategoryRow(Color(0xFF2BB673), "Imposta obiettivi", "Calcola calorie, peso e sonno dalle tue risposte") { onOpen("setup") }
+        }
+        Spacer(Modifier.height(6.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             CategoryRow(Color(0xFF4F6BFF), "Profilo", "Età ${p.age} · FC max ${p.maxHrOverride?.let { "$it bpm" } ?: "automatica"}") { onOpen("profile") }
             CategoryDivider()
