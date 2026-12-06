@@ -128,8 +128,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var importError by mutableStateOf<String?>(null)
         private set
     var sending by mutableStateOf(false)
-    var usageRev by mutableStateOf(0)
         private set
+    var usageRev by mutableStateOf(0)
         private set
     val chat = mutableStateListOf<ChatMessage>()
     /** Acqua e caffeina degli ultimi 30 giorni, e storico del peso. */
