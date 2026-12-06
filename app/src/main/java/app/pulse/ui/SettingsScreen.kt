@@ -230,24 +230,58 @@ private fun GoalsPage(vm: MainViewModel) {
     var rev by remember { mutableStateOf(0) }
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-    val fieldMod = Modifier.fillMaxWidth()
     fun saved() { vm.settingsChanged(); rev++ }
     PageColumn {
         SavedPill(rev)
-        SectionTitle("Nutrizione")
-        GlassField(kcal, { kcal = it.filter(Char::isDigit).take(5); kcal.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.kcalGoal = v; saved() } }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
-        GlassField(prot, { prot = it.filter(Char::isDigit).take(4); prot.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.proteinGoal = v; saved() } }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
-        GlassField(carb, { carb = it.filter(Char::isDigit).take(4); carb.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.carbsGoal = v; saved() } }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
-        GlassField(fat, { fat = it.filter(Char::isDigit).take(4); fat.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.fatGoal = v; saved() } }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
-        SectionTitle("Salute")
-        GlassField(sleep, { sleep = it.filter { c -> c.isDigit() || c == '.' }.take(4); sleep.toFloatOrNull()?.takeIf { v -> v in 3f..14f }?.let { v -> p.sleepTargetH = v; saved() } }, label = { Text("Sonno (ore)") }, singleLine = true, keyboardOptions = dec, modifier = fieldMod)
-        GlassField(water, { water = it.filter(Char::isDigit).take(5); water.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> vm.setWaterGoal(v); saved() } }, label = { Text("Acqua (ml)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
-        GlassField(caf, { caf = it.filter(Char::isDigit).take(4); caf.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.caffeineLimitMg = v; saved() } }, label = { Text("Caffeina massima (mg)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
-        GlassField(weight, {
-            weight = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.').take(5)
-            if (weight.isBlank()) { vm.setWeightGoal(0f); saved() } else weight.toFloatOrNull()?.takeIf { v -> v in 30f..300f }?.let { v -> vm.setWeightGoal(v); saved() }
-        }, label = { Text("Peso obiettivo (kg, facoltativo)") }, singleLine = true, keyboardOptions = dec, modifier = fieldMod)
-        Text("Ogni campo si salva appena lo cambi. Il Coach può modificare gli stessi valori con una card da confermare.", color = C.dim, fontSize = 12.sp)
+        Text("NUTRIZIONE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            GoalRow("Calorie", kcal, "kcal", num) { kcal = it.filter(Char::isDigit).take(5); kcal.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.kcalGoal = v; saved() } }
+            CategoryDivider()
+            GoalRow("Proteine", prot, "g", num) { prot = it.filter(Char::isDigit).take(4); prot.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.proteinGoal = v; saved() } }
+            CategoryDivider()
+            GoalRow("Carboidrati", carb, "g", num) { carb = it.filter(Char::isDigit).take(4); carb.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.carbsGoal = v; saved() } }
+            CategoryDivider()
+            GoalRow("Grassi", fat, "g", num) { fat = it.filter(Char::isDigit).take(4); fat.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.fatGoal = v; saved() } }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("SALUTE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            GoalRow("Sonno", sleep, "h", dec) { sleep = it.filter { c -> c.isDigit() || c == '.' }.take(4); sleep.toFloatOrNull()?.takeIf { v -> v in 3f..14f }?.let { v -> p.sleepTargetH = v; saved() } }
+            CategoryDivider()
+            GoalRow("Acqua", water, "ml", num) { water = it.filter(Char::isDigit).take(5); water.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> vm.setWaterGoal(v); saved() } }
+            CategoryDivider()
+            GoalRow("Caffeina max", caf, "mg", num) { caf = it.filter(Char::isDigit).take(4); caf.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.caffeineLimitMg = v; saved() } }
+            CategoryDivider()
+            GoalRow("Peso obiettivo", weight, "kg", dec) {
+                weight = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.').take(5)
+                if (weight.isBlank()) { vm.setWeightGoal(0f); saved() } else weight.toFloatOrNull()?.takeIf { v -> v in 30f..300f }?.let { v -> vm.setWeightGoal(v); saved() }
+            }
+        }
+        Text("Ogni campo si salva appena lo cambi. Il Coach può modificare gli stessi valori con una card da confermare.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
+    }
+}
+
+/** Riga etichetta + piccolo campo a destra, come nei mockup. */
+@Composable
+private fun GoalRow(label: String, value: String, unit: String, keyboard: KeyboardOptions, onChange: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Row(
+            Modifier.width(112.dp).height(38.dp).clip(RoundedCornerShape(10.dp)).background(C.dim.copy(alpha = 0.14f)).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                keyboardOptions = keyboard,
+                textStyle = androidx.compose.ui.text.TextStyle(color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent),
+                modifier = Modifier.weight(1f),
+            )
+            Text(unit, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        }
     }
 }
 
