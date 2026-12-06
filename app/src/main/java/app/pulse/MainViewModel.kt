@@ -29,6 +29,7 @@ import app.pulse.data.ChatHistory
 import app.pulse.data.ChatStore
 import app.pulse.data.ChatThread
 import app.pulse.data.CoachEngine
+import app.pulse.data.CoachStyle
 import app.pulse.data.CoachOutcome
 import app.pulse.data.GeminiClient
 import app.pulse.data.ModelCatalog
@@ -81,7 +82,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
-    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null) {
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null) {
+        nudge?.let { prefs.notifyNudge = it }
         workout?.let { prefs.notifyWorkout = it }
         morning?.let { prefs.notifyMorning = it }
         morningMin?.let { prefs.morningMinute = it }
@@ -89,6 +91,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         quietEnd?.let { prefs.quietEndMinute = it }
         notifRev++
         ensureBackgroundSync()
+    }
+
+    fun setCoachIntensity(v: Int) {
+        prefs.coachIntensity = v
+        settingsRev++
     }
 
     fun ensureBackgroundSync() {
@@ -623,6 +630,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val today = foodToday()
         return buildString {
             appendLine("Sei Pulse Coach, un coach di salute e performance. Parla in italiano come una persona che conosce bene l'utente: tono naturale, diretto, mai da modulo.")
+            append(CoachStyle.promptBlock(prefs.coachIntensity))
             appendLine("REGOLE DI STILE:")
             appendLine("- Messaggi brevi: una o due frasi, salvo quando l'utente chiede dati, un'analisi o un piano.")
             appendLine("- Non riepilogare i dati dell'utente in ogni risposta e non ripetere numeri che già conosce. Citane uno solo se serve davvero a spiegare un consiglio.")
@@ -640,7 +648,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
-            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00"}]]""")
+            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
             appendLine("""- Modelli del Coach (scelta automatica, ordine di priorità, id): [[MODELLI {"automatica":"si","ordine":"id1,id2,id3"}]]; limiti di un modello: [[LIMITI_MODELLO {"modello":"id","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
@@ -882,8 +890,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     workout = yes("allenamenti"), morning = yes("mattina"),
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
+                    nudge = yes("sprono"),
                 )
                 true
+            }
+            "STILE" -> {
+                val v = i("durezza")
+                if (v == null) false else { setCoachIntensity(v); true }
             }
             "MODELLI" -> {
                 text("automatica")?.lowercase()?.let { x -> setAutoRouting(x == "si" || x == "sì" || x == "true") }

@@ -329,6 +329,10 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             Text("Domanda del mattino", color = C.text, modifier = Modifier.weight(1f))
             Switch(checked = p.notifyMorning, onCheckedChange = { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() })
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Spinta ad allenarti (Coach Duro o Spietato)", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = p.notifyNudge, onCheckedChange = { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() })
+        }
         fun pick(current: Int, onPicked: (Int) -> Unit) {
             android.app.TimePickerDialog(context, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
         }
@@ -344,7 +348,7 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             }
         }
         Text(
-            "Pulse controlla in background ogni ~15 minuti: circa 10 minuti dopo la fine di un allenamento ti chiede com'è andato, con i tasti da 1 a 5 direttamente nella notifica. Nelle ore di silenzio non arriva nulla. Per gli allenamenti serve il permesso di lettura in background di Health Connect.",
+            "Pulse controlla in background ogni ~15 minuti: circa 10 minuti dopo la fine di un allenamento ti chiede com'è andato, con i tasti da 1 a 5 direttamente nella notifica. Nelle ore di silenzio non arriva nulla. Per gli allenamenti serve il permesso di lettura in background di Health Connect. La spinta arriva dalle 17:30 solo se oggi non ti sei allenato e il Recupero non è basso (due volte con il Coach Spietato).",
             color = C.dim,
             fontSize = 12.sp,
         )
