@@ -13,40 +13,18 @@ data class ChatMessage(
     val error: Boolean = false,
     /** Azioni proposte dal coach come card da confermare con un tocco. */
     val actions: List<CoachAction> = emptyList(),
+    /** Con quale modello è stata scritta la risposta (nome leggibile e id). */
+    val modelLabel: String? = null,
+    val modelId: String? = null,
 )
+
+data class GeminiReply(val text: String, val tokens: Int)
 
 /** Client minimale per l'API REST di Gemini (funziona con la chiave gratuita di Google AI Studio). */
 object GeminiClient {
     private val retryable = listOf("Gemini (429)", "Gemini (500)", "Gemini (503)", "Rete assente")
 
-    /** Come [chat], ma riprova due volte (dopo 2 e 5 secondi) se il server è sovraccarico o in errore temporaneo. */
-    suspend fun chatWithRetry(
-        apiKey: String,
-        model: String,
-        system: String,
-        history: List<ChatMessage>,
-    ): Result<String> {
-        var result = chat(apiKey, model, system, history)
-        for (waitMs in longArrayOf(2000, 5000)) {
-            val msg = result.exceptionOrNull()?.message ?: break
-            if (retryable.none { msg.startsWith(it) }) break
-            kotlinx.coroutines.delay(waitMs)
-            result = chat(apiKey, model, system, history)
-        }
-        // Il modello scelto non risponde in tempo o non è più disponibile: riprova col modello di ripiego.
-        val msg = result.exceptionOrNull()?.message.orEmpty()
-        if ((isTimeout(msg) || isGone(msg)) && model.trim().removePrefix("models/") != STABLE_MODEL) {
-            result = chat(apiKey, STABLE_MODEL, system, history)
-        }
-        return result
-    }
-
     const val STABLE_MODEL = "gemini-3.5-flash-lite"
-
-    private fun isGone(msg: String) =
-        msg.startsWith("Gemini (404)") || msg.contains("no longer available", ignoreCase = true)
-
-    private fun isTimeout(msg: String) = msg.contains("timeout", ignoreCase = true) || msg.contains("timed out", ignoreCase = true)
 
     /** Nomi dei modelli che la chiave può usare con generateContent (per la diagnostica). */
     suspend fun listModels(apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
@@ -78,7 +56,7 @@ object GeminiClient {
         model: String,
         system: String,
         history: List<ChatMessage>,
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<GeminiReply> = withContext(Dispatchers.IO) {
         runCatching {
             try {
                 chatOnce(apiKey, model, system, history)
@@ -95,7 +73,7 @@ object GeminiClient {
         model: String,
         system: String,
         history: List<ChatMessage>,
-    ): String {
+    ): GeminiReply {
         return run {
             require(apiKey.isNotBlank()) { "Inserisci la API key di Gemini nelle Impostazioni." }
             val name = model.trim().removePrefix("models/").ifBlank { "gemini-3.5-flash-lite" }
@@ -138,12 +116,14 @@ object GeminiClient {
                     throw IllegalStateException("Gemini ($code): $msg")
                 }
 
-                val parts = JSONObject(text)
+                val root = JSONObject(text)
+                val tokens = root.optJSONObject("usageMetadata")?.optInt("totalTokenCount", 0) ?: 0
+                val parts = root
                     .optJSONArray("candidates")
                     ?.optJSONObject(0)
                     ?.optJSONObject("content")
                     ?.optJSONArray("parts")
-                if (parts == null) {
+                val answer = if (parts == null) {
                     "Il modello non ha restituito una risposta (potrebbe essere stata bloccata)."
                 } else {
                     buildString {
@@ -152,6 +132,7 @@ object GeminiClient {
                         }
                     }.ifBlank { "Nessuna risposta." }
                 }
+                GeminiReply(answer, if (tokens > 0) tokens else (system.length + history.sumOf { it.text.length } + answer.length) / 4)
             } finally {
                 conn.disconnect()
             }

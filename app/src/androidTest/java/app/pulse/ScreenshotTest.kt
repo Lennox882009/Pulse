@@ -91,6 +91,12 @@ class ScreenshotTest {
             click("Prepara diagnostica"); settle()
         }
         step("30_dati_indietro") { clickDesc("Indietro"); settle() }
+        step("32_coach_ai") { click("Coach AI"); settle() }
+        step("33_chiavi") { click("Chiavi API"); settle() }
+        step("34_chiavi_indietro") { clickDesc("Indietro"); settle() }
+        step("35_utilizzo") { click("Utilizzo e limiti"); settle() }
+        step("36_limiti") { click("Modifica i limiti"); settle() }
+        step("37_limiti_indietro") { clickDesc("Indietro"); clickDesc("Indietro"); clickDesc("Indietro"); settle() }
         step("31_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
         File(dir, "failures.txt").writeText(failures.joinToString("\n"))
         assertTrue("Passi falliti:\n" + failures.joinToString("\n"), failures.isEmpty())

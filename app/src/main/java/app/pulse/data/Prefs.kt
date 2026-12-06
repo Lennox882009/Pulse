@@ -132,16 +132,86 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("calendarEnabled", false)
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()
 
-    var geminiKey: String
-        get() = readGeminiKey()
-        set(v) {
-            setGeminiKey(v)
+    // ---- Chiavi API (più account) ----
+
+    private class KeyRecord(val id: String, var name: String, var enc: String)
+
+    private fun loadKeyRecords(): MutableList<KeyRecord> {
+        val json = secureSp.getString(KEYS_JSON, null)
+        if (json != null) {
+            return runCatching {
+                val arr = org.json.JSONArray(json)
+                (0 until arr.length()).map { arr.getJSONObject(it).let { o -> KeyRecord(o.getString("id"), o.getString("name"), o.getString("enc")) } }
+            }.getOrDefault(emptyList()).toMutableList()
         }
+        // Prima volta: porta la vecchia chiave singola nell'elenco come "Account A".
+        val legacy = readGeminiKey()
+        val list = mutableListOf<KeyRecord>()
+        if (legacy.isNotBlank()) {
+            val enc = runCatching { apiKeyCipher.encrypt(legacy) }.getOrNull()
+            if (enc != null) {
+                list += KeyRecord("k1", "Account A", enc)
+                if (saveKeyRecords(list)) secureSp.edit().remove(ENCRYPTED_API_KEY).commit()
+            }
+        }
+        return list
+    }
 
-    var geminiModel: String
-        get() = sp.getString("geminiModel", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
-        set(v) = sp.edit().putString("geminiModel", v).apply()
+    private fun saveKeyRecords(list: List<KeyRecord>): Boolean {
+        val arr = org.json.JSONArray()
+        list.forEach { arr.put(org.json.JSONObject().put("id", it.id).put("name", it.name).put("enc", it.enc)) }
+        return secureSp.edit().putString(KEYS_JSON, arr.toString()).commit()
+    }
 
+    val keyEntries: List<ApiKeyEntry> get() = loadKeyRecords().map { ApiKeyEntry(it.id, it.name) }
+
+    fun apiKeyFor(id: String): String =
+        loadKeyRecords().firstOrNull { it.id == id }?.let { runCatching { apiKeyCipher.decrypt(it.enc) }.getOrDefault("") }.orEmpty()
+
+    /** Chiave della prima voce (per i controlli "c'è una chiave?" e la diagnostica). */
+    val geminiKey: String get() = keyEntries.firstOrNull()?.let { apiKeyFor(it.id) }.orEmpty()
+
+    /** Aggiunge (id nullo) o aggiorna una chiave. Restituisce l'id, o null se non si riesce a cifrarla. */
+    fun saveKey(id: String?, name: String, value: String?): String? {
+        val list = loadKeyRecords()
+        val existing = id?.let { i -> list.firstOrNull { it.id == i } }
+        val enc = if (value != null) runCatching { apiKeyCipher.encrypt(value.trim()) }.getOrNull() ?: return null else existing?.enc ?: return null
+        val cleanName = name.trim().ifBlank { "Account ${'A' + list.size}" }
+        val target = existing ?: KeyRecord("k${System.currentTimeMillis()}", cleanName, enc).also { list += it }
+        target.name = cleanName
+        target.enc = enc
+        return if (saveKeyRecords(list)) target.id else null
+    }
+
+    fun removeKey(id: String) {
+        val list = loadKeyRecords()
+        list.removeAll { it.id == id }
+        saveKeyRecords(list)
+    }
+
+    // ---- Modelli e instradamento ----
+
+    var models: List<ModelEntry>
+        get() = ModelCatalog.fromJson(sp.getString("modelsJson", null)) ?: legacyModels()
+        set(v) = sp.edit().putString("modelsJson", ModelCatalog.toJson(v)).apply()
+
+    private fun legacyModels(): List<ModelEntry> {
+        val legacy = sp.getString("geminiModel", null)?.trim()?.removePrefix("models/").orEmpty()
+        val base = ModelCatalog.defaults
+        return if (legacy.isNotEmpty() && base.none { it.id == legacy }) {
+            listOf(ModelCatalog.byId(legacy) ?: ModelEntry(legacy, legacy, ModelLimits(0, 0, 0))) + base
+        } else base
+    }
+
+    /** Il modello in cima all'elenco. */
+    val geminiModel: String get() = models.firstOrNull()?.id ?: ModelCatalog.defaults.first().id
+
+    /** Con la scelta automatica le domande semplici vanno al secondo dei modelli disponibili. */
+    var autoRouting: Boolean
+        get() = sp.getBoolean("autoRouting", true)
+        set(v) = sp.edit().putBoolean("autoRouting", v).apply()
+
+    /** Solo per la migrazione dalla vecchia chiave singola. */
     private fun readGeminiKey(): String {
         val encrypted = secureSp.getString(ENCRYPTED_API_KEY, null)
         if (!encrypted.isNullOrBlank()) {
@@ -161,22 +231,6 @@ class Prefs(context: Context) {
         }.getOrDefault("")
     }
 
-    /**
-     * Returns false when Android Keystore cannot protect the key. In that case the
-     * cleartext value is not written and any existing value remains untouched.
-     */
-    fun setGeminiKey(value: String): Boolean {
-        if (value.isBlank()) {
-            val removed = secureSp.edit().remove(ENCRYPTED_API_KEY).commit()
-            sp.edit().remove(LEGACY_API_KEY).commit()
-            return removed
-        }
-        val encrypted = runCatching { apiKeyCipher.encrypt(value) }.getOrNull() ?: return false
-        if (!secureSp.edit().putString(ENCRYPTED_API_KEY, encrypted).commit()) return false
-        sp.edit().remove(LEGACY_API_KEY).commit()
-        return true
-    }
-
     var maxHrOverride: Int?
         get() = sp.getInt("maxHrOverride", 0).takeIf { it in 100..240 }
         set(value) {
@@ -192,5 +246,6 @@ class Prefs(context: Context) {
     private companion object {
         const val ENCRYPTED_API_KEY = "geminiKeyEncrypted"
         const val LEGACY_API_KEY = "geminiKey"
+        const val KEYS_JSON = "geminiKeysJson"
     }
 }

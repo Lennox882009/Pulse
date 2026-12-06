@@ -164,7 +164,7 @@ fun PulseApp(
     }
 
     var settingsPage by settingsPageState
-    BackHandler(enabled = showSettings) { if (settingsPage != null) settingsPage = null else showSettings = false }
+    BackHandler(enabled = showSettings) { if (settingsPage != null) settingsPage = SettingsPages.parent(settingsPage) else showSettings = false }
     BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
     Box(Modifier.fillMaxSize()) {
@@ -184,7 +184,7 @@ fun PulseApp(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (showSettings && settingsPage != null) {
-                    GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") { settingsPage = null }
+                    GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") { settingsPage = SettingsPages.parent(settingsPage) }
                 }
                 Text(
                     if (showSettings) SettingsPages.title(settingsPage) else tabs[tab].title,

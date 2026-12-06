@@ -56,7 +56,11 @@ object SettingsPages {
     val titles = mapOf(
         "profile" to "Profilo", "goals" to "Obiettivi", "load" to "Allenamento e carico", "notifications" to "Notifiche",
         "calibration" to "Calibrazione", "coach" to "Coach AI", "calendar" to "Calendario", "data" to "Dati e permessi", "look" to "Aspetto",
+        "keys" to "Chiavi API", "usage" to "Utilizzo", "limits" to "Limiti",
     )
+    private val parents = mapOf("keys" to "coach", "usage" to "coach", "limits" to "usage")
+    /** La pagina a cui si torna con Indietro (null = elenco). */
+    fun parent(page: String?): String? = page?.let { parents[it] }
     fun title(page: String?): String = page?.let { titles[it] } ?: "Impostazioni"
 }
 
@@ -80,7 +84,10 @@ fun SettingsScreen(
         "load" -> LoadPage(vm)
         "notifications" -> NotificationsPage(vm, onRequestNotificationPermission)
         "calibration" -> CalibrationPage(vm)
-        "coach" -> CoachSettingsPage(vm)
+        "coach" -> CoachSettingsPage(vm, onOpen)
+        "keys" -> KeysPage(vm, onOpen)
+        "usage" -> UsagePage(vm, onOpen)
+        "limits" -> LimitsPage(vm)
         "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
         "data" -> DataPage(vm, onRequestBackgroundPermission, onRequestHistoryPermission)
         "look" -> LookPage(vm)
@@ -88,7 +95,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun PageColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun PageColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -101,7 +108,7 @@ private fun PageColumn(content: @Composable androidx.compose.foundation.layout.C
 
 /** Piccolo "Salvato" che compare per un istante a ogni modifica. */
 @Composable
-private fun SavedPill(rev: Int) {
+internal fun SavedPill(rev: Int) {
     var show by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(rev) {
         if (rev > 0) {
@@ -137,7 +144,7 @@ private fun CategoryRow(color: Color, name: String, summary: String, onClick: ()
 }
 
 @Composable
-private fun CategoryDivider() {
+internal fun CategoryDivider() {
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(C.line))
 }
 
@@ -172,7 +179,7 @@ private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            CategoryRow(Color(0xFF8B92FF), "Coach AI", "${p.geminiModel} · ${if (p.geminiKey.isBlank()) "chiave mancante" else "chiave impostata"}") { onOpen("coach") }
+            CategoryRow(Color(0xFF8B92FF), "Coach AI", (p.models.firstOrNull()?.label ?: "—") + " · " + p.keyEntries.size.let { if (it == 0) "nessuna chiave" else if (it == 1) "1 chiave" else "$it chiavi" }) { onOpen("coach") }
             CategoryDivider()
             CategoryRow(Color(0xFF3AA8C9), "Calendario", if (p.calendarEnabled) "Attivo, sola lettura" else "Disattivato") { onOpen("calendar") }
             CategoryDivider()
@@ -369,38 +376,6 @@ private fun CalibrationPage(vm: MainViewModel) {
             )
         }
 
-    }
-}
-
-@Composable
-private fun CoachSettingsPage(vm: MainViewModel) {
-    val p = vm.prefs
-    var key by remember { mutableStateOf(p.geminiKey) }
-    var model by remember { mutableStateOf(p.geminiModel) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var rev by remember { mutableStateOf(0) }
-    fun save() {
-        if (vm.saveCoach(key, model)) { error = null; rev++ }
-        else error = "Impossibile cifrare la chiave Gemini su questo dispositivo. La chiave non è stata modificata."
-    }
-    PageColumn {
-        SavedPill(rev)
-        Text(
-            "Crea una chiave gratuita su aistudio.google.com/apikey. Con il piano gratuito Google puo usare i messaggi per migliorare i suoi prodotti: non scrivere dati che non vuoi condividere.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-        GlassField(
-            key,
-            { key = it; save() },
-            label = { Text("API key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        GlassField(model, { model = it; save() }, label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = { vm.clearChat() }) { Text("Cancella chat", color = C.text) }
-        error?.let { Text(it, color = C.warn, fontSize = 13.sp) }
     }
 }
 
