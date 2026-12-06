@@ -468,30 +468,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Impostazioni ----------
 
-    fun saveSettings(
-        age: Int,
-        maxHr: Int?,
-        sleepH: Float,
-        kcal: Int,
-        protein: Int,
-        carbs: Int,
-        fat: Int,
-        key: String,
-        model: String,
-        calendarEnabled: Boolean,
-    ): Boolean {
-        if (!prefs.setGeminiKey(key.trim())) return false
-        prefs.age = age
-        prefs.maxHrOverride = maxHr
-        prefs.sleepTargetH = sleepH
-        prefs.kcalGoal = kcal
-        prefs.proteinGoal = protein
-        prefs.carbsGoal = carbs
-        prefs.fatGoal = fat
-        prefs.geminiModel = model.trim().ifBlank { "gemini-3.5-flash-lite" }
-        prefs.calendarEnabled = calendarEnabled
+    fun settingsChanged() {
+        settingsRev++
+    }
+
+    fun setCalendar(enabled: Boolean) {
+        prefs.calendarEnabled = enabled
         settingsRev++
         refresh()
+    }
+
+    /** Salva chiave e modello del Coach; false se la chiave non si riesce a cifrare. */
+    fun saveCoach(key: String, model: String): Boolean {
+        if (!prefs.setGeminiKey(key.trim())) return false
+        prefs.geminiModel = model.trim().ifBlank { "gemini-3.5-flash-lite" }
+        settingsRev++
         return true
     }
 

@@ -44,148 +44,361 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.animation.AnimatedVisibility
+import kotlinx.coroutines.delay
+
+
+/** Le categorie delle Impostazioni: ogni pagina si salva da sola. */
+object SettingsPages {
+    val titles = mapOf(
+        "profile" to "Profilo", "goals" to "Obiettivi", "load" to "Allenamento e carico", "notifications" to "Notifiche",
+        "calibration" to "Calibrazione", "coach" to "Coach AI", "calendar" to "Calendario", "data" to "Dati e permessi", "look" to "Aspetto",
+    )
+    fun title(page: String?): String = page?.let { titles[it] } ?: "Impostazioni"
+}
 
 @Composable
 fun SettingsScreen(
     vm: MainViewModel,
+    page: String?,
+    onOpen: (String?) -> Unit,
     onDone: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onRequestBackgroundPermission: () -> Unit,
     onRequestHistoryPermission: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
 ) {
-    val p = vm.prefs
-    var age by remember { mutableStateOf(p.age.toString()) }
-    var maxHr by remember { mutableStateOf(p.maxHrOverride?.toString().orEmpty()) }
-    var sleep by remember { mutableStateOf(p.sleepTargetH.toString()) }
-    var kcal by remember { mutableStateOf(p.kcalGoal.toString()) }
-    var prot by remember { mutableStateOf(p.proteinGoal.toString()) }
-    var carb by remember { mutableStateOf(p.carbsGoal.toString()) }
-    var fat by remember { mutableStateOf(p.fatGoal.toString()) }
-    var key by remember { mutableStateOf(p.geminiKey) }
-    var model by remember { mutableStateOf(p.geminiModel) }
-    var calendarEnabled by remember { mutableStateOf(p.calendarEnabled) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val syncPrefs = remember { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE) }
-    val lastSync = syncPrefs.getLong("last_success_ms", 0L)
-    val lastError = syncPrefs.getString("last_error", null)
-    val changedRecords = syncPrefs.getInt("last_change_count", 0)
-    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
-    val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    // Le modifiche si salvano subito; i dati si ricalcolano quando si esce dalla pagina.
+    androidx.compose.runtime.DisposableEffect(page) { onDispose { if (page != null) vm.refresh() } }
+    when (page) {
+        null -> SettingsHome(vm, onOpen)
+        "profile" -> ProfilePage(vm, onDone)
+        "goals" -> GoalsPage(vm)
+        "load" -> LoadPage(vm)
+        "notifications" -> NotificationsPage(vm, onRequestNotificationPermission)
+        "calibration" -> CalibrationPage(vm)
+        "coach" -> CoachSettingsPage(vm)
+        "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
+        "data" -> DataPage(vm, onRequestBackgroundPermission, onRequestHistoryPermission)
+        "look" -> LookPage(vm)
+    }
+}
 
+@Composable
+private fun PageColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SectionTitle("Aspetto")
-        PCard {
-            Text("Modo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.Black.copy(alpha = if (C.isLight) 0.06f else 0.28f))
-                    .padding(4.dp),
-            ) {
-                ThemeModes.all.forEach { (key, label) ->
-                    val on = vm.themeMode == key
-                    val fill by androidx.compose.animation.animateColorAsState(
-                        if (on) C.accent else Color.Transparent,
-                        label = "modeFill",
-                    )
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(fill)
-                            .clickable(
-                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                indication = null,
-                            ) { vm.changeTheme(key) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, color = if (on) C.onAccent else C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Nero AMOLED", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Solo nel modo scuro, per risparmiare batteria", color = C.dim, fontSize = 12.sp)
-                }
-                androidx.compose.material3.Switch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
-            }
+        content = content,
+    )
+}
+
+/** Piccolo "Salvato" che compare per un istante a ogni modifica. */
+@Composable
+private fun SavedPill(rev: Int) {
+    var show by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(rev) {
+        if (rev > 0) {
+            show = true
+            delay(1400)
+            show = false
         }
-        PCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Colore del tema", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(Accents.byKey(vm.accentKey).label, color = C.dim, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Accents.all.chunked(4).forEach { rowItems ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    rowItems.forEach { acc ->
-                        val on = vm.accentKey == acc.key
-                        val fill = if (C.isLight) acc.lightFill else acc.darkFill
-                        val ring by androidx.compose.animation.core.animateFloatAsState(
-                            if (on) 1f else 0f,
-                            androidx.compose.animation.core.spring(dampingRatio = 0.6f),
-                            label = "swatch",
-                        )
-                        Column(
-                            Modifier.weight(1f).pressScale { vm.changeAccent(acc.key) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(52.dp)
-                                    .graphicsLayer {
-                                        scaleX = 1f + 0.08f * ring
-                                        scaleY = 1f + 0.08f * ring
-                                    }
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(fill.copy(alpha = 0.75f), fill)))
-                                    .then(if (on) Modifier.border(3.dp, C.text, CircleShape) else Modifier),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (on) Text("✓", color = acc.onFill, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(acc.label, color = if (on) C.text else C.dim, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
+    }
+    Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.End) {
+        AnimatedVisibility(show) {
             Text(
-                "Cambia lo sfondo a sfumature, la barra, i pulsanti e le evidenziazioni. I colori dei punteggi (verde, giallo, rosso) restano fissi, perché hanno un significato.",
-                color = C.dim,
-                fontSize = 12.sp,
+                "Salvato", color = C.recovery, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(C.recovery.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
             )
         }
+    }
+}
 
-        SectionTitle("Profilo")
-        GlassField(age, { age = it.filter(Char::isDigit) }, label = { Text("Eta") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+@Composable
+private fun CategoryRow(color: Color, name: String, summary: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp).height(64.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(color))
+        Column(Modifier.weight(1f)) {
+            Text(name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(summary, color = C.dim, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Filled.KeyboardArrowRight, null, tint = C.dim)
+    }
+}
+
+@Composable
+private fun CategoryDivider() {
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(C.line))
+}
+
+@Composable
+private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev + vm.notifRev
+    val p = vm.prefs
+    val context = LocalContext.current
+    val sync = remember(rev) { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE).getLong("last_success_ms", 0L) }
+    val cal = vm.calibration
+    val notifParts = listOfNotNull(
+        if (p.notifyWorkout) "dopo l'allenamento" else null,
+        if (p.notifyMorning) "mattina" else null,
+    )
+    val q = app.pulse.data.QuietHours
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+    PageColumn {
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            CategoryRow(Color(0xFF4F6BFF), "Profilo", "Età ${p.age} · FC max ${p.maxHrOverride?.let { "$it bpm" } ?: "automatica"}") { onOpen("profile") }
+            CategoryDivider()
+            CategoryRow(Color(0xFF2BB673), "Obiettivi", "${p.kcalGoal} kcal · sonno ${"%.0f".format(p.sleepTargetH)} h · acqua ${"%.1f".format(p.waterGoalMl / 1000.0)} L") { onOpen("goals") }
+            CategoryDivider()
+            CategoryRow(Color(0xFFFF7A45), "Allenamento e carico", if (p.loadWarnPct == 0) "Avviso disattivato" else "Avviso se il carico sale oltre +${p.loadWarnPct} %") { onOpen("load") }
+            CategoryDivider()
+            CategoryRow(
+                Color(0xFFB05CFF), "Notifiche",
+                (if (notifParts.isEmpty()) "Disattivate" else notifParts.joinToString(", ").replaceFirstChar { it.uppercase() }) +
+                    " · silenzio ${q.format(p.quietStartMinute).take(2)}–${q.format(p.quietEndMinute).take(2)}",
+            ) { onOpen("notifications") }
+            CategoryDivider()
+            CategoryRow(Color(0xFFE8B13B), "Calibrazione", "${cal.workoutCount} voti sugli allenamenti · sforzo ×${"%.2f".format(cal.strainFactor)}") { onOpen("calibration") }
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            CategoryRow(Color(0xFF8B92FF), "Coach AI", "${p.geminiModel} · ${if (p.geminiKey.isBlank()) "chiave mancante" else "chiave impostata"}") { onOpen("coach") }
+            CategoryDivider()
+            CategoryRow(Color(0xFF3AA8C9), "Calendario", if (p.calendarEnabled) "Attivo, sola lettura" else "Disattivato") { onOpen("calendar") }
+            CategoryDivider()
+            CategoryRow(
+                Color(0xFF6C7A89), "Dati e permessi",
+                "Health Connect · " + if (sync > 0L) "ultimo sync " + java.time.Instant.ofEpochMilli(sync).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) else "nessun sync in background",
+            ) { onOpen("data") }
+            CategoryDivider()
+            CategoryRow(Color(0xFFE05C9B), "Aspetto", "${ThemeModes.all.firstOrNull { it.first == vm.themeMode }?.second ?: "Automatico"} · accento ${Accents.byKey(vm.accentKey).label.lowercase()}") { onOpen("look") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Pulse $version · le modifiche si salvano da sole",
+            color = C.dim, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ProfilePage(vm: MainViewModel, onDone: () -> Unit) {
+    val p = vm.prefs
+    var age by remember { mutableStateOf(p.age.toString()) }
+    var maxHr by remember { mutableStateOf(p.maxHrOverride?.toString().orEmpty()) }
+    var rev by remember { mutableStateOf(0) }
+    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+    PageColumn {
+        SavedPill(rev)
+        GlassField(age, {
+            age = it.filter(Char::isDigit).take(3)
+            age.toIntOrNull()?.takeIf { v -> v in 10..100 }?.let { v -> p.age = v; vm.settingsChanged(); rev++ }
+        }, label = { Text("Età") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        GlassField(maxHr, {
+            maxHr = it.filter(Char::isDigit).take(3)
+            if (maxHr.isBlank()) { p.maxHrOverride = null; vm.settingsChanged(); rev++ }
+            else maxHr.toIntOrNull()?.takeIf { v -> v in 100..240 }?.let { v -> p.maxHrOverride = v; vm.settingsChanged(); rev++ }
+        }, label = { Text("FC massima manuale (bpm, facoltativa)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Automatica: ${p.maxHr}") })
         Text("Per impostazione predefinita uso Tanaka (208 - 0,7 × età). Puoi lasciare vuoto o inserire un valore misurato.", color = C.dim, fontSize = 12.sp)
-        GlassField(maxHr, { maxHr = it.filter(Char::isDigit) }, label = { Text("FC massima manuale (bpm, facoltativa)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Automatica: ${p.maxHr}") })
-        GlassField(sleep, { sleep = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Obiettivo sonno (ore)") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth())
-
         OutlinedButton(onClick = { vm.restartOnboarding(); onDone() }) {
             Text("Modifica profilo e rivedi la guida", color = C.text)
         }
+    }
+}
 
-        SectionTitle("Obiettivi nutrizione")
-        GlassField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
-        GlassField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
-        GlassField(carb, { carb = it.filter(Char::isDigit) }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
-        GlassField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+@Composable
+private fun GoalsPage(vm: MainViewModel) {
+    val p = vm.prefs
+    var kcal by remember { mutableStateOf(p.kcalGoal.toString()) }
+    var prot by remember { mutableStateOf(p.proteinGoal.toString()) }
+    var carb by remember { mutableStateOf(p.carbsGoal.toString()) }
+    var fat by remember { mutableStateOf(p.fatGoal.toString()) }
+    var sleep by remember { mutableStateOf(p.sleepTargetH.toString().removeSuffix(".0")) }
+    var water by remember { mutableStateOf(p.waterGoalMl.toString()) }
+    var caf by remember { mutableStateOf(p.caffeineLimitMg.toString()) }
+    var weight by remember { mutableStateOf(p.weightGoalKg.takeIf { it > 0f }?.toString()?.removeSuffix(".0").orEmpty()) }
+    var rev by remember { mutableStateOf(0) }
+    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+    val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    val fieldMod = Modifier.fillMaxWidth()
+    fun saved() { vm.settingsChanged(); rev++ }
+    PageColumn {
+        SavedPill(rev)
+        SectionTitle("Nutrizione")
+        GlassField(kcal, { kcal = it.filter(Char::isDigit).take(5); kcal.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.kcalGoal = v; saved() } }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
+        GlassField(prot, { prot = it.filter(Char::isDigit).take(4); prot.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.proteinGoal = v; saved() } }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
+        GlassField(carb, { carb = it.filter(Char::isDigit).take(4); carb.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.carbsGoal = v; saved() } }, label = { Text("Carboidrati (g)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
+        GlassField(fat, { fat = it.filter(Char::isDigit).take(4); fat.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.fatGoal = v; saved() } }, label = { Text("Grassi (g)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
+        SectionTitle("Salute")
+        GlassField(sleep, { sleep = it.filter { c -> c.isDigit() || c == '.' }.take(4); sleep.toFloatOrNull()?.takeIf { v -> v in 3f..14f }?.let { v -> p.sleepTargetH = v; saved() } }, label = { Text("Sonno (ore)") }, singleLine = true, keyboardOptions = dec, modifier = fieldMod)
+        GlassField(water, { water = it.filter(Char::isDigit).take(5); water.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> vm.setWaterGoal(v); saved() } }, label = { Text("Acqua (ml)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
+        GlassField(caf, { caf = it.filter(Char::isDigit).take(4); caf.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.caffeineLimitMg = v; saved() } }, label = { Text("Caffeina massima (mg)") }, singleLine = true, keyboardOptions = num, modifier = fieldMod)
+        GlassField(weight, {
+            weight = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.').take(5)
+            if (weight.isBlank()) { vm.setWeightGoal(0f); saved() } else weight.toFloatOrNull()?.takeIf { v -> v in 30f..300f }?.let { v -> vm.setWeightGoal(v); saved() }
+        }, label = { Text("Peso obiettivo (kg, facoltativo)") }, singleLine = true, keyboardOptions = dec, modifier = fieldMod)
+        Text("Ogni campo si salva appena lo cambi. Il Coach può modificare gli stessi valori con una card da confermare.", color = C.dim, fontSize = 12.sp)
+    }
+}
 
+@Composable
+private fun LoadPage(vm: MainViewModel) {
+    val p = vm.prefs
+    val context = LocalContext.current
+    PageColumn {
+        @Suppress("UNUSED_VARIABLE") val loadRev = vm.settingsRev
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                if (p.loadWarnPct == 0) "Avviso aumento rapido: disattivato" else "Avvisa se il carico sale oltre +${p.loadWarnPct} %",
+                color = C.text, modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct - 10).coerceAtLeast(0)) }) { Text("−", color = C.text) }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct + 10).coerceAtMost(200)) }) { Text("+", color = C.text) }
+        }
+        Text(
+            "Il carico è la somma degli sforzi degli ultimi 7 giorni, confrontata con la media delle 3 settimane prima. 0 = nessun avviso.",
+            color = C.dim, fontSize = 12.sp,
+        )
+
+    }
+}
+
+@Composable
+private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission: () -> Unit) {
+    val p = vm.prefs
+    val context = LocalContext.current
+    PageColumn {
+        @Suppress("UNUSED_VARIABLE") val nrev = vm.notifRev
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Dopo ogni allenamento", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = p.notifyWorkout, onCheckedChange = { vm.setNotifications(workout = it); if (it) onRequestNotificationPermission() })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Domanda del mattino", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = p.notifyMorning, onCheckedChange = { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() })
+        }
+        fun pick(current: Int, onPicked: (Int) -> Unit) {
+            android.app.TimePickerDialog(context, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { pick(p.morningMinute) { vm.setNotifications(morningMin = it) } }, modifier = Modifier.weight(1f)) {
+                Text("Mattina ${app.pulse.data.QuietHours.format(p.morningMinute)}", color = C.text, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = { pick(p.quietStartMinute) { vm.setNotifications(quietStart = it) } }, modifier = Modifier.weight(1f)) {
+                Text("Silenzio da ${app.pulse.data.QuietHours.format(p.quietStartMinute)}", color = C.text, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = { pick(p.quietEndMinute) { vm.setNotifications(quietEnd = it) } }, modifier = Modifier.weight(1f)) {
+                Text("a ${app.pulse.data.QuietHours.format(p.quietEndMinute)}", color = C.text, fontSize = 13.sp)
+            }
+        }
+        Text(
+            "Pulse controlla in background ogni ~15 minuti: circa 10 minuti dopo la fine di un allenamento ti chiede com'è andato, con i tasti da 1 a 5 direttamente nella notifica. Nelle ore di silenzio non arriva nulla. Per gli allenamenti serve il permesso di lettura in background di Health Connect.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+
+    }
+}
+
+@Composable
+private fun CalibrationPage(vm: MainViewModel) {
+    PageColumn {
+        val cal = vm.calibration
+        Text(
+            "Voti sugli allenamenti: ${cal.workoutCount} · voti del mattino: ${cal.morningCount}. " +
+                "Sforzo ×${"%.2f".format(cal.strainFactor)} · recupero ${if (cal.recoveryShift >= 0) "+" else ""}${cal.recoveryShift}. " +
+                if (cal.isDefault) "Scala standard: più voti dai, più Pulse si adatta a te." else "I valori mostrati sono già adattati a te; il calcolo standard resta nel dettaglio.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        var confirmReset by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { confirmReset = true }, enabled = cal.workoutCount + cal.morningCount > 0) { Text("Azzera calibrazione", color = C.text) }
+        if (confirmReset) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmReset = false },
+                containerColor = C.sheet,
+                title = { Text("Azzerare la calibrazione?", color = C.text) },
+                text = { Text("Cancella tutti i voti e torna alla scala standard.", color = C.dim) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.resetCalibration(); confirmReset = false }) { Text("Azzera", color = C.warn) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Annulla", color = C.dim) } },
+            )
+        }
+
+    }
+}
+
+@Composable
+private fun CoachSettingsPage(vm: MainViewModel) {
+    val p = vm.prefs
+    var key by remember { mutableStateOf(p.geminiKey) }
+    var model by remember { mutableStateOf(p.geminiModel) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var rev by remember { mutableStateOf(0) }
+    fun save() {
+        if (vm.saveCoach(key, model)) { error = null; rev++ }
+        else error = "Impossibile cifrare la chiave Gemini su questo dispositivo. La chiave non è stata modificata."
+    }
+    PageColumn {
+        SavedPill(rev)
+        Text(
+            "Crea una chiave gratuita su aistudio.google.com/apikey. Con il piano gratuito Google puo usare i messaggi per migliorare i suoi prodotti: non scrivere dati che non vuoi condividere.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+        GlassField(
+            key,
+            { key = it; save() },
+            label = { Text("API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        GlassField(model, { model = it; save() }, label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = { vm.clearChat() }) { Text("Cancella chat", color = C.text) }
+        error?.let { Text(it, color = C.warn, fontSize = 13.sp) }
+    }
+}
+
+@Composable
+private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> Unit) {
+    val p = vm.prefs
+    var on by remember { mutableStateOf(p.calendarEnabled) }
+    PageColumn {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Mostra i prossimi eventi", color = C.text, modifier = Modifier.weight(1f))
+            Switch(checked = on, onCheckedChange = {
+                on = it
+                vm.setCalendar(it)
+                if (it && !vm.hasCalendarPermission()) onRequestCalendarPermission()
+            })
+        }
+        Text(
+            "Se attivi questa opzione, Pulse chiederà il permesso di sola lettura e mostrerà fino a 10 eventi delle prossime 24 ore. Non modifica né invia il calendario.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun DataPage(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit) {
+    val context = LocalContext.current
+    val syncPrefs = remember { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE) }
+    val lastSync = syncPrefs.getLong("last_success_ms", 0L)
+    val lastError = syncPrefs.getString("last_error", null)
+    val changedRecords = syncPrefs.getInt("last_change_count", 0)
+    PageColumn {
         SectionTitle("Sincronizzazione Health Connect")
         Text(
             "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
@@ -279,132 +492,99 @@ fun SettingsScreen(
             }
         }
 
-        SectionTitle("Calendario (facoltativo)")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("Mostra i prossimi eventi", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = calendarEnabled, onCheckedChange = { calendarEnabled = it })
-        }
-        Text(
-            "Se attivi questa opzione, Pulse chiederà il permesso di sola lettura e mostrerà fino a 10 eventi delle prossime 24 ore. Non modifica né invia il calendario.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
+    }
+}
 
-        SectionTitle("Carico di allenamento")
-        @Suppress("UNUSED_VARIABLE") val loadRev = vm.settingsRev
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(
-                if (p.loadWarnPct == 0) "Avviso aumento rapido: disattivato" else "Avvisa se il carico sale oltre +${p.loadWarnPct} %",
-                color = C.text, modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct - 10).coerceAtLeast(0)) }) { Text("−", color = C.text) }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct + 10).coerceAtMost(200)) }) { Text("+", color = C.text) }
-        }
-        Text(
-            "Il carico è la somma degli sforzi degli ultimi 7 giorni, confrontata con la media delle 3 settimane prima. 0 = nessun avviso.",
-            color = C.dim, fontSize = 12.sp,
-        )
-
-        SectionTitle("Notifiche di voto")
-        @Suppress("UNUSED_VARIABLE") val nrev = vm.notifRev
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Dopo ogni allenamento", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = p.notifyWorkout, onCheckedChange = { vm.setNotifications(workout = it); if (it) onRequestNotificationPermission() })
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Domanda del mattino", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = p.notifyMorning, onCheckedChange = { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() })
-        }
-        fun pick(current: Int, onPicked: (Int) -> Unit) {
-            android.app.TimePickerDialog(context, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pick(p.morningMinute) { vm.setNotifications(morningMin = it) } }, modifier = Modifier.weight(1f)) {
-                Text("Mattina ${app.pulse.data.QuietHours.format(p.morningMinute)}", color = C.text, fontSize = 13.sp)
-            }
-            OutlinedButton(onClick = { pick(p.quietStartMinute) { vm.setNotifications(quietStart = it) } }, modifier = Modifier.weight(1f)) {
-                Text("Silenzio da ${app.pulse.data.QuietHours.format(p.quietStartMinute)}", color = C.text, fontSize = 13.sp)
-            }
-            OutlinedButton(onClick = { pick(p.quietEndMinute) { vm.setNotifications(quietEnd = it) } }, modifier = Modifier.weight(1f)) {
-                Text("a ${app.pulse.data.QuietHours.format(p.quietEndMinute)}", color = C.text, fontSize = 13.sp)
-            }
-        }
-        Text(
-            "Pulse controlla in background ogni ~15 minuti: circa 10 minuti dopo la fine di un allenamento ti chiede com'è andato, con i tasti da 1 a 5 direttamente nella notifica. Nelle ore di silenzio non arriva nulla. Per gli allenamenti serve il permesso di lettura in background di Health Connect.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-
-        SectionTitle("Calibrazione personale")
-        val cal = vm.calibration
-        Text(
-            "Voti sugli allenamenti: ${cal.workoutCount} · voti del mattino: ${cal.morningCount}. " +
-                "Sforzo ×${"%.2f".format(cal.strainFactor)} · recupero ${if (cal.recoveryShift >= 0) "+" else ""}${cal.recoveryShift}. " +
-                if (cal.isDefault) "Scala standard: più voti dai, più Pulse si adatta a te." else "I valori mostrati sono già adattati a te; il calcolo standard resta nel dettaglio.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-        var confirmReset by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { confirmReset = true }, enabled = cal.workoutCount + cal.morningCount > 0) { Text("Azzera calibrazione", color = C.text) }
-        if (confirmReset) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { confirmReset = false },
-                containerColor = C.sheet,
-                title = { Text("Azzerare la calibrazione?", color = C.text) },
-                text = { Text("Cancella tutti i voti e torna alla scala standard.", color = C.dim) },
-                confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.resetCalibration(); confirmReset = false }) { Text("Azzera", color = C.warn) } },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Annulla", color = C.dim) } },
-            )
-        }
-
-        SectionTitle("Coach AI (Gemini)")
-        Text(
-            "Crea una chiave gratuita su aistudio.google.com/apikey. Con il piano gratuito Google puo usare i messaggi per migliorare i suoi prodotti: non scrivere dati che non vuoi condividere.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-        GlassField(
-            key,
-            { key = it },
-            label = { Text("API key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        GlassField(model, { model = it }, label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = { vm.clearChat() }) { Text("Cancella chat", color = C.text) }
-
-        saveError?.let { Text(it, color = C.warn, fontSize = 13.sp) }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                val saved = vm.saveSettings(
-                    age = age.toIntOrNull()?.coerceIn(10, 100) ?: 30,
-                    maxHr = maxHr.toIntOrNull()?.takeIf { it in 100..240 },
-                    sleepH = sleep.toFloatOrNull()?.coerceIn(3f, 14f) ?: 8f,
-                    kcal = kcal.toIntOrNull() ?: 2200,
-                    protein = prot.toIntOrNull() ?: 150,
-                    carbs = carb.toIntOrNull() ?: 250,
-                    fat = fat.toIntOrNull() ?: 70,
-                    key = key,
-                    model = model,
-                    calendarEnabled = calendarEnabled,
-                )
-                if (saved) {
-                    saveError = null
-                    if (calendarEnabled && !vm.hasCalendarPermission()) onRequestCalendarPermission()
-                    onDone()
-                } else {
-                    saveError = "Impossibile cifrare la chiave Gemini su questo dispositivo. La chiave non è stata modificata."
+@Composable
+private fun LookPage(vm: MainViewModel) {
+    PageColumn {
+        PCard {
+            Text("Modo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.Black.copy(alpha = if (C.isLight) 0.06f else 0.28f))
+                    .padding(4.dp),
+            ) {
+                ThemeModes.all.forEach { (key, label) ->
+                    val on = vm.themeMode == key
+                    val fill by androidx.compose.animation.animateColorAsState(
+                        if (on) C.accent else Color.Transparent,
+                        label = "modeFill",
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(fill)
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                            ) { vm.changeTheme(key) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (on) C.onAccent else C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
-        ) { Text("Salva") }
-        Spacer(Modifier.height(16.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nero AMOLED", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Solo nel modo scuro, per risparmiare batteria", color = C.dim, fontSize = 12.sp)
+                }
+                androidx.compose.material3.Switch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
+            }
+        }
+        PCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Colore del tema", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(Accents.byKey(vm.accentKey).label, color = C.dim, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(14.dp))
+            Accents.all.chunked(4).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    rowItems.forEach { acc ->
+                        val on = vm.accentKey == acc.key
+                        val fill = if (C.isLight) acc.lightFill else acc.darkFill
+                        val ring by androidx.compose.animation.core.animateFloatAsState(
+                            if (on) 1f else 0f,
+                            androidx.compose.animation.core.spring(dampingRatio = 0.6f),
+                            label = "swatch",
+                        )
+                        Column(
+                            Modifier.weight(1f).pressScale { vm.changeAccent(acc.key) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(52.dp)
+                                    .graphicsLayer {
+                                        scaleX = 1f + 0.08f * ring
+                                        scaleY = 1f + 0.08f * ring
+                                    }
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(fill.copy(alpha = 0.75f), fill)))
+                                    .then(if (on) Modifier.border(3.dp, C.text, CircleShape) else Modifier),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (on) Text("✓", color = acc.onFill, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(acc.label, color = if (on) C.text else C.dim, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            Text(
+                "Cambia lo sfondo a sfumature, la barra, i pulsanti e le evidenziazioni. I colori dei punteggi (verde, giallo, rosso) restano fissi, perché hanno un significato.",
+                color = C.dim,
+                fontSize = 12.sp,
+            )
+        }
+
     }
 }

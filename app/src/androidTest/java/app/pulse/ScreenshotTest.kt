@@ -80,12 +80,18 @@ class ScreenshotTest {
         step("16_cibo_chiudi") { click("Chiudi"); settle() }
         step("20_oggi") { clickDesc("Oggi"); settle() }
         step("21_impostazioni") { clickDesc("Impostazioni"); settle() }
-        step("22_tema_chiaro") { click("Chiaro"); settle() }
-        step("23_tema_scuro") { click("Scuro"); settle() }
-        step("24_diagnostica") {
+        step("22_aspetto") { click("Aspetto"); settle() }
+        step("23_tema_chiaro") { click("Chiaro"); settle() }
+        step("24_tema_scuro") { click("Scuro"); settle() }
+        step("25_indietro") { clickDesc("Indietro"); settle() }
+        step("26_obiettivi") { click("Obiettivi"); settle() }
+        step("27_obiettivi_indietro") { clickDesc("Indietro"); settle() }
+        step("28_dati") { click("Dati e permessi"); settle() }
+        step("29_diagnostica") {
             click("Prepara diagnostica"); settle()
         }
-        step("25_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
+        step("30_dati_indietro") { clickDesc("Indietro"); settle() }
+        step("31_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
         File(dir, "failures.txt").writeText(failures.joinToString("\n"))
         assertTrue("Passi falliti:\n" + failures.joinToString("\n"), failures.isEmpty())
     }

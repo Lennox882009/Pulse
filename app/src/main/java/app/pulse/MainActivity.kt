@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,6 +62,7 @@ import app.pulse.ui.NutritionScreen
 import app.pulse.ui.OnboardingScreen
 import app.pulse.ui.PulseTheme
 import app.pulse.ui.SettingsScreen
+import app.pulse.ui.SettingsPages
 import app.pulse.ui.SleepScreen
 import app.pulse.ui.MetricDetailScreen
 import app.pulse.ui.TodayScreen
@@ -159,7 +161,8 @@ fun PulseApp(
         }
     }
 
-    BackHandler(enabled = showSettings) { showSettings = false }
+    var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = showSettings) { if (settingsPage != null) settingsPage = null else showSettings = false }
     BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
     Box(Modifier.fillMaxSize()) {
@@ -178,8 +181,11 @@ fun PulseApp(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (showSettings && settingsPage != null) {
+                    GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") { settingsPage = null }
+                }
                 Text(
-                    if (showSettings) "Impostazioni" else tabs[tab].title,
+                    if (showSettings) SettingsPages.title(settingsPage) else tabs[tab].title,
                     color = C.text,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
@@ -199,6 +205,7 @@ fun PulseApp(
                 onSelect = {
                     tab = it
                     showSettings = false
+                    settingsPage = null
                     detailName = null
                 },
             )
@@ -222,7 +229,9 @@ fun PulseApp(
             if (settingsOpen) {
                 SettingsScreen(
                     vm = vm,
-                    onDone = { showSettings = false },
+                    page = settingsPage,
+                    onOpen = { settingsPage = it },
+                    onDone = { showSettings = false; settingsPage = null },
                     onRequestCalendarPermission = {
                         calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                     },
