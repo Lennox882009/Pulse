@@ -93,22 +93,17 @@ fun OnboardingScreen(vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (page > 0) {
-                OutlinedButton(onClick = { page-- }) { Text("Indietro", color = C.text) }
-            }
-            if (page < LAST_PAGE) {
+        if (page < LAST_PAGE) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (page > 0) {
+                    OutlinedButton(onClick = { page-- }) { Text("Indietro", color = C.text) }
+                }
                 Button(onClick = { page++ }, modifier = Modifier.weight(1f)) { Text("Avanti") }
             }
+            Spacer(Modifier.height(4.dp))
+            Text("${page + 1} di ${LAST_PAGE + 1}", color = C.dim, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "${page + 1} di ${LAST_PAGE + 1}",
-            color = C.dim,
-            fontSize = 12.sp,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

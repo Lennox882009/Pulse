@@ -116,7 +116,7 @@ class ScreenshotTest {
         step("38_coach_chat") { clickDesc("Coach"); settle() }
         step("39_cronologia") { clickDesc("Cronologia chat"); settle() }
         step("40_cronologia_chiusa") { rule.onAllNodesWithText("Nuova chat")[1].performClick(); settle() }
-        step("41_chi_sei") { click("Chi sei"); settle() }
+        step("41_chi_sei") { clickDesc("Impostazioni"); click("Chi sei"); settle() }
         step("42_chi_sei_indietro") { clickDesc("Indietro"); settle() }
         step("43_imposta_obiettivi") { click("Imposta obiettivi"); settle() }
         step("44_imposta_indietro") { clickDesc("Indietro"); settle() }
