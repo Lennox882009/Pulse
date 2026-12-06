@@ -55,6 +55,15 @@ class Prefs(context: Context) {
         get() = sp.getInt("quietEndMinute", 7 * 60)
         set(v) = sp.edit().putInt("quietEndMinute", v.coerceIn(0, 1439)).apply()
 
+    /** Durezza del Coach: 0 (Dolce) - 100 (Spietato). */
+    var coachIntensity: Int
+        get() = sp.getInt("coachIntensity", CoachStyle.DEFAULT)
+        set(v) = sp.edit().putInt("coachIntensity", v.coerceIn(0, 100)).apply()
+
+    var notifyNudge: Boolean
+        get() = sp.getBoolean("notifyNudge", true)
+        set(v) = sp.edit().putBoolean("notifyNudge", v).apply()
+
     var notifPermissionAsked: Boolean
         get() = sp.getBoolean("notifPermissionAsked", false)
         set(v) = sp.edit().putBoolean("notifPermissionAsked", v).apply()

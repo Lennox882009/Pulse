@@ -54,12 +54,18 @@ import app.pulse.data.ChatThread
 
 /** Riga sopra la chat: apre la cronologia, mostra il titolo della conversazione e ne comincia una nuova. */
 @Composable
-internal fun ChatHeader(vm: MainViewModel, onMenu: () -> Unit) {
+internal fun ChatHeader(vm: MainViewModel, onMenu: () -> Unit, onStyle: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Cronologia chat", tint = C.text) }
         Text(
             vm.currentTitle, color = C.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
+        )
+        Text(
+            app.pulse.data.CoachStyle.name(vm.prefs.coachIntensity), color = C.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.14f)).clickable(onClick = onStyle)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
         )
         IconButton(onClick = { vm.newChat() }, enabled = !vm.sending && vm.chat.isNotEmpty()) {
             Icon(Icons.Filled.Add, "Nuova chat", tint = if (!vm.sending && vm.chat.isNotEmpty()) C.accent else C.dim.copy(alpha = 0.35f))

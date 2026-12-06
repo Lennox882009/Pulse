@@ -95,6 +95,14 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
     val today = System.currentTimeMillis()
     val usedToday = keys.sumOf { k -> models.sumOf { m -> vm.usageStore.snapshot().usedToday(k.id, m.id, today) } }
     PageColumn {
+        SmallLabel("QUANTO È DURO IL COACH")
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp)) { IntensityControl(vm) }
+        Text(
+            "Cambia il tono, quanto ti spinge ad allenarti con Recupero basso o fatica alta, i carichi che consiglia e le notifiche di spinta. " +
+                "Con dolore o infortunio il Coach si ferma sempre, a qualsiasi livello.",
+            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Spacer(Modifier.height(4.dp))
         SmallLabel("MODELLI, IN ORDINE DI PRIORITÀ")
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             models.forEachIndexed { i, m ->

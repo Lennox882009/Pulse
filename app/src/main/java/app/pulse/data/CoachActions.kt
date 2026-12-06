@@ -123,12 +123,14 @@ object CoachActions {
                 ActionField("allenamenti", "Dopo l'allenamento (si/no)", numeric = false), ActionField("mattina", "Domanda del mattino (si/no)", numeric = false),
                 ActionField("ora_mattina", "Ora domanda mattino (HH:MM)", numeric = false),
                 ActionField("silenzio_da", "Silenzio da (HH:MM)", numeric = false), ActionField("silenzio_a", "Silenzio fino a (HH:MM)", numeric = false),
+                ActionField("sprono", "Spinta ad allenarti (si/no)", numeric = false),
             ),
             onlyPresent = true,
             summary = { f ->
                 listOfNotNull(
                     num(f["allenamenti"])?.let { "dopo allenamento: $it" }, num(f["mattina"])?.let { "mattina: $it" },
                     num(f["ora_mattina"])?.let { "domanda alle $it" },
+                    num(f["sprono"])?.let { "spinta ad allenarti: $it" },
                     if (num(f["silenzio_da"]) != null || num(f["silenzio_a"]) != null) "silenzio ${f["silenzio_da"] ?: "…"}–${f["silenzio_a"] ?: "…"}" else null,
                 ).joinToString(" · ")
             },
@@ -150,6 +152,13 @@ object CoachActions {
             onlyPresent = true,
             summary = { f -> "${f["modello"] ?: "?"}: " + listOfNotNull(f["minuto"]?.let { "$it/min" }, f["token"]?.let { "$it token/min" }, f["giorno"]?.let { "$it/giorno" }).joinToString(" · ") },
             doneText = "Limiti aggiornati ✓",
+        ),
+        ActionSpec(
+            "STILE", "Durezza del Coach", "Applica",
+            listOf(ActionField("durezza", "Durezza (0 Dolce - 100 Spietato)")),
+            onlyPresent = true,
+            summary = { f -> f["durezza"]?.toDoubleOrNull()?.toInt()?.let { "Durezza $it · ${CoachStyle.name(it)}" } ?: "Durezza" },
+            doneText = "Tono aggiornato ✓",
         ),
         ActionSpec(
             "CHAT", "Conversazione", "Applica",

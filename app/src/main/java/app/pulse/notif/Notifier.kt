@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.pulse.MainActivity
 import app.pulse.R
+import app.pulse.data.CoachStyle
 import app.pulse.data.Prefs
 import app.pulse.data.QuietHours
 import app.pulse.data.RatingStore
@@ -119,6 +120,54 @@ object Notifier {
             changed = true
         }
         if (changed) sp.edit().putStringSet("workouts", done.toList().takeLast(60).toSet()).apply()
+    }
+
+    private const val NUDGE_ID = 7002
+    private const val NUDGE_CHANNEL = "pulse-nudge"
+    private const val NUDGE_FIRST_MIN = 17 * 60 + 30
+    private const val NUDGE_SECOND_MIN = 20 * 60
+    private const val NUDGE_LAST_MIN = 21 * 60
+
+    /**
+     * Con il Coach "Duro" o "Spietato": se oggi non c'è ancora un allenamento, una spinta nel tardo pomeriggio
+     * (due se è Spietato). Mai con Recupero basso: lì il Coach non ti spinge.
+     */
+    fun checkNudge(context: Context, workouts: List<WorkoutItem>, recovery: Int?) {
+        val prefs = Prefs(context)
+        val level = prefs.coachIntensity
+        if (!prefs.notifyNudge || level < CoachStyle.NUDGE_FROM || !canNotify(context) || quiet(prefs)) return
+        if (recovery != null && recovery < 34) return
+        val zone = java.time.ZoneId.systemDefault()
+        val today = LocalDate.now()
+        if (workouts.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == today }) return
+        val minute = nowMinute()
+        if (minute < NUDGE_FIRST_MIN || minute >= NUDGE_LAST_MIN) return
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        val sent = if (sp.getString("nudgeDay", null) == today.toString()) sp.getInt("nudgeCount", 0) else 0
+        val allowed = if (level >= CoachStyle.NUDGE_TWICE_FROM) 2 else 1
+        if (sent >= allowed || (sent == 1 && minute < NUDGE_SECOND_MIN)) return
+        sp.edit().putString("nudgeDay", today.toString()).putInt("nudgeCount", sent + 1).apply()
+        val (title, text) = CoachStyle.nudgeText(level, second = sent == 1)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(NUDGE_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(NUDGE_CHANNEL, "Spinta ad allenarti", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Il Coach ti ricorda di allenarti se oggi non l'hai ancora fatto"
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, NUDGE_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, NUDGE_CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(NUDGE_ID, n) }
     }
 
     /** Una volta al giorno, dopo l'ora scelta, se non hai già votato e non sei nelle ore di silenzio. */

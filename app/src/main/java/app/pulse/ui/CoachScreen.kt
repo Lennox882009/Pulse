@@ -52,6 +52,7 @@ private val suggestions = listOf(
 @Composable
 fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     var drawer by remember { mutableStateOf(false) }
+    var styleSheet by remember { mutableStateOf(false) }
     @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -63,7 +64,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        ChatHeader(vm) { drawer = true }
+        ChatHeader(vm, onMenu = { drawer = true }, onStyle = { styleSheet = true })
         if (!hasKey) {
             PCard(Modifier.padding(16.dp)) {
                 Text("Serve una chiave Gemini (gratuita)", color = C.text, fontSize = 15.sp)
@@ -183,6 +184,10 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.onAccent)
             }
         }
+    }
+    if (styleSheet) DetailSheet({ styleSheet = false }) {
+        Text("Quanto è duro il Coach", color = C.text, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+        IntensityControl(vm)
     }
     ChatDrawer(vm, drawer, { drawer = false }, onOpenCoachSettings)
     }
