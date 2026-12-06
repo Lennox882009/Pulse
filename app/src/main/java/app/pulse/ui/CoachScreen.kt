@@ -134,6 +134,23 @@ fun CoachScreen(vm: MainViewModel) {
                         msg.actions.forEachIndexed { actionIndex, action ->
                             ActionCard(action) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
                         }
+                        if (!mine && !msg.error && msgIndex == vm.chat.lastIndex && !vm.sending) {
+                            val best = vm.bestAvailableModelId()
+                            val showBest = best != null && msg.modelId != null && msg.modelId != best
+                            Column(Modifier.fillMaxWidth(0.85f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Text("Rigenera", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { vm.regenerate(false) }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                    Text("Modifica", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { vm.editLastQuestion()?.let { input = it } }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                    if (showBest) Text("Modello migliore", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { vm.regenerate(true) }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                }
+                            }
+                        } else if (!mine && !msg.error) {
+                            msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
+                        }
                     }
                 }
                 if (vm.sending) {

@@ -24,7 +24,16 @@ import app.pulse.data.ChatMessage
 import app.pulse.data.DayMetrics
 import app.pulse.data.DemoData
 import app.pulse.data.FoodEntry
+import app.pulse.data.ApiKeyEntry
+import app.pulse.data.CoachEngine
+import app.pulse.data.CoachOutcome
 import app.pulse.data.GeminiClient
+import app.pulse.data.ModelCatalog
+import app.pulse.data.ModelEntry
+import app.pulse.data.ModelLimits
+import app.pulse.data.RequestClass
+import app.pulse.data.Router
+import app.pulse.data.UsageStore
 import app.pulse.data.HealthRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.NutritionStore
@@ -54,6 +63,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
     private val ratingStore = RatingStore(app)
+    val usageStore = UsageStore(app)
+    private val engine = CoachEngine(prefs, usageStore)
     private val sleepHistoryStore = SleepHistoryStore(app)
     private val healthHistoryStore = HealthHistoryStore(app)
     private val calendarRepository = CalendarRepository(app)
@@ -117,6 +128,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var importError by mutableStateOf<String?>(null)
         private set
     var sending by mutableStateOf(false)
+    var usageRev by mutableStateOf(0)
+        private set
         private set
     val chat = mutableStateListOf<ChatMessage>()
     /** Acqua e caffeina degli ultimi 30 giorni, e storico del peso. */
@@ -478,12 +491,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** Salva chiave e modello del Coach; false se la chiave non si riesce a cifrare. */
-    fun saveCoach(key: String, model: String): Boolean {
-        if (!prefs.setGeminiKey(key.trim())) return false
-        prefs.geminiModel = model.trim().ifBlank { "gemini-3.5-flash-lite" }
+    // ---- Modelli, chiavi e limiti del Coach ----
+
+    fun moveModel(id: String, delta: Int) {
+        val l = prefs.models.toMutableList()
+        val i = l.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in l.indices) return
+        l.add(j, l.removeAt(i))
+        prefs.models = l
         settingsRev++
-        return true
+    }
+
+    fun removeModel(id: String) {
+        val l = prefs.models.filter { it.id != id }
+        if (l.isEmpty()) return
+        prefs.models = l
+        settingsRev++
+    }
+
+    fun addModel(entry: ModelEntry) {
+        val l = prefs.models
+        if (l.any { it.id == entry.id }) return
+        prefs.models = l + entry
+        settingsRev++
+    }
+
+    fun setModelLimits(id: String, limits: ModelLimits) {
+        prefs.models = prefs.models.map { if (it.id == id) it.copy(limits = limits) else it }
+        settingsRev++
+        usageRev++
+    }
+
+    fun resetModelLimits() {
+        prefs.models = prefs.models.map { m -> ModelCatalog.byId(m.id)?.let { m.copy(limits = it.limits) } ?: m }
+        settingsRev++
+        usageRev++
+    }
+
+    fun setAutoRouting(on: Boolean) {
+        prefs.autoRouting = on
+        settingsRev++
+    }
+
+    /** Aggiunge o aggiorna una chiave. Falso se non si riesce a cifrarla su questo dispositivo. */
+    fun saveKey(id: String?, name: String, value: String?): Boolean {
+        val saved = prefs.saveKey(id, name, value) != null
+        if (saved) settingsRev++
+        return saved
+    }
+
+    fun removeKey(id: String) {
+        prefs.removeKey(id)
+        usageStore.forgetKey(id)
+        settingsRev++
+        usageRev++
+    }
+
+    fun clearUsage() {
+        usageStore.clear()
+        usageRev++
+    }
+
+    /** Il modello migliore con ancora richieste libere, per il tasto "Modello migliore". */
+    fun bestAvailableModelId(): String? {
+        @Suppress("UNUSED_VARIABLE") val rev = usageRev
+        return Router.bestAvailable(prefs.models, prefs.keyEntries, usageStore.snapshot(), System.currentTimeMillis())?.id
     }
 
     fun changeTheme(mode: String) {
@@ -543,6 +616,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00"}]]""")
+            appendLine("""- Modelli del Coach (scelta automatica, ordine di priorità, id): [[MODELLI {"automatica":"si","ordine":"id1,id2,id3"}]]; limiti di un modello: [[LIMITI_MODELLO {"modello":"id","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
@@ -597,17 +671,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = text.trim()
         if (t.isEmpty() || sending) return
         chat.add(ChatMessage("user", t))
+        answer(RequestClass.isComplex(t))
+    }
+
+    private fun answer(complex: Boolean) {
         sending = true
         viewModelScope.launch {
-            val result = GeminiClient.chatWithRetry(prefs.geminiKey, prefs.geminiModel, systemPrompt(), chat.toList())
-            result
-                .onSuccess {
-                    val (text, actions) = app.pulse.data.CoachActions.parse(it)
-                    chat.add(ChatMessage("model", text.ifBlank { if (actions.isNotEmpty()) "Controlla e conferma." else it }, actions = actions))
+            val outcome = engine.ask(systemPrompt(), chat.toList(), complex) { usageRev++ }
+            when (outcome) {
+                is CoachOutcome.Success -> {
+                    val (text, actions) = app.pulse.data.CoachActions.parse(outcome.text)
+                    chat.add(
+                        ChatMessage(
+                            "model", text.ifBlank { if (actions.isNotEmpty()) "Controlla e conferma." else outcome.text },
+                            actions = actions, modelLabel = outcome.modelLabel, modelId = outcome.modelId,
+                        ),
+                    )
                 }
-                .onFailure { chat.add(ChatMessage("model", it.message ?: "Errore sconosciuto", error = true)) }
+                is CoachOutcome.Failure -> chat.add(ChatMessage("model", outcome.message, error = true))
+            }
             sending = false
         }
+    }
+
+    private fun dropTrailingAnswer() {
+        while (chat.isNotEmpty() && chat.last().role == "model") chat.removeAt(chat.lastIndex)
+    }
+
+    /** Riscrive l'ultima risposta; con [best] usa il modello migliore tra quelli disponibili. */
+    fun regenerate(best: Boolean = false) {
+        if (sending) return
+        dropTrailingAnswer()
+        val lastUser = chat.lastOrNull() ?: return
+        answer(best || RequestClass.isComplex(lastUser.text))
+    }
+
+    /** Toglie l'ultima domanda e la sua risposta e restituisce il testo da modificare. */
+    fun editLastQuestion(): String? {
+        if (sending) return null
+        dropTrailingAnswer()
+        return chat.removeLastOrNull()?.takeIf { it.role == "user" }?.text
     }
 
     /**
@@ -687,6 +790,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
                 )
                 true
+            }
+            "MODELLI" -> {
+                text("automatica")?.lowercase()?.let { x -> setAutoRouting(x == "si" || x == "sì" || x == "true") }
+                text("ordine")?.let { csv ->
+                    val ids = csv.split(',').map { it.trim().removePrefix("models/") }.filter { it.isNotEmpty() }
+                    val cur = prefs.models
+                    val byId = cur.associateBy { it.id }
+                    val reordered = ids.mapNotNull { byId[it] } + cur.filter { it.id !in ids }
+                    if (reordered.isNotEmpty()) { prefs.models = reordered; settingsRev++ }
+                }
+                true
+            }
+            "LIMITI_MODELLO" -> {
+                val id = text("modello")?.removePrefix("models/")
+                val m = prefs.models.firstOrNull { it.id == id }
+                if (m == null) {
+                    error = "Non trovo quel modello."
+                    false
+                } else {
+                    setModelLimits(m.id, ModelLimits(i("minuto") ?: m.limits.rpm, i("token") ?: m.limits.tpm, i("giorno") ?: m.limits.rpd))
+                    true
+                }
             }
             "TEMA" -> {
                 text("modo")?.lowercase()?.let {

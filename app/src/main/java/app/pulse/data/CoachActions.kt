@@ -135,6 +135,23 @@ object CoachActions {
             doneText = "Notifiche aggiornate ✓",
         ),
         ActionSpec(
+            "MODELLI", "Modelli del Coach", "Applica",
+            listOf(ActionField("automatica", "Scelta automatica (si/no)", numeric = false), ActionField("ordine", "Ordine (id separati da virgola)", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> listOfNotNull(f["automatica"]?.let { "automatica: $it" }, f["ordine"]?.let { "ordine: $it" }).joinToString(" · ") },
+            doneText = "Modelli aggiornati ✓",
+        ),
+        ActionSpec(
+            "LIMITI_MODELLO", "Limiti di un modello", "Applica",
+            listOf(
+                ActionField("modello", "Modello (id)", numeric = false), ActionField("minuto", "Richieste al minuto"),
+                ActionField("token", "Token al minuto"), ActionField("giorno", "Richieste al giorno"),
+            ),
+            onlyPresent = true,
+            summary = { f -> "${f["modello"] ?: "?"}: " + listOfNotNull(f["minuto"]?.let { "$it/min" }, f["token"]?.let { "$it token/min" }, f["giorno"]?.let { "$it/giorno" }).joinToString(" · ") },
+            doneText = "Limiti aggiornati ✓",
+        ),
+        ActionSpec(
             "TEMA", "Aspetto", "Applica",
             listOf(
                 ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),
