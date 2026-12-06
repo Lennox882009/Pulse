@@ -31,6 +31,8 @@ class ActionSpec(
     val destructive: Boolean = false,
     val summary: (Map<String, String>) -> String,
     val doneText: String = "Fatto ✓",
+    /** Si applica da sola appena il Coach la scrive: la card avvisa e offre "Annulla". */
+    val auto: Boolean = false,
 )
 
 object CoachActions {
@@ -152,6 +154,28 @@ object CoachActions {
             onlyPresent = true,
             summary = { f -> "${f["modello"] ?: "?"}: " + listOfNotNull(f["minuto"]?.let { "$it/min" }, f["token"]?.let { "$it token/min" }, f["giorno"]?.let { "$it/giorno" }).joinToString(" · ") },
             doneText = "Limiti aggiornati ✓",
+        ),
+        ActionSpec(
+            "CHI_SEI", "Chi sei", "Applica",
+            listOf(
+                ActionField("azione", "Azione (aggiungi, modifica, rimuovi)", numeric = false),
+                ActionField("categoria", "Categoria (sport, mezzi, quando, lavoro, impegni)", numeric = false),
+                ActionField("testo", "Testo", numeric = false),
+                ActionField("id", "Id", hidden = true),
+                ActionField("annulla", "Annulla", numeric = false, hidden = true),
+                ActionField("stato", "Stato", numeric = false, hidden = true),
+            ),
+            onlyPresent = true,
+            auto = true,
+            summary = { f ->
+                val cat = WhoCats.resolve(f["categoria"])?.let { WhoCats.title(it) }
+                when (f["azione"]?.lowercase()) {
+                    "rimuovi" -> "Tolto da Chi sei" + (f["testo"]?.let { ": $it" } ?: "")
+                    "modifica" -> "Aggiornato in Chi sei: ${f["testo"] ?: ""}"
+                    else -> "Aggiunto a Chi sei" + (cat?.let { " · $it" } ?: "") + (f["testo"]?.let { ": $it" } ?: "")
+                }
+            },
+            doneText = "Salvato ✓",
         ),
         ActionSpec(
             "STILE", "Durezza del Coach", "Applica",

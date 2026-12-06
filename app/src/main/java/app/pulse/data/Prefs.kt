@@ -108,6 +108,44 @@ class Prefs(context: Context) {
         get() = sp.getString("goal", "health") ?: "health"
         set(v) = sp.edit().putString("goal", v).apply()
 
+    /** Le domande iniziali sugli obiettivi sono state completate. */
+    var setupDone: Boolean
+        get() = sp.getBoolean("setupDone", false)
+        set(v) = sp.edit().putBoolean("setupDone", v).apply()
+
+    /** "lose", "maintain" oppure "gain". */
+    var goalDirection: String
+        get() = sp.getString("goalDirection", "maintain") ?: "maintain"
+        set(v) = sp.edit().putString("goalDirection", v).apply()
+
+    /** "slow", "normal" oppure "fast". */
+    var goalPace: String
+        get() = sp.getString("goalPace", "normal") ?: "normal"
+        set(v) = sp.edit().putString("goalPace", v).apply()
+
+    /** Come ti muovi fuori dagli allenamenti: "low", "mid" oppure "high". */
+    var activityLevel: String
+        get() = sp.getString("activityLevel", "mid") ?: "mid"
+        set(v) = sp.edit().putString("activityLevel", v).apply()
+
+    var sessionsPerWeek: Int
+        get() = sp.getInt("sessionsPerWeek", 3)
+        set(v) = sp.edit().putInt("sessionsPerWeek", v.coerceIn(0, 14)).apply()
+
+    /** Orari abituali di sonno, in minuti dalla mezzanotte. */
+    var bedtimeMinute: Int
+        get() = sp.getInt("bedtimeMinute", 23 * 60 + 30)
+        set(v) = sp.edit().putInt("bedtimeMinute", v.coerceIn(0, 1439)).apply()
+
+    var wakeMinute: Int
+        get() = sp.getInt("wakeMinute", 7 * 60)
+        set(v) = sp.edit().putInt("wakeMinute", v.coerceIn(0, 1439)).apply()
+
+    /** Cose stabili su di te che il Coach tiene sempre presenti (sport, attrezzatura, orari, impegni). */
+    var who: List<WhoItem>
+        get() = WhoCats.fromJson(sp.getString("whoJson", null))
+        set(v) = sp.edit().putString("whoJson", WhoCats.toJson(v)).apply()
+
     /** Quanti giorni di storico importare da Health Connect. */
     var historyImportDays: Int
         get() = sp.getInt("historyImportDays", 90)

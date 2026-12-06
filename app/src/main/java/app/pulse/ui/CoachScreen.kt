@@ -136,7 +136,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                             }
                         }
                         msg.actions.forEachIndexed { actionIndex, action ->
-                            ActionCard(action) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
+                            ActionCard(action, onUndo = { vm.undoAuto(msgIndex, actionIndex) }) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
                         }
                         if (!mine && !msg.error && msgIndex == vm.chat.lastIndex && !vm.sending) {
                             val best = vm.bestAvailableModelId()
@@ -195,7 +195,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
 
 /** Card di un'azione proposta dal coach: si conferma con un tocco, oppure si apre per correggere i valori. */
 @Composable
-private fun ActionCard(action: CoachAction, onApply: (CoachAction) -> Unit) {
+private fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (CoachAction) -> Unit) {
     val spec = CoachActions.specs[action.tag] ?: return
     var editing by remember { mutableStateOf(false) }
     val editable = spec.fields.any { !it.hidden && (!spec.onlyPresent || it.key in action.fields) }
@@ -223,7 +223,16 @@ private fun ActionCard(action: CoachAction, onApply: (CoachAction) -> Unit) {
                 }
             }
         }
-        if (action.saved) {
+        if (spec.auto && action.saved) {
+            if (action.fields["stato"] == "annullato") {
+                Text("Annullato", color = C.dim, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = onUndo) { Text("Annulla", color = C.accent) }
+                }
+            }
+        } else if (action.saved) {
             Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         } else {
             Button(

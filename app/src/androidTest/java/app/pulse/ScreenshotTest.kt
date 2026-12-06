@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -50,6 +53,13 @@ class ScreenshotTest {
         rule.waitForIdle()
     }
 
+    private fun setField(label: String, value: String) {
+        val node = rule.onNode(hasSetTextAction() and hasText(label))
+        runCatching { node.performScrollTo() }
+        node.performTextInput(value)
+        rule.waitForIdle()
+    }
+
     private fun clickDesc(desc: String) {
         rule.onNodeWithContentDescription(desc).performClick()
         rule.waitForIdle()
@@ -65,8 +75,14 @@ class ScreenshotTest {
         step("01_onboarding") { settle() }
         step("02_onboarding_2") { click("Avanti") }
         step("03_onboarding_3") { click("Avanti") }
-        step("04_onboarding_profilo") { click("Avanti") }
-        step("05_dopo_onboarding") { click("Inizia"); settle() }
+        step("04_setup_su_di_te") { click("Avanti"); settle() }
+        step("04_setup_dati") { setField("Altezza (cm)", "178"); setField("Peso attuale (kg)", "76"); settle() }
+        step("04_setup_obiettivo") { click("Avanti"); settle() }
+        step("04_setup_attivita") { click("Avanti"); settle() }
+        step("04_setup_sonno") { click("Avanti"); settle() }
+        step("04_setup_chisei") { click("Avanti"); settle() }
+        step("04_setup_risultato") { click("Avanti"); settle() }
+        step("05_dopo_onboarding") { click("Conferma e inizia"); settle() }
         step("06_oggi_senza_dati") { settle() }
         step("07_oggi_demo") {
             click("Prova con dati demo"); settle()
@@ -100,6 +116,10 @@ class ScreenshotTest {
         step("38_coach_chat") { clickDesc("Coach"); settle() }
         step("39_cronologia") { clickDesc("Cronologia chat"); settle() }
         step("40_cronologia_chiusa") { rule.onAllNodesWithText("Nuova chat")[1].performClick(); settle() }
+        step("41_chi_sei") { clickDesc("Impostazioni"); click("Chi sei"); settle() }
+        step("42_chi_sei_indietro") { clickDesc("Indietro"); settle() }
+        step("43_imposta_obiettivi") { click("Imposta obiettivi"); settle() }
+        step("44_imposta_indietro") { clickDesc("Indietro"); settle() }
         step("31_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
         File(dir, "failures.txt").writeText(failures.joinToString("\n"))
         assertTrue("Passi falliti:\n" + failures.joinToString("\n"), failures.isEmpty())
