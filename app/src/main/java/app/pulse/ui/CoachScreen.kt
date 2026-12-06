@@ -50,7 +50,8 @@ private val suggestions = listOf(
 )
 
 @Composable
-fun CoachScreen(vm: MainViewModel) {
+fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
+    var drawer by remember { mutableStateOf(false) }
     @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -60,7 +61,9 @@ fun CoachScreen(vm: MainViewModel) {
         if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.lastIndex)
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        ChatHeader(vm) { drawer = true }
         if (!hasKey) {
             PCard(Modifier.padding(16.dp)) {
                 Text("Serve una chiave Gemini (gratuita)", color = C.text, fontSize = 15.sp)
@@ -180,6 +183,8 @@ fun CoachScreen(vm: MainViewModel) {
                 Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.onAccent)
             }
         }
+    }
+    ChatDrawer(vm, drawer, { drawer = false }, onOpenCoachSettings)
     }
 }
 

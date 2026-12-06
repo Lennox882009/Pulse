@@ -152,6 +152,13 @@ object CoachActions {
             doneText = "Limiti aggiornati ✓",
         ),
         ActionSpec(
+            "CHAT", "Conversazione", "Applica",
+            listOf(ActionField("azione", "Azione (nuova, rinomina)", numeric = false), ActionField("titolo", "Titolo", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> if (f["azione"]?.lowercase() == "rinomina") "Rinomina: ${f["titolo"] ?: "?"}" else "Nuova chat" },
+            doneText = "Fatto ✓",
+        ),
+        ActionSpec(
             "TEMA", "Aspetto", "Applica",
             listOf(
                 ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),

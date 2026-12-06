@@ -255,8 +255,10 @@ interface WeightDao {
         DailyMetricsEntity::class,
         WorkoutEntity::class,
         SleepStageEntity::class,
+        ChatThread::class,
+        ChatMessageRow::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -266,6 +268,7 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun intakeDao(): IntakeDao
     abstract fun weightDao(): WeightDao
     abstract fun ratingDao(): RatingDao
+    abstract fun chatDao(): ChatDao
 }
 
 internal object PulseDatabaseProvider {
@@ -273,7 +276,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
             .also { instance = it }
     }
@@ -285,6 +288,18 @@ internal object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS chat_threads (id INTEGER NOT NULL PRIMARY KEY, title TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_chat_threads_updatedAt ON chat_threads(updatedAt)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, threadId INTEGER NOT NULL, pos INTEGER NOT NULL, " +
+                    "role TEXT NOT NULL, text TEXT NOT NULL, error INTEGER NOT NULL, actionsJson TEXT NOT NULL, modelLabel TEXT, modelId TEXT)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_chat_messages_threadId ON chat_messages(threadId)")
         }
     }
 
