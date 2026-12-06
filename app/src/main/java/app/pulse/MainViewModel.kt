@@ -129,8 +129,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var accentKey by mutableStateOf(prefs.accentKey)
         private set
     var onboardingDone by mutableStateOf(prefs.onboardingDone)
-    var setupDone by mutableStateOf(prefs.setupDone)
         private set
+    var setupDone by mutableStateOf(prefs.setupDone)
         private set
     /** Giorno mostrato nelle schede; null = oggi. */
     var selectedDate by mutableStateOf<LocalDate?>(null)
