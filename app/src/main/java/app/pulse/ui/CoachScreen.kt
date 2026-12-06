@@ -19,6 +19,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +62,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     val hasKey = vm.prefs.geminiKey.isNotBlank()
 
     // Quando si apre la tastiera la chat si accorcia: porta in vista la parte più bassa, cioè l'ultimo messaggio.
-    val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
     LaunchedEffect(imeBottom) {
         if (imeBottom > 0 && vm.chat.isNotEmpty()) {
             listState.scrollToItem(vm.chat.lastIndex)
