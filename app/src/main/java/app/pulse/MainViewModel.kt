@@ -25,6 +25,9 @@ import app.pulse.data.DayMetrics
 import app.pulse.data.DemoData
 import app.pulse.data.FoodEntry
 import app.pulse.data.ApiKeyEntry
+import app.pulse.data.ChatHistory
+import app.pulse.data.ChatStore
+import app.pulse.data.ChatThread
 import app.pulse.data.CoachEngine
 import app.pulse.data.CoachOutcome
 import app.pulse.data.GeminiClient
@@ -63,6 +66,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
     private val ratingStore = RatingStore(app)
+    private val chatStore = ChatStore(app)
     val usageStore = UsageStore(app)
     private val engine = CoachEngine(prefs, usageStore)
     private val sleepHistoryStore = SleepHistoryStore(app)
@@ -132,6 +136,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var usageRev by mutableStateOf(0)
         private set
     val chat = mutableStateListOf<ChatMessage>()
+    /** Conversazioni salvate, la più recente per prima. */
+    var threads by mutableStateOf<List<ChatThread>>(emptyList())
+        private set
+    var currentThreadId by mutableStateOf<Long?>(null)
+        private set
+    var currentTitle by mutableStateOf("Nuova chat")
+        private set
+    /** Id delle conversazioni che contengono il testo cercato (null = nessuna ricerca). */
+    var chatSearchHits by mutableStateOf<Set<Long>?>(null)
+        private set
     /** Acqua e caffeina degli ultimi 30 giorni, e storico del peso. */
     var intake by mutableStateOf<List<app.pulse.data.IntakeEntry>>(emptyList())
         private set
@@ -171,6 +185,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             bodyStore.observeWeights().collect { weights = it }
         }
         viewModelScope.launch { ratingStore.observeWorkout().collect { workoutRatings = it } }
+        viewModelScope.launch { chatStore.observeThreads().collect { threads = it } }
+        viewModelScope.launch {
+            // Riapre l'ultima conversazione, così la chat non riparte da zero a ogni avvio.
+            chatStore.latest()?.let { t ->
+                if (chat.isEmpty() && currentThreadId == null) {
+                    chat.addAll(chatStore.load(t.id))
+                    currentThreadId = t.id
+                    currentTitle = t.title
+                }
+            }
+        }
         viewModelScope.launch { ratingStore.observeMorning().collect { morningRatings = it } }
         viewModelScope.launch {
             try {
@@ -616,7 +641,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00"}]]""")
-            appendLine("""- Modelli del Coach (scelta automatica, ordine di priorità, id): [[MODELLI {"automatica":"si","ordine":"id1,id2,id3"}]]; limiti di un modello: [[LIMITI_MODELLO {"modello":"id","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Le chiavi API non si possono cambiare dal coach.""")
+            appendLine("""- Modelli del Coach (scelta automatica, ordine di priorità, id): [[MODELLI {"automatica":"si","ordine":"id1,id2,id3"}]]; limiti di un modello: [[LIMITI_MODELLO {"modello":"id","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
@@ -671,6 +696,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = text.trim()
         if (t.isEmpty() || sending) return
         chat.add(ChatMessage("user", t))
+        persistChat()
         answer(RequestClass.isComplex(t))
     }
 
@@ -691,6 +717,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is CoachOutcome.Failure -> chat.add(ChatMessage("model", outcome.message, error = true))
             }
             sending = false
+            persistChat()
+        }
+    }
+
+    /** Salva la conversazione attuale (la crea al primo messaggio, con il titolo preso dalla prima domanda). */
+    private fun persistChat() {
+        val snapshot = chat.toList()
+        val existing = currentThreadId
+        if (snapshot.isEmpty()) {
+            if (existing != null) viewModelScope.launch { chatStore.delete(existing) }
+            currentThreadId = null
+            currentTitle = "Nuova chat"
+            return
+        }
+        val now = System.currentTimeMillis()
+        val id = existing ?: now
+        val title = if (existing != null) currentTitle else ChatHistory.titleFrom(snapshot.firstOrNull { it.role == "user" }?.text ?: "")
+        val created = threads.firstOrNull { it.id == id }?.createdAt ?: now
+        currentThreadId = id
+        currentTitle = title
+        viewModelScope.launch { chatStore.save(ChatThread(id, title, created, now), snapshot) }
+    }
+
+    fun newChat() {
+        if (sending) return
+        chat.clear()
+        currentThreadId = null
+        currentTitle = "Nuova chat"
+    }
+
+    fun openThread(id: Long) {
+        if (sending || id == currentThreadId) return
+        viewModelScope.launch {
+            val msgs = chatStore.load(id)
+            chat.clear()
+            chat.addAll(msgs)
+            currentThreadId = id
+            currentTitle = threads.firstOrNull { it.id == id }?.title ?: "Chat"
+        }
+    }
+
+    fun renameThread(id: Long, title: String) {
+        val t = title.trim().take(80)
+        if (t.isEmpty()) return
+        if (id == currentThreadId) currentTitle = t
+        viewModelScope.launch { chatStore.rename(id, t) }
+    }
+
+    fun deleteThread(id: Long) {
+        if (sending && id == currentThreadId) return
+        if (id == currentThreadId) {
+            chat.clear()
+            currentThreadId = null
+            currentTitle = "Nuova chat"
+        }
+        viewModelScope.launch { chatStore.delete(id) }
+    }
+
+    fun searchChats(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            chatSearchHits = null
+            return
+        }
+        viewModelScope.launch {
+            val byText = chatStore.search(q)
+            val byTitle = threads.filter { it.title.contains(q, ignoreCase = true) }.map { it.id }
+            chatSearchHits = byText + byTitle
         }
     }
 
@@ -802,6 +896,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 true
             }
+            "CHAT" -> {
+                when (text("azione")?.lowercase()) {
+                    "rinomina" -> text("titolo")?.let { t -> currentThreadId?.let { renameThread(it, t) } }
+                    else -> if (!sending) { persistChat(); newChat() }
+                }
+                true
+            }
             "LIMITI_MODELLO" -> {
                 val id = text("modello")?.removePrefix("models/")
                 val m = prefs.models.firstOrNull { it.id == id }
@@ -833,9 +934,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (actionIndex !in list.indices) return
         list[actionIndex] = action.copy(saved = true)
         chat[messageIndex] = msg.copy(actions = list)
+        persistChat()
     }
 
     fun clearChat() {
+        val id = currentThreadId
         chat.clear()
+        currentThreadId = null
+        currentTitle = "Nuova chat"
+        if (id != null) viewModelScope.launch { chatStore.delete(id) }
     }
 }

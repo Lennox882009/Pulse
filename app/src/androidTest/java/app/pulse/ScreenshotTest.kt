@@ -97,6 +97,9 @@ class ScreenshotTest {
         step("35_utilizzo") { click("Utilizzo e limiti"); settle() }
         step("36_limiti") { click("Modifica i limiti"); settle() }
         step("37_limiti_indietro") { clickDesc("Indietro"); clickDesc("Indietro"); clickDesc("Indietro"); settle() }
+        step("38_coach_chat") { clickDesc("Coach"); settle() }
+        step("39_cronologia") { clickDesc("Cronologia chat"); settle() }
+        step("40_cronologia_chiusa") { rule.onAllNodesWithText("Nuova chat")[1].performClick(); settle() }
         step("31_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
         File(dir, "failures.txt").writeText(failures.joinToString("\n"))
         assertTrue("Passi falliti:\n" + failures.joinToString("\n"), failures.isEmpty())

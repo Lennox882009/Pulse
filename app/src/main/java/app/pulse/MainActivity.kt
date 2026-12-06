@@ -272,7 +272,7 @@ fun PulseApp(
                             MetricDetailScreen(d, vm, onBack = { detailName = null })
                         }
                     } else {
-                        MainTabs(vm, tab, requestPermissions) { detailName = it.name }
+                        MainTabs(vm, tab, requestPermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
                     }
                 }
             }
@@ -297,6 +297,7 @@ private fun MainTabs(
     vm: MainViewModel,
     tab: Int,
     requestPermissions: () -> Unit,
+    onOpenCoachSettings: () -> Unit,
     onOpenDetail: (TrendMetric) -> Unit,
 ) {
     androidx.compose.animation.AnimatedContent(
@@ -313,7 +314,7 @@ private fun MainTabs(
             1 -> SleepScreen(vm, requestPermissions, onOpenDetail)
             2 -> WorkoutsScreen(vm, requestPermissions)
             3 -> NutritionScreen(vm)
-            else -> CoachScreen(vm)
+            else -> CoachScreen(vm, onOpenCoachSettings)
         }
     }
 }
