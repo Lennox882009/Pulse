@@ -834,6 +834,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val t = text.trim()
         if (t.isEmpty() || sending) return
+        editingIndex?.let { truncateFrom(it) }
+        editingIndex = null
         chat.add(ChatMessage("user", t))
         persistChat()
         answer(RequestClass.isComplex(t))
@@ -891,6 +893,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newChat() {
         if (sending) return
+        editingIndex = null
         chat.clear()
         currentThreadId = null
         currentTitle = "Nuova chat"
@@ -898,6 +901,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openThread(id: Long) {
         if (sending || id == currentThreadId) return
+        editingIndex = null
         viewModelScope.launch {
             val msgs = chatStore.load(id)
             chat.clear()
@@ -947,16 +951,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Riscrive l'ultima risposta; con [best] usa il modello migliore tra quelli disponibili. */
     fun regenerate(best: Boolean = false) {
         if (sending) return
+        editingIndex = null
         dropTrailingAnswer()
         val lastUser = chat.lastOrNull() ?: return
         answer(best || RequestClass.isComplex(lastUser.text))
     }
 
-    /** Toglie l'ultima domanda e la sua risposta e restituisce il testo da modificare. */
-    fun editLastQuestion(): String? {
+    /** Indice (in [chat]) della domanda che si sta modificando; null se non si sta modificando nulla. */
+    var editingIndex by mutableStateOf<Int?>(null)
+        private set
+
+    /** Comincia a modificare l'ultima domanda: la chat resta com'è e il testo va nella casella. */
+    fun startEdit(): String? {
         if (sending) return null
-        dropTrailingAnswer()
-        return chat.removeLastOrNull()?.takeIf { it.role == "user" }?.text
+        val i = chat.indexOfLast { it.role == "user" }
+        if (i < 0) return null
+        editingIndex = i
+        return chat[i].text
+    }
+
+    fun cancelEdit() {
+        editingIndex = null
+    }
+
+    /** Toglie dalla chat il messaggio dall'indice dato in poi (annullando ciò che il Coach aveva salvato da solo). */
+    private fun truncateFrom(index: Int) {
+        while (chat.size > index) {
+            val m = chat.removeAt(chat.lastIndex)
+            if (m.role == "model") m.actions.forEach { if (app.pulse.data.CoachActions.specs[it.tag]?.auto == true) undoAutoAction(it) }
+        }
     }
 
     /**

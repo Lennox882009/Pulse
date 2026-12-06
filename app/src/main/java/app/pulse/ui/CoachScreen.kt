@@ -19,6 +19,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +61,14 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     val listState = rememberLazyListState()
     val hasKey = vm.prefs.geminiKey.isNotBlank()
 
+    // Quando si apre la tastiera la chat si accorcia: porta in vista la parte più bassa, cioè l'ultimo messaggio.
+    val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    LaunchedEffect(imeBottom) {
+        if (imeBottom > 0 && vm.chat.isNotEmpty()) {
+            listState.scrollToItem(vm.chat.lastIndex)
+            listState.scrollBy(1_000_000f)
+        }
+    }
     LaunchedEffect(vm.chat.size, vm.sending) {
         if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.lastIndex)
     }
@@ -145,11 +156,11 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                                 msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Text("Rigenera", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { vm.regenerate(false) }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                        modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate(false) }.padding(horizontal = 4.dp, vertical = 6.dp))
                                     Text("Modifica", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { vm.editLastQuestion()?.let { input = it } }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                        modifier = Modifier.clickable { vm.startEdit()?.let { input = it } }.padding(horizontal = 4.dp, vertical = 6.dp))
                                     if (showBest) Text("Modello migliore", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { vm.regenerate(true) }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                        modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate(true) }.padding(horizontal = 4.dp, vertical = 6.dp))
                                 }
                             }
                         } else if (!mine && !msg.error) {
@@ -160,6 +171,15 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 if (vm.sending) {
                     item { Text("Il coach sta scrivendo...", color = C.dim, fontSize = 13.sp) }
                 }
+            }
+        }
+        if (vm.editingIndex != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Modifica del messaggio", color = C.accent, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { vm.cancelEdit(); input = "" }) { Text("Annulla", color = C.dim) }
             }
         }
         Row(
