@@ -20,7 +20,7 @@ class GoalCalcTest {
     @Test fun maintainEqualsTdee() {
         val r = GoalCalc.compute(man)
         val tdee = 1780 * 1.35 + 3 * 300 / 7.0
-        assertEquals(tdee.toInt(), r.tdee, 1)
+        assertTrue(kotlin.math.abs(tdee - r.tdee) <= 1.0)
         assertTrue(kotlin.math.abs(r.kcal - r.tdee) <= 3)
         assertEquals(80f, r.targetKg, 0.01f)
     }
