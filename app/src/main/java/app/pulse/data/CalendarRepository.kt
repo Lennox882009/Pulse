@@ -42,13 +42,12 @@ class CalendarRepository(context: Context) {
     suspend fun calendars(): List<DeviceCalendar> = withContext(Dispatchers.IO) {
         if (!hasReadPermission()) return@withContext emptyList()
         val out = mutableListOf<DeviceCalendar>()
-        val c = CalendarContract.Calendars
         appContext.contentResolver.query(
-            c.CONTENT_URI,
-            arrayOf(c._ID, c.ACCOUNT_NAME, c.CALENDAR_DISPLAY_NAME, c.CALENDAR_COLOR, c.CALENDAR_ACCESS_LEVEL),
-            "${c.SYNC_EVENTS} = 1",
+            CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL),
+            "${CalendarContract.Calendars.SYNC_EVENTS} = 1",
             null,
-            "${c.ACCOUNT_NAME} ASC, ${c.CALENDAR_DISPLAY_NAME} ASC",
+            "${CalendarContract.Calendars.ACCOUNT_NAME} ASC, ${CalendarContract.Calendars.CALENDAR_DISPLAY_NAME} ASC",
         )?.use { cur ->
             while (cur.moveToNext()) {
                 out += DeviceCalendar(
@@ -71,15 +70,14 @@ class CalendarRepository(context: Context) {
             .appendPath(from.toString())
             .appendPath(to.toString())
             .build()
-        val i = CalendarContract.Instances
-        val selection = ids?.joinToString(",", prefix = "${i.CALENDAR_ID} IN (", postfix = ")")
+        val selection = ids?.joinToString(",", prefix = "${CalendarContract.Instances.CALENDAR_ID} IN (", postfix = ")")
         val events = mutableListOf<CalendarEvent>()
         appContext.contentResolver.query(
             uri,
-            arrayOf(i.TITLE, i.BEGIN, i.END, i.ALL_DAY, i.CALENDAR_DISPLAY_NAME),
+            arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_DISPLAY_NAME),
             selection,
             null,
-            "${i.BEGIN} ASC",
+            "${CalendarContract.Instances.BEGIN} ASC",
         )?.use { cur ->
             while (cur.moveToNext() && events.size < limit) {
                 events += CalendarEvent(
