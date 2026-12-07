@@ -108,13 +108,13 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
         SmallLabel("LIVELLI E MODELLI")
         Text(
             "Con lo slider sopra la chat scegli tu il livello. Se i modelli del livello finiscono Pulse passa in silenzio al successivo, " +
-                "e riprova quello esaurito dal giorno dopo. Il Pro non parte mai da solo.",
+                "e riprova quello esaurito dal giorno dopo. Il Pro non parte mai da solo: lo scegli tu con lo slider e resta finché non lo cambi.",
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
         )
         val tierHelp = listOf(
             "Per le risposte di tutti i giorni. Se esaurito prova anche il livello Normale.",
             "Per le richieste difficili sui tuoi dati. Se esaurito scende al Veloce.",
-            "Solo su richiesta, per un messaggio alla volta. Se esaurito scende al Normale e poi al Veloce.",
+            "Solo quando lo scegli tu. Se esaurito scende al Normale e poi al Veloce.",
         )
         Tier.names.indices.forEach { t ->
             val inTier = models.filter { it.tier == t }

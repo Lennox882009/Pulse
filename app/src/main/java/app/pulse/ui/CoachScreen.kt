@@ -332,9 +332,9 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
         }
     }
     if (levelAsk) {
-        fun go(raise: Boolean) {
+        fun go(to: Int?) {
             if (dontAsk) vm.setLevelSuggestion(false)
-            if (raise) vm.chooseLevel(Tier.NORMAL)
+            if (to != null) vm.chooseLevel(to)
             levelAsk = false
             dontAsk = false
             vm.send(input)
@@ -345,15 +345,20 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
             title = { Text("Richiesta impegnativa") },
             text = {
                 Column {
-                    Text("Questa domanda sembra complessa. Con il livello Normale i modelli Flash ragionano meglio sui tuoi dati, ma rispondono un po' più piano. Vuoi passare a Normale?")
+                    Text("Questa domanda sembra complessa. Con Normale i modelli Flash ragionano meglio sui tuoi dati, con Pro (Hydrogen) ancora meglio ma è il più lento e ha pochi messaggi al giorno. Il livello scelto resta finché non lo cambi tu.")
                     Row(Modifier.fillMaxWidth().clickable { dontAsk = !dontAsk }.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Checkbox(checked = dontAsk, onCheckedChange = { dontAsk = it })
                         Text("Non chiedermelo più", fontSize = 14.sp)
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { go(true) }) { Text("Passa a Normale") } },
-            dismissButton = { TextButton(onClick = { go(false) }) { Text("Invia comunque") } },
+            confirmButton = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { go(Tier.PRO) }) { Text("Passa a Pro") }
+                    TextButton(onClick = { go(Tier.NORMAL) }) { Text("Passa a Normale") }
+                    TextButton(onClick = { go(null) }) { Text("Invia comunque") }
+                }
+            },
         )
     }
     if (photoWarning) AlertDialog(
@@ -467,7 +472,7 @@ private fun ActionEditSheet(action: CoachAction, spec: ActionSpec, onDismiss: ()
     }
 }
 
-/** Slider a tre posizioni sopra la casella dei messaggi: Veloce, Normale e Pro (il Pro vale per un solo messaggio). */
+/** Slider a tre posizioni sopra la casella dei messaggi: Veloce, Normale e Pro. */
 @Composable
 internal fun LevelSlider(level: Int, onChange: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -485,6 +490,5 @@ internal fun LevelSlider(level: Int, onChange: (Int) -> Unit) {
                 }
             }
         }
-        if (level == Tier.PRO) Text("Pro vale per il prossimo messaggio, poi si torna al livello di prima.", color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
     }
 }

@@ -280,10 +280,10 @@ class Prefs(context: Context) {
     /** Il modello in cima all'elenco. */
     val geminiModel: String get() = models.firstOrNull()?.id ?: ModelCatalog.defaults.first().id
 
-    /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale. Il Pro vale per un solo messaggio e non si salva. */
+    /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale, 2 Pro. Resta quello finché non lo cambi tu. */
     var coachLevel: Int
-        get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.NORMAL)
-        set(v) = sp.edit().putInt("coachLevel", v.coerceIn(Tier.FAST, Tier.NORMAL)).apply()
+        get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.PRO)
+        set(v) = sp.edit().putInt("coachLevel", v.coerceIn(Tier.FAST, Tier.PRO)).apply()
 
     /** Prima dell'invio, in Veloce, suggerisce il livello Normale se la richiesta sembra difficile. */
     var levelSuggestion: Boolean
