@@ -19,6 +19,7 @@ data class CalendarEvent(
     val allDay: Boolean,
     val endMillis: Long = startMillis,
     val calendarName: String = "",
+    val id: Long = 0,
 )
 
 /** Un calendario presente sul telefono (di un account Google o altro). */
@@ -74,7 +75,7 @@ class CalendarRepository(context: Context) {
         val events = mutableListOf<CalendarEvent>()
         appContext.contentResolver.query(
             uri,
-            arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_DISPLAY_NAME),
+            arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.EVENT_ID),
             selection,
             null,
             "${CalendarContract.Instances.BEGIN} ASC",
@@ -86,10 +87,73 @@ class CalendarRepository(context: Context) {
                     endMillis = cur.getLong(2),
                     allDay = cur.getInt(3) != 0,
                     calendarName = cur.getString(4).orEmpty(),
+                    id = cur.getLong(5),
                 )
             }
         }
         events
+    }
+
+    fun hasWritePermission(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    /** Crea un evento nel calendario scelto; restituisce il suo id, o null se non è riuscito. */
+    suspend fun createEvent(calendarId: Long, e: PlannedEvent, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long? = withContext(Dispatchers.IO) {
+        if (!hasWritePermission()) return@withContext null
+        val start = e.start.atZone(zone).toInstant().toEpochMilli()
+        val values = android.content.ContentValues().apply {
+            put(CalendarContract.Events.CALENDAR_ID, calendarId)
+            put(CalendarContract.Events.TITLE, e.title)
+            put(CalendarContract.Events.DESCRIPTION, "Creato da Pulse")
+            put(CalendarContract.Events.DTSTART, start)
+            put(CalendarContract.Events.DTEND, start + e.minutes * 60_000L)
+            put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
+            e.format?.color?.let { put(CalendarContract.Events.EVENT_COLOR, it) }
+            put(CalendarContract.Events.HAS_ALARM, if ((e.format?.reminderMin ?: 0) > 0) 1 else 0)
+        }
+        val uri = appContext.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return@withContext null
+        val id = android.content.ContentUris.parseId(uri)
+        val reminder = e.format?.reminderMin ?: 0
+        if (reminder > 0) {
+            val r = android.content.ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, id)
+                put(CalendarContract.Reminders.MINUTES, reminder)
+                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+            }
+            runCatching { appContext.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, r) }
+        }
+        id
+    }
+
+    /** Sposta o rinomina un evento già presente; i campi nulli restano invariati. */
+    suspend fun updateEvent(id: Long, title: String?, start: java.time.LocalDateTime?, minutes: Int?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean = withContext(Dispatchers.IO) {
+        if (!hasWritePermission()) return@withContext false
+        val uri = android.content.ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)
+        var oldStart = 0L
+        var oldEnd = 0L
+        var found = false
+        appContext.contentResolver.query(uri, arrayOf(CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND), null, null, null)?.use {
+            if (it.moveToFirst()) {
+                oldStart = it.getLong(0)
+                oldEnd = it.getLong(1)
+                found = true
+            }
+        }
+        if (!found) return@withContext false
+        val newStart = start?.atZone(zone)?.toInstant()?.toEpochMilli() ?: oldStart
+        val length = minutes?.let { it * 60_000L } ?: (oldEnd - oldStart).coerceAtLeast(5 * 60_000L)
+        val values = android.content.ContentValues().apply {
+            title?.let { put(CalendarContract.Events.TITLE, it) }
+            put(CalendarContract.Events.DTSTART, newStart)
+            put(CalendarContract.Events.DTEND, newStart + length)
+            put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
+        }
+        appContext.contentResolver.update(uri, values, null, null) > 0
+    }
+
+    suspend fun deleteEvent(id: Long): Boolean = withContext(Dispatchers.IO) {
+        if (!hasWritePermission()) return@withContext false
+        appContext.contentResolver.delete(android.content.ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) > 0
     }
 
     suspend fun upcomingEvents(ids: Set<Long>?): List<CalendarEvent> {
@@ -109,7 +173,7 @@ object CalendarAgenda {
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ITALIAN)
 
     /** Una riga per giorno, per esempio "ven 11/12: 18:00-19:30 Basket (Personale); tutto il giorno Ferie". */
-    fun format(events: List<CalendarEvent>, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun format(events: List<CalendarEvent>, zone: ZoneId = ZoneId.systemDefault(), owned: Set<Long> = emptySet()): String {
         if (events.isEmpty()) return ""
         return events.sortedBy { it.startMillis }
             .groupBy { Instant.ofEpochMilli(it.startMillis).atZone(zone).toLocalDate() }
@@ -121,7 +185,7 @@ object CalendarAgenda {
                         val end = Instant.ofEpochMilli(e.endMillis).atZone(zone)
                         timeFmt.format(s) + (if (e.endMillis > e.startMillis) "-" + timeFmt.format(end) else "")
                     }
-                    "$when_ ${e.title}" + (if (e.calendarName.isNotBlank()) " (${e.calendarName})" else "")
+                    "$when_ ${e.title}" + (if (e.calendarName.isNotBlank()) " (${e.calendarName})" else "") + (if (e.id in owned) " [evento di Pulse, id ${e.id}]" else "")
                 }
             }
     }

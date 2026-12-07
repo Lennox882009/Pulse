@@ -153,7 +153,7 @@ fun PulseApp(
         PermissionController.createRequestPermissionResultContract(),
     ) { vm.startHistoryImport() }
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
+        ActivityResultContracts.RequestMultiplePermissions(),
     ) { vm.refresh() }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -244,7 +244,7 @@ fun PulseApp(
                     onOpen = { settingsPage = it },
                     onDone = { showSettings = false; settingsPage = null },
                     onRequestCalendarPermission = {
-                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        calendarPermissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                     },
                     onRequestNotificationPermission = { askNotifications() },
                     onRequestHistoryPermission = {
