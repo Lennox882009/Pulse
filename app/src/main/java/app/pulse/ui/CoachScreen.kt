@@ -58,11 +58,22 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.pulse.data.ImageUtil
 import java.io.File
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.SolidColor
 import app.pulse.data.ActionSpec
 import app.pulse.data.CoachAction
 import app.pulse.data.CoachActions
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
+
+/** Icona del microfono (non c'è nel set base delle icone). */
+private val MicIcon: ImageVector by lazy {
+    ImageVector.Builder("Mic", 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = addPathNodes("M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3z M17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
 
 private val suggestions = listOf(
     "Come sto oggi?",
@@ -90,6 +101,19 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", File.createTempFile("foto", ".jpg", dir))
         cameraUri = uri
         camera.launch(uri)
+    }
+    val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val said = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (said.isNotEmpty()) input = if (input.isBlank()) said else input.trimEnd() + " " + said
+    }
+    fun startDictation() {
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "it-IT")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Parla con il coach")
+        try { dictation.launch(intent) } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Questo telefono non ha un riconoscimento vocale.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchCamera() }
 
@@ -277,6 +301,9 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 placeholder = { Text("Scrivi un messaggio") },
                 maxLines = 4,
             )
+            IconButton(onClick = { startDictation() }, modifier = Modifier.padding(start = 4.dp)) {
+                Icon(MicIcon, contentDescription = "Detta a voce", tint = C.accent)
+            }
             IconButton(
                 onClick = {
                     vm.send(input)
