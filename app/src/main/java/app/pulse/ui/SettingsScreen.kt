@@ -395,9 +395,12 @@ private fun CalibrationPage(vm: MainViewModel) {
 private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> Unit) {
     val p = vm.prefs
     var on by remember { mutableStateOf(p.calendarEnabled) }
+    val rev = vm.settingsRev
+    val cals by androidx.compose.runtime.produceState(emptyList<app.pulse.data.DeviceCalendar>(), on, vm.calendarStatus, rev) { value = vm.deviceCalendars() }
+    var read by remember(cals) { mutableStateOf(p.calendarReadIds) }
     PageColumn {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Mostra i prossimi eventi", color = C.text, modifier = Modifier.weight(1f))
+            Text("Usa il calendario", color = C.text, modifier = Modifier.weight(1f))
             Switch(checked = on, onCheckedChange = {
                 on = it
                 vm.setCalendar(it)
@@ -405,10 +408,36 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
             })
         }
         Text(
-            "Se attivi questa opzione, Pulse chiederà il permesso di sola lettura e mostrerà fino a 10 eventi delle prossime 24 ore. Non modifica né invia il calendario.",
+            "Pulse legge gli impegni dai calendari che scegli qui sotto: li mostra in Oggi (prossime 24 ore) e li dà al Coach (prossimi 7 giorni, e altri periodi se glieli chiedi). Per ora non modifica né invia nulla.",
             color = C.dim,
             fontSize = 12.sp,
         )
+        if (on && cals.isNotEmpty()) {
+            SectionTitle("Calendari da leggere")
+            val allIds = cals.map { it.id }.toSet()
+            cals.groupBy { it.account }.forEach { (account, list) ->
+                Text(account.ifBlank { "Sul telefono" }, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                list.forEach { c ->
+                    val checked = read?.contains(c.id) ?: true
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            val now = (read ?: allIds).let { if (c.id in it) it - c.id else it + c.id }
+                            val stored = if (now == allIds) null else now
+                            read = stored
+                            vm.setCalendarRead(stored)
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
+                        Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(c.color)))
+                        Text(c.name, color = C.text, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp))
+                    }
+                }
+            }
+            Text("Se non ne spunti nessuno, il Coach non vede il calendario.", color = C.dim, fontSize = 12.sp)
+        } else if (on && vm.hasCalendarPermission()) {
+            Text("Non trovo calendari sincronizzati su questo telefono.", color = C.dim, fontSize = 13.sp)
+        }
     }
 }
 

@@ -22,6 +22,7 @@ sealed class LiveEvent {
 /** Messaggi dell'API Live (WebSocket): costruzione e lettura, senza rete né audio, così si prova con i test. */
 object LiveProtocol {
     const val ACTION_TOOL = "proponi_azione"
+    const val CALENDAR_TOOL = "leggi_calendario"
     const val IN_RATE = 16000
     const val OUT_RATE = 24000
 
@@ -55,12 +56,24 @@ object LiveProtocol {
                     )
                     .put("required", JSONArray().put("tag").put("campi")),
             )
+        val calendar = JSONObject()
+            .put("name", CALENDAR_TOOL)
+            .put("description", "Legge gli impegni del calendario dell'utente in un periodo, oltre ai 7 giorni che già conosci.")
+            .put(
+                "parameters",
+                JSONObject().put("type", "OBJECT").put(
+                    "properties",
+                    JSONObject()
+                        .put("da", JSONObject().put("type", "STRING").put("description", "Primo giorno, formato AAAA-MM-GG"))
+                        .put("a", JSONObject().put("type", "STRING").put("description", "Ultimo giorno, formato AAAA-MM-GG, al massimo 120 giorni dopo")),
+                ),
+            )
         val resume = JSONObject().also { if (!handle.isNullOrEmpty()) it.put("handle", handle) }
         val setup = JSONObject()
             .put("model", "models/" + model.removePrefix("models/"))
             .put("generationConfig", gen)
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(action))))
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(action).put(calendar))))
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
             .put("sessionResumption", resume)

@@ -237,6 +237,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hasCalendarPermission(): Boolean = calendarRepository.hasReadPermission()
 
+    /** Calendari presenti sul telefono (vuoto senza permesso). */
+    suspend fun deviceCalendars(): List<app.pulse.data.DeviceCalendar> = runCatching { calendarRepository.calendars() }.getOrDefault(emptyList())
+
+    fun setCalendarRead(ids: Set<Long>?) {
+        prefs.calendarReadIds = ids
+        settingsRev++
+        refresh()
+    }
+
+    private var agendaText = ""
+    private var calendarNames = ""
+
+    /** Aggiorna ciò che il Coach sa del calendario: i prossimi 7 giorni e i nomi dei calendari. */
+    private suspend fun refreshAgenda() {
+        if (!prefs.calendarEnabled || !calendarRepository.hasReadPermission()) {
+            agendaText = ""
+            calendarNames = ""
+            return
+        }
+        val now = System.currentTimeMillis()
+        agendaText = runCatching {
+            app.pulse.data.CalendarAgenda.format(calendarRepository.events(now, now + 7L * 24 * 3_600_000, prefs.calendarReadIds, 60))
+        }.getOrDefault("")
+        val read = prefs.calendarReadIds
+        calendarNames = deviceCalendars().joinToString(", ") { it.name + if (read != null && it.id !in read) " (non letto)" else "" }
+    }
+
+    /** Testo del calendario per un periodo, da dare al Coach quando lo chiede. */
+    private suspend fun calendarResult(from: java.time.LocalDate, to: java.time.LocalDate): String {
+        if (!prefs.calendarEnabled || !calendarRepository.hasReadPermission()) {
+            return "Il calendario non è attivo o manca il permesso: dillo all'utente (Impostazioni → Calendario)."
+        }
+        val zone = java.time.ZoneId.systemDefault()
+        val start = from.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return runCatching {
+            app.pulse.data.CalendarAgenda.format(calendarRepository.events(start, end, prefs.calendarReadIds, 80))
+                .ifBlank { "Nessun impegno in questo periodo." }
+        }.getOrElse { "Non riesco a leggere il calendario." }
+    }
+
     private suspend fun refreshCalendar() {
         if (!prefs.calendarEnabled) {
             upcomingEvents = emptyList()
@@ -249,7 +290,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         try {
-            upcomingEvents = calendarRepository.upcomingEvents()
+            upcomingEvents = calendarRepository.upcomingEvents(prefs.calendarReadIds)
             calendarStatus = if (upcomingEvents.isEmpty()) "Nessun evento nelle prossime 24 ore." else ""
         } catch (_: Exception) {
             upcomingEvents = emptyList()
@@ -837,6 +878,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             appendLine("- Obiettivi: sonno ${prefs.sleepTargetH} h, proteine ${prefs.proteinGoal} g, carboidrati ${prefs.carbsGoal} g, grassi ${prefs.fatGoal} g")
             appendLine("- Alimentazione oggi: ${today.sumOf { it.kcal }} kcal (obiettivo ${prefs.kcalGoal}), proteine ${today.sumOf { it.protein }} g, carboidrati ${today.sumOf { it.carbs }} g, grassi ${today.sumOf { it.fat }} g")
+            if (prefs.calendarEnabled && calendarNames.isNotEmpty()) {
+                appendLine()
+                appendLine("CALENDARIO (impegni dei prossimi 7 giorni nei calendari letti; calendari sul telefono: $calendarNames):")
+                appendLine(agendaText.ifBlank { "- nessun impegno" })
+                appendLine("""Per vedere altri giorni scrivi alla fine del messaggio [[LEGGI_CALENDARIO {"da":"2026-12-20","a":"2026-12-31"}]] (date AAAA-MM-GG, al massimo ${app.pulse.data.CalendarAgenda.MAX_DAYS} giorni): l'app legge il periodo e ti richiama, poi rispondi all'utente senza parlare di questo passaggio.""")
+                appendLine("""Per cambiare quali calendari leggi: [[CALENDARI {"leggi":"Personale, Lavoro"}]] (nomi, oppure "tutti").""")
+            }
         }
     }
 
@@ -855,7 +903,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun answer(complex: Boolean) {
         sending = true
         viewModelScope.launch {
-            val outcome = engine.ask(systemPrompt(), chat.toList(), complex) { usageRev++ }
+            refreshAgenda()
+            var history = chat.toList()
+            var outcome = engine.ask(systemPrompt(), history, complex) { usageRev++ }
+            var loops = 0
+            while (loops < 2) {
+                val ok = outcome as? CoachOutcome.Success ?: break
+                val req = app.pulse.data.CalendarAgenda.findRequest(ok.text, java.time.LocalDate.now()) ?: break
+                loops++
+                val result = calendarResult(req.from, req.to)
+                history = history + ChatMessage("model", req.cleaned.ifBlank { "Controllo il calendario." }) +
+                    ChatMessage("user", "[Calendario dal ${req.from} al ${req.to}]\n$result\n(Risposta automatica dell'app: ora rispondi all'utente, senza chiedere di nuovo il calendario.)")
+                outcome = engine.ask(systemPrompt(), history, complex) { usageRev++ }
+            }
             when (outcome) {
                 is CoachOutcome.Success -> addModelReply(outcome.text, outcome.modelLabel, outcome.modelId)
                 is CoachOutcome.Failure -> chat.add(ChatMessage("model", outcome.message, error = true))
@@ -1055,6 +1115,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             voiceModel = chosen
+            refreshAgenda()
+            if (gen != voiceGen) return@launch
             live = LiveSession(
                 getApplication(), key, chosen.id, voiceSystemPrompt(),
                 onState = { s -> viewModelScope.launch { if (gen == voiceGen) onLiveState(s) } },
@@ -1125,6 +1187,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             is LiveEvent.ToolCall -> {
                 var result = "Azione non riconosciuta."
+                if (e.name == LiveProtocol.CALENDAR_TOOL) {
+                    val (from, to) = app.pulse.data.CalendarAgenda.range(e.args.optString("da"), e.args.optString("a"), java.time.LocalDate.now())
+                    viewModelScope.launch { live?.sendToolResponse(e.id, e.name, calendarResult(from, to)) }
+                    return
+                }
                 if (e.name == LiveProtocol.ACTION_TOOL) {
                     val tag = e.args.optString("tag").trim().uppercase()
                     val marker = LiveProtocol.markerFor(tag, e.args.optString("campi"))
@@ -1169,6 +1236,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("ORA STAI PARLANDO A VOCE:")
         appendLine("- Rispondi come in una telefonata: frasi brevi e naturali, niente elenchi, titoli, simboli o markdown, numeri letti in modo semplice.")
         appendLine("- Non scrivere mai i marcatori [[...]]: per proporre o salvare un'azione chiama la funzione ${LiveProtocol.ACTION_TOOL} con tag e campi (un oggetto JSON con gli stessi campi dei marcatori descritti sopra).")
+        appendLine("- Per vedere altri giorni del calendario chiama la funzione ${LiveProtocol.CALENDAR_TOOL} con da e a (AAAA-MM-GG) invece del marcatore LEGGI_CALENDARIO.")
         appendLine("- Dopo aver proposto una card dillo con una frase (per esempio: te l'ho messa sullo schermo, confermala con un tocco). Se l'azione si salva da sola, dì solo cosa hai segnato.")
     }
 
@@ -1321,6 +1389,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     setModelLimits(m.id, ModelLimits(i("minuto") ?: m.limits.rpm, i("token") ?: m.limits.tpm, i("giorno") ?: m.limits.rpd))
                     true
+                }
+            }
+            "CALENDARI" -> {
+                val v = text("leggi")?.lowercase()
+                if (v == null) false
+                else if (v == "tutti") {
+                    setCalendarRead(null)
+                    true
+                } else {
+                    val names = v.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    val ids = kotlinx.coroutines.runBlocking { deviceCalendars() }
+                        .filter { c -> names.any { n -> c.name.lowercase().contains(n) } }.map { it.id }.toSet()
+                    if (ids.isEmpty()) {
+                        error = "Non trovo quei calendari."
+                        false
+                    } else {
+                        setCalendarRead(ids)
+                        true
+                    }
                 }
             }
             "TEMA" -> {

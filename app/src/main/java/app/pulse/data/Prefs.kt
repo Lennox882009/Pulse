@@ -64,6 +64,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyNudge", true)
         set(v) = sp.edit().putBoolean("notifyNudge", v).apply()
 
+    /** Calendari da leggere (id); null = tutti quelli del telefono. */
+    var calendarReadIds: Set<Long>?
+        get() = sp.getString("calendarReadIds", null)?.let { s -> s.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet() }
+        set(v) = sp.edit().apply { if (v == null) remove("calendarReadIds") else putString("calendarReadIds", v.joinToString(",")) }.apply()
+
     var liveModel: String
         get() = sp.getString("liveModel", "").orEmpty()
         set(v) = sp.edit().putString("liveModel", v).apply()
