@@ -241,7 +241,6 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                                             DropdownMenuItem(text = { Text("Pro (Hydrogen)") }, onClick = { bestMenu = false; if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.PRO) })
                                         }
                                     }
-                                        modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate(true) }.padding(horizontal = 4.dp, vertical = 6.dp))
                                 }
                             }
                         } else if (!mine && !msg.error) {
