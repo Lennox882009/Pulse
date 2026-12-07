@@ -199,6 +199,51 @@ object CoachActions {
             doneText = "Calendari aggiornati ✓",
         ),
         ActionSpec(
+            "CALENDARIO_SCRITTURA", "Calendario dove scrivere", "Applica",
+            listOf(ActionField("scrivi", "Calendario (nome, oppure \"nessuno\")", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Scrivi in: ${f["scrivi"] ?: "?"}" },
+            doneText = "Calendario scelto ✓",
+        ),
+        ActionSpec(
+            "FORMATO_ALLENAMENTO", "Formato di allenamento", "Salva",
+            listOf(
+                ActionField("azione", "Azione (salva o elimina)", numeric = false), ActionField("nome", "Nome", numeric = false),
+                ActionField("parole", "Parole che lo richiamano (separate da virgola)", numeric = false), ActionField("minuti", "Durata (minuti)"),
+                ActionField("promemoria", "Promemoria (minuti prima, 0 = nessuno)"), ActionField("colore", "Colore", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f ->
+                if (f["azione"]?.lowercase() == "elimina") "Elimina: ${f["nome"] ?: "?"}"
+                else listOfNotNull(f["nome"], num(f["minuti"])?.let { "$it min" }, num(f["promemoria"])?.let { if (it == "0") "senza promemoria" else "promemoria $it min" }, num(f["colore"])).joinToString(" · ")
+            },
+            doneText = "Formato salvato ✓",
+        ),
+        ActionSpec(
+            "PIANO_SETTIMANA", "Allenamenti nel calendario", "Aggiungi al calendario",
+            listOf(ActionField("eventi", "Allenamenti (AAAA-MM-GG HH:MM durata nome, separati da |)", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> WeekPlan.summary(WeekPlan.parse(f["eventi"].orEmpty(), WorkoutFormats.live)).ifBlank { "Nessun allenamento valido" } },
+            doneText = "Aggiunti al calendario ✓",
+        ),
+        ActionSpec(
+            "EVENTO_MODIFICA", "Sposta allenamento", "Applica",
+            listOf(
+                ActionField("id", "id", hidden = true), ActionField("titolo", "Titolo", numeric = false), ActionField("data", "Data (AAAA-MM-GG)", numeric = false),
+                ActionField("ora", "Ora (HH:MM)", numeric = false), ActionField("minuti", "Durata (minuti)"),
+            ),
+            onlyPresent = true,
+            summary = { f -> listOfNotNull(f["titolo"], num(f["data"]), num(f["ora"]), num(f["minuti"])?.let { "$it min" }).joinToString(" · ") },
+            doneText = "Evento aggiornato ✓",
+        ),
+        ActionSpec(
+            "EVENTO_ELIMINA", "Elimina allenamento", "Elimina",
+            listOf(ActionField("id", "id", hidden = true), ActionField("titolo", "Titolo", numeric = false, hidden = true)),
+            onlyPresent = true, destructive = true,
+            summary = { f -> f["titolo"] ?: "Evento" },
+            doneText = "Evento eliminato ✓",
+        ),
+        ActionSpec(
             "TEMA", "Aspetto", "Applica",
             listOf(
                 ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),

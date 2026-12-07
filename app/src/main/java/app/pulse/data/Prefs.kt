@@ -69,6 +69,20 @@ class Prefs(context: Context) {
         get() = sp.getString("calendarReadIds", null)?.let { s -> s.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet() }
         set(v) = sp.edit().apply { if (v == null) remove("calendarReadIds") else putString("calendarReadIds", v.joinToString(",")) }.apply()
 
+    /** Calendario dove il Coach può creare eventi; -1 = nessuno. */
+    var calendarWriteId: Long
+        get() = sp.getLong("calendarWriteId", -1L)
+        set(v) = sp.edit().putLong("calendarWriteId", v).apply()
+
+    var workoutFormats: List<WorkoutFormat>
+        get() = WorkoutFormats.fromJson(sp.getString("workoutFormats", null))
+        set(v) = sp.edit().putString("workoutFormats", WorkoutFormats.toJson(v)).apply()
+
+    /** Id degli eventi creati da Pulse: sono i soli che il Coach può spostare o eliminare. */
+    var pulseEventIds: Set<Long>
+        get() = sp.getString("pulseEventIds", "").orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+        set(v) = sp.edit().putString("pulseEventIds", v.joinToString(",")).apply()
+
     var liveModel: String
         get() = sp.getString("liveModel", "").orEmpty()
         set(v) = sp.edit().putString("liveModel", v).apply()

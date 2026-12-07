@@ -189,7 +189,7 @@ private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             CategoryRow(Color(0xFF8B92FF), "Coach AI", (p.models.firstOrNull()?.label ?: "—") + " · " + p.keyEntries.size.let { if (it == 0) "nessuna chiave" else if (it == 1) "1 chiave" else "$it chiavi" }) { onOpen("coach") }
             CategoryDivider()
-            CategoryRow(Color(0xFF3AA8C9), "Calendario", if (p.calendarEnabled) "Attivo, sola lettura" else "Disattivato") { onOpen("calendar") }
+            CategoryRow(Color(0xFF3AA8C9), "Calendario", if (p.calendarEnabled) "Attivo" else "Disattivato") { onOpen("calendar") }
             CategoryDivider()
             CategoryRow(
                 Color(0xFF6C7A89), "Dati e permessi",
@@ -408,7 +408,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
             })
         }
         Text(
-            "Pulse legge gli impegni dai calendari che scegli qui sotto: li mostra in Oggi (prossime 24 ore) e li dà al Coach (prossimi 7 giorni, e altri periodi se glieli chiedi). Per ora non modifica né invia nulla.",
+            "Pulse legge gli impegni dai calendari che scegli qui sotto: li mostra in Oggi (prossime 24 ore) e li dà al Coach (prossimi 7 giorni, e altri periodi se glieli chiedi). Può anche aggiungere allenamenti, ma solo nel calendario che scegli e solo dopo la tua conferma.",
             color = C.dim,
             fontSize = 12.sp,
         )
@@ -435,6 +435,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
                 }
             }
             Text("Se non ne spunti nessuno, il Coach non vede il calendario.", color = C.dim, fontSize = 12.sp)
+            CalendarWriteSection(vm, onRequestCalendarPermission)
         } else if (on && vm.hasCalendarPermission()) {
             Text("Non trovo calendari sincronizzati su questo telefono.", color = C.dim, fontSize = 13.sp)
         }

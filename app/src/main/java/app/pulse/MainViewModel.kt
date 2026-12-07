@@ -246,6 +246,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    fun hasCalendarWritePermission(): Boolean = calendarRepository.hasWritePermission()
+
+    fun setCalendarWrite(id: Long) {
+        prefs.calendarWriteId = id
+        settingsRev++
+    }
+
+    var workoutFormats by mutableStateOf(prefs.workoutFormats)
+        private set
+
+    init {
+        app.pulse.data.WorkoutFormats.live = workoutFormats
+    }
+
+    fun saveWorkoutFormats(list: List<app.pulse.data.WorkoutFormat>) {
+        prefs.workoutFormats = list
+        workoutFormats = list
+        app.pulse.data.WorkoutFormats.live = list
+        settingsRev++
+    }
+
     private var agendaText = ""
     private var calendarNames = ""
 
@@ -258,7 +279,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val now = System.currentTimeMillis()
         agendaText = runCatching {
-            app.pulse.data.CalendarAgenda.format(calendarRepository.events(now, now + 7L * 24 * 3_600_000, prefs.calendarReadIds, 60))
+            app.pulse.data.CalendarAgenda.format(calendarRepository.events(now, now + 7L * 24 * 3_600_000, prefs.calendarReadIds, 60), owned = prefs.pulseEventIds)
         }.getOrDefault("")
         val read = prefs.calendarReadIds
         calendarNames = deviceCalendars().joinToString(", ") { it.name + if (read != null && it.id !in read) " (non letto)" else "" }
@@ -273,7 +294,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val start = from.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         return runCatching {
-            app.pulse.data.CalendarAgenda.format(calendarRepository.events(start, end, prefs.calendarReadIds, 80))
+            app.pulse.data.CalendarAgenda.format(calendarRepository.events(start, end, prefs.calendarReadIds, 80), owned = prefs.pulseEventIds)
                 .ifBlank { "Nessun impegno in questo periodo." }
         }.getOrElse { "Non riesco a leggere il calendario." }
     }
@@ -883,6 +904,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("CALENDARIO (impegni dei prossimi 7 giorni nei calendari letti; calendari sul telefono: $calendarNames):")
                 appendLine(agendaText.ifBlank { "- nessun impegno" })
                 appendLine("""Per vedere altri giorni scrivi alla fine del messaggio [[LEGGI_CALENDARIO {"da":"2026-12-20","a":"2026-12-31"}]] (date AAAA-MM-GG, al massimo ${app.pulse.data.CalendarAgenda.MAX_DAYS} giorni): l'app legge il periodo e ti richiama, poi rispondi all'utente senza parlare di questo passaggio.""")
+                val writeCal = kotlinx.coroutines.runBlocking { deviceCalendars() }.firstOrNull { it.id == prefs.calendarWriteId }
+                appendLine("Calendario dove puoi scrivere: ${writeCal?.name ?: "non scelto (se l'utente vuole eventi nel calendario, proponi la scelta con CALENDARIO_SCRITTURA e non proporre eventi)"}.")
+                appendLine("FORMATI DI ALLENAMENTO dell'utente (se nel discorso compare una delle parole, usa quel formato):")
+                appendLine(app.pulse.data.WorkoutFormats.promptBlock(workoutFormats))
+                appendLine("""Un allenamento nel calendario si propone SEMPRE con una card, una sola per settimana: [[PIANO_SETTIMANA {"eventi":"2026-12-10 18:00 90 Basket | 2026-12-12 07:30 60 Corsa"}]] (AAAA-MM-GG HH:MM durata-in-minuti nome del formato o titolo; separati da |). Organizza la settimana con gli allenamenti fissi e gli obiettivi di "Chi sei", evita le sovrapposizioni con l'agenda, rispetta recupero e sforzo, non duplicare ciò che c'è già.""")
+                appendLine("""Gli eventi con "[evento di Pulse, id N]" li puoi spostare o eliminare, sempre con una card: [[EVENTO_MODIFICA {"id":N,"data":"2026-12-11","ora":"19:00","minuti":60,"titolo":"Basket"}]] (solo i campi da cambiare), [[EVENTO_ELIMINA {"id":N,"titolo":"Basket"}]]. Gli altri eventi non li tocchi.""")
+                appendLine("""Formati: [[FORMATO_ALLENAMENTO {"nome":"Basket","parole":"basket, partita","minuti":90,"promemoria":30,"colore":"arancione"}]] (azione "elimina" per toglierlo; colori: ${app.pulse.data.WorkoutFormats.palette.joinToString(", ") { it.first }}, oppure "nessuno"). Scelta del calendario: [[CALENDARIO_SCRITTURA {"scrivi":"Personale"}]].""")
                 appendLine("""Per cambiare quali calendari leggi: [[CALENDARI {"leggi":"Personale, Lavoro"}]] (nomi, oppure "tutti").""")
             }
         }
@@ -1389,6 +1417,99 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     setModelLimits(m.id, ModelLimits(i("minuto") ?: m.limits.rpm, i("token") ?: m.limits.tpm, i("giorno") ?: m.limits.rpd))
                     true
+                }
+            }
+            "CALENDARIO_SCRITTURA" -> {
+                val v = text("scrivi")?.lowercase()
+                if (v == null) false
+                else if (v == "nessuno" || v == "nessun") {
+                    setCalendarWrite(-1L)
+                    true
+                } else {
+                    val c = kotlinx.coroutines.runBlocking { deviceCalendars() }.filter { it.writable }.firstOrNull { it.name.lowercase().contains(v) }
+                    if (c == null) {
+                        error = "Non trovo un calendario in cui si possa scrivere con quel nome."
+                        false
+                    } else {
+                        setCalendarWrite(c.id)
+                        true
+                    }
+                }
+            }
+            "FORMATO_ALLENAMENTO" -> {
+                val name = text("nome")
+                if (name == null) false
+                else if (text("azione")?.lowercase() == "elimina") {
+                    saveWorkoutFormats(workoutFormats.filterNot { it.name.equals(name, ignoreCase = true) })
+                    true
+                } else {
+                    val old = workoutFormats.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    val fmt = app.pulse.data.WorkoutFormat(
+                        name = name,
+                        words = text("parole")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: old?.words ?: listOf(name.lowercase()),
+                        minutes = (i("minuti") ?: old?.minutes ?: 60).coerceIn(5, 600),
+                        reminderMin = (i("promemoria") ?: old?.reminderMin ?: 30).coerceIn(0, 1440),
+                        color = if (f.containsKey("colore")) app.pulse.data.WorkoutFormats.colorByName(text("colore")) else old?.color,
+                    )
+                    saveWorkoutFormats(workoutFormats.filterNot { it.name.equals(name, ignoreCase = true) } + fmt)
+                    true
+                }
+            }
+            "PIANO_SETTIMANA" -> {
+                val plan = app.pulse.data.WeekPlan.parse(text("eventi").orEmpty(), workoutFormats)
+                val cal = prefs.calendarWriteId
+                if (plan.isEmpty()) {
+                    error = "Non riesco a leggere gli allenamenti della card."
+                    false
+                } else if (cal < 0) {
+                    error = "Scegli prima il calendario dove scrivere (Impostazioni → Calendario)."
+                    false
+                } else if (!calendarRepository.hasWritePermission()) {
+                    error = "Manca il permesso di scrivere sul calendario: concedilo in Impostazioni → Calendario."
+                    false
+                } else {
+                    val ids = plan.mapNotNull { e -> kotlinx.coroutines.runBlocking { calendarRepository.createEvent(cal, e) } }
+                    prefs.pulseEventIds = prefs.pulseEventIds + ids
+                    if (ids.size < plan.size) error = "Ho creato ${ids.size} eventi su ${plan.size}: controlla il calendario."
+                    viewModelScope.launch { refreshCalendar() }
+                    ids.isNotEmpty()
+                }
+            }
+            "EVENTO_MODIFICA" -> {
+                val id = f["id"]?.trim()?.toLongOrNull()
+                if (id == null || id !in prefs.pulseEventIds) {
+                    error = "Posso spostare solo gli eventi creati da Pulse."
+                    false
+                } else {
+                    val date = text("data")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                    val time = text("ora")?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+                    val ok2 = kotlinx.coroutines.runBlocking {
+                        val start = if (date != null || time != null) {
+                            // data e ora mancanti restano quelle già presenti, quindi serve l'evento attuale
+                            val now = System.currentTimeMillis()
+                            val cur = runCatching { calendarRepository.events(now - 400L * 86_400_000, now + 400L * 86_400_000, null, 2000) }.getOrDefault(emptyList()).firstOrNull { it.id == id }
+                            val base = cur?.let { java.time.Instant.ofEpochMilli(it.startMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }
+                            if (base == null && (date == null || time == null)) null
+                            else java.time.LocalDateTime.of(date ?: base!!.toLocalDate(), time ?: base!!.toLocalTime())
+                        } else null
+                        if ((date != null || time != null) && start == null) false
+                        else calendarRepository.updateEvent(id, text("titolo"), start, i("minuti"))
+                    }
+                    if (!ok2) error = "Non sono riuscito a modificare l'evento."
+                    viewModelScope.launch { refreshCalendar() }
+                    ok2
+                }
+            }
+            "EVENTO_ELIMINA" -> {
+                val id = f["id"]?.trim()?.toLongOrNull()
+                if (id == null || id !in prefs.pulseEventIds) {
+                    error = "Posso eliminare solo gli eventi creati da Pulse."
+                    false
+                } else {
+                    val ok2 = kotlinx.coroutines.runBlocking { calendarRepository.deleteEvent(id) }
+                    if (ok2) prefs.pulseEventIds = prefs.pulseEventIds - id else error = "Non sono riuscito a eliminare l'evento."
+                    viewModelScope.launch { refreshCalendar() }
+                    ok2
                 }
             }
             "CALENDARI" -> {
