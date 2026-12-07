@@ -13,18 +13,18 @@ sealed class CoachOutcome {
 class CoachEngine(private val prefs: Prefs, private val usage: UsageStore) {
     private val retryable = listOf("Gemini (500)", "Gemini (503)", "Rete assente")
 
-    suspend fun ask(system: String, history: List<ChatMessage>, complex: Boolean, onUsage: () -> Unit = {}): CoachOutcome {
+    suspend fun ask(system: String, history: List<ChatMessage>, level: Int, onUsage: () -> Unit = {}): CoachOutcome {
         val needsImages = history.lastOrNull { it.role == "user" }?.images?.isNotEmpty() == true
         val models = if (needsImages) prefs.models.filter { ModelCatalog.readsImages(it.id) } else prefs.models
         if (needsImages && models.isEmpty()) return CoachOutcome.Failure("Nessuno dei modelli attivi legge le foto (Gemma no). Attiva un modello Gemini in Coach AI → Modelli.")
         val keys = prefs.keyEntries
         if (keys.isEmpty()) return CoachOutcome.Failure("Inserisci una API key di Gemini nelle Impostazioni (Coach AI → Chiavi API).")
         val now = System.currentTimeMillis()
-        val plan = Router.plan(models, keys, usage.snapshot(), now, complex, prefs.autoRouting)
+        val plan = Router.plan(models, keys, usage.snapshot(), now, level)
         if (plan.isEmpty()) {
             val at = Router.earliestRetry(models, keys, usage.snapshot(), now)
             val hour = at?.let { SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(it)) }
-            return CoachOutcome.Failure("Hai finito le richieste su tutti i modelli." + (hour?.let { " Si riprende alle $it." } ?: ""))
+            return CoachOutcome.Failure("Per ora tutti i modelli sono occupati." + (hour?.let { " Si riprende alle $it." } ?: ""))
         }
         val badKeys = mutableSetOf<String>()
         var lastError = "Errore sconosciuto"
