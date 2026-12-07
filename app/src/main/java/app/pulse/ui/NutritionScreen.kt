@@ -191,7 +191,7 @@ private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int,
         containerColor = C.sheet,
         title = { Text("Aggiungi pasto", color = C.text) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
                 GlassField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calorie (kcal)") }, singleLine = true, keyboardOptions = num)
                 GlassField(prot, { prot = it.filter(Char::isDigit) }, label = { Text("Proteine (g)") }, singleLine = true, keyboardOptions = num)

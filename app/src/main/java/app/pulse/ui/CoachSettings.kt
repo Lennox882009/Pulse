@@ -1,5 +1,6 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +74,7 @@ private fun SmallLabel(text: String) = Text(text, color = C.dim, fontSize = 12.s
 @Composable
 private fun LinkRow(title: String, value: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp).height(56.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -125,7 +126,7 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
         )
         Spacer(Modifier.height(4.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Scelta automatica", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Switch(checked = p.autoRouting, onCheckedChange = { vm.setAutoRouting(it) })
             }
@@ -157,13 +158,13 @@ private fun ModelRow(
     n: Int, m: ModelEntry, first: Boolean, canUp: Boolean, canDown: Boolean, canDelete: Boolean,
     onUp: () -> Unit, onDown: () -> Unit, onDelete: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp).clip(CircleShape).background(C.dim.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Text("$n", color = if (first) C.accent else C.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(m.label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(limitsText(m.limits), color = C.dim, fontSize = 12.sp, maxLines = 1)
+            Text(m.label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(limitsText(m.limits), color = C.dim, fontSize = 12.sp)
         }
         if (first) {
             Text(
@@ -237,7 +238,7 @@ internal fun KeysPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             buildString { append(k.name); append("   "); append(if (secret.length >= 4) "•••• ${secret.takeLast(4)}" else "—") },
-                            color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                            color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         )
                         if (first != null) {
                             val lim = first.limits.rpd
@@ -439,7 +440,7 @@ private fun LimitBox(label: String, value: Int, modifier: Modifier, onChange: (I
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 textStyle = TextStyle(color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
                 cursorBrush = SolidColor(C.accent),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().keepVisibleAboveKeyboard(),
             )
         }
     }

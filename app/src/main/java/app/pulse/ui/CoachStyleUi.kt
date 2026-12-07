@@ -1,5 +1,6 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,7 @@ internal fun IntensityControl(vm: MainViewModel) {
     val shown = value.toInt()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(CoachStyle.name(shown), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(CoachStyle.description(shown), color = C.dim, fontSize = 13.sp, modifier = Modifier.height(54.dp))
+        Text(CoachStyle.description(shown), color = C.dim, fontSize = 13.sp, modifier = Modifier.heightIn(min = 54.dp))
         Slider(
             value = value, onValueChange = { value = it }, valueRange = 0f..100f,
             onValueChangeFinished = { vm.setCoachIntensity(value.toInt()) },

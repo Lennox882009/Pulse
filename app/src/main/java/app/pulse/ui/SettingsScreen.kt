@@ -2,6 +2,7 @@
 
 package app.pulse.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,7 +140,7 @@ private fun CategoryRow(color: Color, name: String, summary: String, onClick: ()
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(color))
         Column(Modifier.weight(1f)) {
             Text(name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(summary, color = C.dim, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(summary, color = C.dim, fontSize = 12.sp)
         }
         Icon(Icons.Filled.KeyboardArrowRight, null, tint = C.dim)
     }
@@ -279,7 +280,7 @@ private fun GoalsPage(vm: MainViewModel) {
 /** Riga etichetta + piccolo campo a destra, come nei mockup. */
 @Composable
 private fun GoalRow(label: String, value: String, unit: String, keyboard: KeyboardOptions, onChange: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Row(
             Modifier.width(112.dp).height(38.dp).clip(RoundedCornerShape(10.dp)).background(C.dim.copy(alpha = 0.14f)).padding(horizontal = 12.dp),
@@ -293,7 +294,7 @@ private fun GoalRow(label: String, value: String, unit: String, keyboard: Keyboa
                 keyboardOptions = keyboard,
                 textStyle = androidx.compose.ui.text.TextStyle(color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).keepVisibleAboveKeyboard(),
             )
             Text(unit, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
         }

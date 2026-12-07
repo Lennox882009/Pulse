@@ -346,7 +346,7 @@ internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (
     val editable = spec.fields.any { !it.hidden && (!spec.onlyPresent || it.key in action.fields) }
     Column(
         Modifier
-            .fillMaxWidth(0.85f)
+            .fillMaxWidth(0.92f)
             .cascade(1)
             .glass(RoundedCornerShape(20.dp))
             .padding(16.dp),
@@ -354,13 +354,15 @@ internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(spec.title, color = C.dim, fontSize = 12.sp)
+                val lines = spec.summary(action.fields).split("\n", limit = 2)
                 Text(
-                    spec.summary(action.fields),
+                    lines[0],
                     color = C.text,
                     fontSize = 16.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+                if (lines.size > 1) Text(lines[1], color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
             }
             if (!action.saved && editable && !spec.destructive) {
                 IconButton(onClick = { editing = true }) {

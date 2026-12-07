@@ -137,7 +137,7 @@ private fun ThreadRow(vm: MainViewModel, t: ChatThread, selected: Boolean, onOpe
             .clickable(onClick = onOpen).padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(t.title, color = C.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        Text(t.title, color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
         Box {
             IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, "Opzioni chat", tint = C.dim) }
             DropdownMenu(menu, { menu = false }) {

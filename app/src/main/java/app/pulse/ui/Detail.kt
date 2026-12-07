@@ -1,5 +1,6 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,17 +69,22 @@ fun DataRow(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .height(52.dp)
-            .padding(horizontal = 16.dp),
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dot != null) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             Spacer(Modifier.size(10.dp))
         }
-        Text(label, color = C.text.copy(alpha = 0.85f), fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        if (note != null) {
+        // Una nota lunga va sotto il nome, così il nome si legge sempre per intero.
+        val noteBelow = note != null && note.length > 14
+        Column(Modifier.weight(1f)) {
+            Text(label, color = C.text.copy(alpha = 0.85f), fontSize = 14.sp)
+            if (noteBelow) Text(note!!, color = noteColor, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+        if (note != null && !noteBelow) {
             Text(note, color = noteColor, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.padding(start = 10.dp))
         }
         if (onClick != null) Text("›", color = C.dim, fontSize = 18.sp, modifier = Modifier.padding(start = 8.dp))
