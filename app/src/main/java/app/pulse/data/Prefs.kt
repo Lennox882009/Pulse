@@ -64,6 +64,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyNudge", true)
         set(v) = sp.edit().putBoolean("notifyNudge", v).apply()
 
+    var liveModel: String
+        get() = sp.getString("liveModel", "").orEmpty()
+        set(v) = sp.edit().putString("liveModel", v).apply()
+
     var photoWarningSeen: Boolean
         get() = sp.getBoolean("photoWarningSeen", false)
         set(v) = sp.edit().putBoolean("photoWarningSeen", v).apply()

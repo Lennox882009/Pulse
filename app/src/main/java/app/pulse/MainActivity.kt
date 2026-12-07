@@ -88,7 +88,10 @@ class MainActivity : ComponentActivity() {
             val settingsPageState = rememberSaveable { mutableStateOf<String?>(null) }
             PulseTheme(vm.themeMode, vm.amoled, vm.accentKey) {
                 if (vm.onboardingDone && vm.setupDone) {
-                    PulseApp(vm, tabState, settingsState, detailState, settingsPageState)
+                    Box(Modifier.fillMaxSize()) {
+                        PulseApp(vm, tabState, settingsState, detailState, settingsPageState)
+                        app.pulse.ui.VoiceOverlay(vm)
+                    }
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         AuroraBackground()
@@ -97,6 +100,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) vm.onAppStopped()
     }
 
     override fun onResume() {
