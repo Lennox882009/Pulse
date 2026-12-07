@@ -55,6 +55,33 @@ object GeminiClient {
         }
     }
 
+    /** Modelli Live (voce in tempo reale) che la chiave può usare. */
+    suspend fun listLiveModels(apiKey: String): Result<List<LiveModel>> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(apiKey.isNotBlank()) { "nessuna chiave inserita" }
+            val conn = URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200")
+                .openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("x-goog-api-key", apiKey.trim())
+                val code = conn.responseCode
+                val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                check(code in 200..299) { "HTTP $code: ${text.take(160)}" }
+                val arr = JSONObject(text).optJSONArray("models") ?: JSONArray()
+                (0 until arr.length()).map { arr.getJSONObject(it) }
+                    .filter { m ->
+                        val methods = m.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+                        (0 until methods.length()).any { methods.getString(it) == "bidiGenerateContent" }
+                    }
+                    .map { LiveModel(it.getString("name").removePrefix("models/"), it.optString("displayName").ifBlank { it.getString("name").removePrefix("models/") }) }
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
     suspend fun chat(
         apiKey: String,
         model: String,

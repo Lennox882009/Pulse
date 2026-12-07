@@ -67,14 +67,6 @@ import app.pulse.data.CoachActions
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
 
-/** Icona del microfono (non c'è nel set base delle icone). */
-private val MicIcon: ImageVector by lazy {
-    ImageVector.Builder("Mic", 24.dp, 24.dp, 24f, 24f).addPath(
-        pathData = addPathNodes("M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3z M17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"),
-        fill = SolidColor(Color.Black),
-    ).build()
-}
-
 private val suggestions = listOf(
     "Come sto oggi?",
     "Come dovrei allenarmi oggi?",
@@ -114,6 +106,11 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
         try { dictation.launch(intent) } catch (e: android.content.ActivityNotFoundException) {
             android.widget.Toast.makeText(context, "Questo telefono non ha un riconoscimento vocale.", android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.startVoice() }
+    fun startVoiceChat() {
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startVoice()
+        else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchCamera() }
 
@@ -304,15 +301,18 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
             IconButton(onClick = { startDictation() }, modifier = Modifier.padding(start = 4.dp)) {
                 Icon(MicIcon, contentDescription = "Detta a voce", tint = C.accent)
             }
+            val canSend = input.isNotBlank() || vm.pending.isNotEmpty()
             IconButton(
                 onClick = {
-                    vm.send(input)
-                    input = ""
+                    if (canSend) {
+                        vm.send(input)
+                        input = ""
+                    } else startVoiceChat()
                 },
-                enabled = !vm.sending,
+                enabled = if (canSend) !vm.sending else vm.voiceState == null,
                 modifier = Modifier.padding(start = 8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.accent),
             ) {
-                Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.onAccent)
+                Icon(if (canSend) Icons.Filled.Send else WaveIcon, contentDescription = if (canSend) "Invia" else "Parla con il coach", tint = C.onAccent)
             }
         }
     }
@@ -340,7 +340,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
 
 /** Card di un'azione proposta dal coach: si conferma con un tocco, oppure si apre per correggere i valori. */
 @Composable
-private fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (CoachAction) -> Unit) {
+internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (CoachAction) -> Unit) {
     val spec = CoachActions.specs[action.tag] ?: return
     var editing by remember { mutableStateOf(false) }
     val editable = spec.fields.any { !it.hidden && (!spec.onlyPresent || it.key in action.fields) }

@@ -78,6 +78,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
     implementation("com.google.guava:guava:33.3.1-android")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)

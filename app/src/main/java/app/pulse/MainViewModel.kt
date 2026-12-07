@@ -3,8 +3,14 @@ package app.pulse
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.Attachment
+import app.pulse.data.LiveState
+import app.pulse.data.LiveSession
+import app.pulse.data.LiveProtocol
+import app.pulse.data.LiveModel
+import app.pulse.data.LiveEvent
 import app.pulse.data.ImageUtil
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -851,30 +857,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val outcome = engine.ask(systemPrompt(), chat.toList(), complex) { usageRev++ }
             when (outcome) {
-                is CoachOutcome.Success -> {
-                    val (text, parsed) = app.pulse.data.CoachActions.parse(outcome.text)
-                    val actions = parsed.mapNotNull { a ->
-                        if (app.pulse.data.CoachActions.specs[a.tag]?.auto == true) applyAuto(a) else a
-                    }
-                    chat.add(
-                        ChatMessage(
-                            "model", text.ifBlank {
-                                when {
-                                    actions.isNotEmpty() && actions.all { app.pulse.data.CoachActions.specs[it.tag]?.auto == true } -> "Segnato."
-                                    actions.isNotEmpty() -> "Controlla e conferma."
-                                    parsed.isNotEmpty() -> "Già segnato."
-                                    else -> outcome.text
-                                }
-                            },
-                            actions = actions, modelLabel = outcome.modelLabel, modelId = outcome.modelId,
-                        ),
-                    )
-                }
+                is CoachOutcome.Success -> addModelReply(outcome.text, outcome.modelLabel, outcome.modelId)
                 is CoachOutcome.Failure -> chat.add(ChatMessage("model", outcome.message, error = true))
             }
             sending = false
             persistChat()
         }
+    }
+
+    /** Aggiunge una risposta del coach: legge i marcatori [[...]], applica da sole le azioni automatiche e lascia le altre come card. */
+    private fun addModelReply(raw: String, label: String?, modelId: String?) {
+        val (text, parsed) = app.pulse.data.CoachActions.parse(raw)
+        val actions = parsed.mapNotNull { a ->
+            if (app.pulse.data.CoachActions.specs[a.tag]?.auto == true) applyAuto(a) else a
+        }
+        chat.add(
+            ChatMessage(
+                "model", text.ifBlank {
+                    when {
+                        actions.isNotEmpty() && actions.all { app.pulse.data.CoachActions.specs[it.tag]?.auto == true } -> "Segnato."
+                        actions.isNotEmpty() -> "Controlla e conferma."
+                        parsed.isNotEmpty() -> "Già segnato."
+                        else -> raw
+                    }
+                },
+                actions = actions, modelLabel = label, modelId = modelId,
+            ),
+        )
     }
 
     /** Salva la conversazione attuale (la crea al primo messaggio, con il titolo preso dalla prima domanda). */
@@ -983,6 +992,194 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelEdit() {
         editingIndex = null
         pending.clear()
+    }
+
+    // ---- Chat vocale (Gemini Live) ----
+
+    /** Stato della conversazione a voce; null quando non è attiva. */
+    var voiceState by mutableStateOf<LiveState?>(null)
+        private set
+
+    /** Vero quando la schermata della voce è ridotta a barra. */
+    var voiceMinimized by mutableStateOf(false)
+
+    var voiceLevel by mutableFloatStateOf(0f)
+        private set
+
+    var voiceMuted by mutableStateOf(false)
+        private set
+
+    var voiceModels by mutableStateOf<List<LiveModel>>(emptyList())
+        private set
+
+    var voiceModel by mutableStateOf<LiveModel?>(null)
+        private set
+
+    /** Ultima frase detta (dall'utente o dal coach), da mostrare sotto l'animazione. */
+    var voiceCaption by mutableStateOf("")
+        private set
+
+    private var live: LiveSession? = null
+    private var voiceGen = 0
+    private val vUser = StringBuilder()
+    private val vModel = StringBuilder()
+    private val vCalls = mutableListOf<String>()
+
+    fun startVoice() {
+        if (live != null || voiceState != null) return
+        val key = prefs.geminiKey
+        if (key.isBlank()) {
+            error = "Inserisci una chiave Gemini nelle Impostazioni."
+            return
+        }
+        voiceState = LiveState.Connecting
+        voiceMinimized = false
+        voiceCaption = ""
+        editingIndex = null
+        val gen = ++voiceGen
+        viewModelScope.launch {
+            var models = voiceModels
+            if (models.isEmpty()) {
+                models = GeminiClient.listLiveModels(key).getOrElse {
+                    error = "Non riesco a cercare i modelli vocali: ${it.message}"
+                    voiceState = null
+                    return@launch
+                }
+                voiceModels = models
+            }
+            if (gen != voiceGen) return@launch
+            val chosen = models.firstOrNull { it.id == prefs.liveModel } ?: LiveProtocol.pickModel(models)
+            if (chosen == null) {
+                error = "Con la tua chiave non ci sono modelli per la voce (Live)."
+                voiceState = null
+                return@launch
+            }
+            voiceModel = chosen
+            live = LiveSession(
+                getApplication(), key, chosen.id, voiceSystemPrompt(),
+                onState = { s -> viewModelScope.launch { if (gen == voiceGen) onLiveState(s) } },
+                onEvent = { e -> viewModelScope.launch { if (gen == voiceGen) onLiveEvent(e) } },
+                onLevel = { if (gen == voiceGen) voiceLevel = it },
+                onError = { m -> viewModelScope.launch { if (gen == voiceGen) error = m } },
+            ).also {
+                it.muted = voiceMuted
+                it.start()
+            }
+        }
+    }
+
+    private fun onLiveState(s: LiveState) {
+        if (live == null) return
+        if (s == LiveState.Closed) {
+            flushVoiceTurn()
+            live = null
+            voiceState = null
+            voiceLevel = 0f
+        } else {
+            voiceState = s
+        }
+    }
+
+    fun stopVoice() {
+        voiceGen++
+        val l = live
+        if (l == null) {
+            voiceState = null
+            return
+        }
+        flushVoiceTurn()
+        live = null
+        voiceState = null
+        voiceLevel = 0f
+        voiceCaption = ""
+        l.stop()
+    }
+
+    fun toggleVoiceMute() {
+        voiceMuted = !voiceMuted
+        live?.muted = voiceMuted
+    }
+
+    /** Cambia il modello della voce: se la conversazione è in corso, riparte con quello nuovo. */
+    fun chooseVoiceModel(m: LiveModel) {
+        prefs.liveModel = m.id
+        if (live != null) {
+            stopVoice()
+            startVoice()
+        } else {
+            voiceModel = m
+        }
+    }
+
+    private fun onLiveEvent(e: LiveEvent) {
+        if (live == null) return
+        when (e) {
+            is LiveEvent.InText -> {
+                if (vModel.isNotEmpty()) flushVoiceTurn()
+                vUser.append(e.text)
+                voiceCaption = vUser.toString().trim()
+            }
+            is LiveEvent.OutText -> {
+                vModel.append(e.text)
+                voiceCaption = vModel.toString().trim()
+            }
+            is LiveEvent.ToolCall -> {
+                var result = "Azione non riconosciuta."
+                if (e.name == LiveProtocol.ACTION_TOOL) {
+                    val tag = e.args.optString("tag").trim().uppercase()
+                    val marker = LiveProtocol.markerFor(tag, e.args.optString("campi"))
+                    val spec = app.pulse.data.CoachActions.specs[tag]
+                    if (marker != null && spec != null) {
+                        vCalls += marker
+                        result = if (spec.auto) "Salvato." else "Card mostrata sullo schermo: l'utente la conferma con un tocco."
+                    }
+                }
+                live?.sendToolResponse(e.id, e.name, result)
+            }
+            is LiveEvent.Interrupted, is LiveEvent.TurnComplete -> flushVoiceTurn()
+            else -> {}
+        }
+    }
+
+    /** Porta nella chat ciò che è stato detto nel turno (con le card proposte) e salva la conversazione. */
+    private fun flushVoiceTurn() {
+        val u = vUser.toString().trim()
+        val m = vModel.toString().trim()
+        val calls = vCalls.toList()
+        vUser.clear()
+        vModel.clear()
+        vCalls.clear()
+        if (u.isEmpty() && m.isEmpty() && calls.isEmpty()) return
+        if (u.isNotEmpty()) chat.add(ChatMessage("user", u))
+        if (m.isNotEmpty() || calls.isNotEmpty()) {
+            addModelReply(if (calls.isEmpty()) m else (m + "\n" + calls.joinToString("\n")).trim(), voiceModel?.label ?: "Voce", voiceModel?.id)
+        }
+        persistChat()
+    }
+
+    private fun voiceSystemPrompt(): String = buildString {
+        append(systemPrompt())
+        val recent = chat.filter { !it.error }.takeLast(12)
+        if (recent.isNotEmpty()) {
+            appendLine()
+            appendLine("CONVERSAZIONE FINORA (per continuare il discorso):")
+            recent.forEach { appendLine((if (it.role == "user") "Utente: " else "Coach: ") + it.text.take(300)) }
+        }
+        appendLine()
+        appendLine("ORA STAI PARLANDO A VOCE:")
+        appendLine("- Rispondi come in una telefonata: frasi brevi e naturali, niente elenchi, titoli, simboli o markdown, numeri letti in modo semplice.")
+        appendLine("- Non scrivere mai i marcatori [[...]]: per proporre o salvare un'azione chiama la funzione ${LiveProtocol.ACTION_TOOL} con tag e campi (un oggetto JSON con gli stessi campi dei marcatori descritti sopra).")
+        appendLine("- Dopo aver proposto una card dillo con una frase (per esempio: te l'ho messa sullo schermo, confermala con un tocco). Se l'azione si salva da sola, dì solo cosa hai segnato.")
+    }
+
+    override fun onCleared() {
+        live?.stop()
+        super.onCleared()
+    }
+
+    /** L'app è andata in secondo piano: la voce si ferma, il microfono non resta acceso. */
+    fun onAppStopped() {
+        if (live != null) stopVoice()
     }
 
     /** Foto pronte da allegare al prossimo messaggio (al massimo [ImageUtil.MAX_PHOTOS]). */
