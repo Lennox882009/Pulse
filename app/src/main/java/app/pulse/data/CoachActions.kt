@@ -46,7 +46,7 @@ object CoachActions {
                 ActionField("proteine", "Proteine (g)"), ActionField("carboidrati", "Carboidrati (g)"), ActionField("grassi", "Grassi (g)"),
             ),
             onlyPresent = false,
-            summary = { f -> "${f["nome"] ?: "Pasto"} · ${f["kcal"] ?: "0"} kcal · P ${f["proteine"] ?: "0"} · C ${f["carboidrati"] ?: "0"} · G ${f["grassi"] ?: "0"}" },
+            summary = { f -> "${f["nome"] ?: "Pasto"}\n${f["kcal"] ?: "0"} kcal · P ${f["proteine"] ?: "0"} · C ${f["carboidrati"] ?: "0"} · G ${f["grassi"] ?: "0"}" },
             doneText = "Registrato in Cibo ✓",
         ),
         ActionSpec(
@@ -56,7 +56,10 @@ object CoachActions {
                 ActionField("proteine", "Proteine (g)"), ActionField("carboidrati", "Carboidrati (g)"), ActionField("grassi", "Grassi (g)"),
             ),
             onlyPresent = true,
-            summary = { f -> listOfNotNull(f["nome"], num(f["kcal"])?.let { "$it kcal" }, num(f["proteine"])?.let { "P $it" }, num(f["carboidrati"])?.let { "C $it" }, num(f["grassi"])?.let { "G $it" }).joinToString(" · ") },
+            summary = { f ->
+                val rest = listOfNotNull(num(f["kcal"])?.let { "$it kcal" }, num(f["proteine"])?.let { "P $it" }, num(f["carboidrati"])?.let { "C $it" }, num(f["grassi"])?.let { "G $it" }).joinToString(" · ")
+                if (f["nome"] != null && rest.isNotEmpty()) "${f["nome"]}\n$rest" else f["nome"] ?: rest
+            },
             doneText = "Pasto modificato ✓",
         ),
         ActionSpec(

@@ -175,7 +175,7 @@ private fun VoiceFull(vm: MainViewModel, state: LiveState) {
             Text(stateText(state), color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 vm.voiceCaption,
-                color = C.dim, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                color = C.dim, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp).heightIn(min = 60.dp),
             )
             if (actions.isNotEmpty()) {

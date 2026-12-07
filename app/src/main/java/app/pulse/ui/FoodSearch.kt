@@ -1,5 +1,7 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -102,7 +104,7 @@ fun FoodSearchDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int, Int)
             containerColor = C.sheet,
             title = { Text("Cerca alimento", color = C.text) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassField(
                         query, { query = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -149,7 +151,7 @@ private fun PortionDialog(product: FoodProduct, onBack: () -> Unit, onSave: (Str
         containerColor = C.sheet,
         title = { Text(product.name, color = C.text, fontSize = 18.sp) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassField(
                     grams, { grams = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("Quantità (g)") }, singleLine = true,
