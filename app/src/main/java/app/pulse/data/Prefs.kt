@@ -64,6 +64,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyNudge", true)
         set(v) = sp.edit().putBoolean("notifyNudge", v).apply()
 
+    var photoWarningSeen: Boolean
+        get() = sp.getBoolean("photoWarningSeen", false)
+        set(v) = sp.edit().putBoolean("photoWarningSeen", v).apply()
+
     var notifPermissionAsked: Boolean
         get() = sp.getBoolean("notifPermissionAsked", false)
         set(v) = sp.edit().putBoolean("notifPermissionAsked", v).apply()

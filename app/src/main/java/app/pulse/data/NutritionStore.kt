@@ -258,7 +258,7 @@ interface WeightDao {
         ChatThread::class,
         ChatMessageRow::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -276,7 +276,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
             .also { instance = it }
     }
@@ -288,6 +288,12 @@ internal object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    private val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE chat_messages ADD COLUMN thumbs TEXT NOT NULL DEFAULT ''")
         }
     }
 

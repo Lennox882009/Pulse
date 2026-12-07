@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import app.pulse.data.Attachment
+import app.pulse.data.ImageUtil
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -765,6 +767,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("- Usa i dati sotto come contesto per ragionare. Non fare diagnosi mediche: per sintomi o dubbi clinici consiglia di sentire un medico.")
             appendLine()
             append(WhoCats.promptBlock(prefs.who))
+            appendLine("L'utente può allegare foto o screenshot. Se è un pasto, stima kcal e macro e proponi la card PASTO; se è un'etichetta nutrizionale o un menù, leggi i valori e usa quelli; se è uno screenshot di dati (allenamento, sonno, peso), commentalo. Se la foto è poco chiara o non riesci a leggere qualcosa, dillo invece di inventare. Le foto vecchie non le vedi più: restano solo come nota.")
             appendLine("Quando l'utente dice qualcosa di stabile su di sé (uno sport e quanti allenamenti fa, attrezzatura o luoghi che ha, quando può allenarsi, cosa vuole migliorare, impegni fissi come lavoro o università) salvalo da solo, senza chiedere: aggiungi alla fine del messaggio [[CHI_SEI {\"azione\":\"aggiungi\",\"categoria\":\"sport\",\"testo\":\"Basket, 3 allenamenti a settimana (lun, mer, ven sera)\"}]] (categorie: sport, mezzi, quando, lavoro, impegni; per cambiare o togliere usa \"modifica\" o \"rimuovi\" con l'id della lista). Non salvare cose dette una volta sola o temporanee, né duplicati. L'app avvisa l'utente e gli lascia annullare.")
             appendLine("Obiettivi di partenza: ${prefs.goalDirection.let { when (it) { "lose" -> "perdere peso"; "gain" -> "mettere massa"; else -> "mantenere il peso" } }}, ${prefs.sessionsPerWeek} allenamenti a settimana dichiarati, a letto di solito alle ${QuietHours.format(prefs.bedtimeMinute)} e sveglia alle ${QuietHours.format(prefs.wakeMinute)}. Gli allenamenti indicati qui e in Chi sei serviranno a organizzare la settimana.")
             appendLine()
@@ -833,10 +836,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String) {
         val t = text.trim()
-        if (t.isEmpty() || sending) return
+        if ((t.isEmpty() && pending.isEmpty()) || sending) return
         editingIndex?.let { truncateFrom(it) }
         editingIndex = null
-        chat.add(ChatMessage("user", t))
+        val photos = pending.toList()
+        pending.clear()
+        chat.add(ChatMessage("user", t, images = photos.map { it.data }, thumbs = photos.map { it.thumb }))
         persistChat()
         answer(RequestClass.isComplex(t))
     }
@@ -884,7 +889,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val now = System.currentTimeMillis()
         val id = existing ?: now
-        val title = if (existing != null) currentTitle else ChatHistory.titleFrom(snapshot.firstOrNull { it.role == "user" }?.text ?: "")
+        val title = if (existing != null) currentTitle else ChatHistory.titleFrom(snapshot.firstOrNull { it.role == "user" }?.let { it.text.ifBlank { if (it.thumbs.isNotEmpty()) "Foto" else "" } } ?: "")
         val created = threads.firstOrNull { it.id == id }?.createdAt ?: now
         currentThreadId = id
         currentTitle = title
@@ -894,6 +899,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun newChat() {
         if (sending) return
         editingIndex = null
+        pending.clear()
         chat.clear()
         currentThreadId = null
         currentTitle = "Nuova chat"
@@ -902,6 +908,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openThread(id: Long) {
         if (sending || id == currentThreadId) return
         editingIndex = null
+        pending.clear()
         viewModelScope.launch {
             val msgs = chatStore.load(id)
             chat.clear()
@@ -967,11 +974,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val i = chat.indexOfLast { it.role == "user" }
         if (i < 0) return null
         editingIndex = i
-        return chat[i].text
+        val m = chat[i]
+        pending.clear()
+        if (m.images.isNotEmpty() && m.images.size == m.thumbs.size) m.images.indices.forEach { pending.add(Attachment(m.images[it], m.thumbs[it])) }
+        return m.text
     }
 
     fun cancelEdit() {
         editingIndex = null
+        pending.clear()
+    }
+
+    /** Foto pronte da allegare al prossimo messaggio (al massimo [ImageUtil.MAX_PHOTOS]). */
+    val pending = mutableStateListOf<Attachment>()
+
+    fun addPhotos(uris: List<android.net.Uri>) {
+        val room = ImageUtil.MAX_PHOTOS - pending.size
+        if (room <= 0 || uris.isEmpty()) return
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            var failed = 0
+            for (u in uris.take(room)) {
+                val a = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageUtil.prepare(ctx, u) }
+                if (a != null && pending.size < ImageUtil.MAX_PHOTOS) pending.add(a) else if (a == null) failed++
+            }
+            if (failed > 0) error = "Non sono riuscito a leggere " + (if (failed == 1) "una foto." else "$failed foto.")
+        }
+    }
+
+    fun removePending(index: Int) {
+        if (index in pending.indices) pending.removeAt(index)
     }
 
     /** Toglie dalla chat il messaggio dall'indice dato in poi (annullando ciò che il Coach aveva salvato da solo). */
