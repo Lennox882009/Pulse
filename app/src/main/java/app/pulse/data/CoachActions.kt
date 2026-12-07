@@ -192,6 +192,13 @@ object CoachActions {
             doneText = "Fatto ✓",
         ),
         ActionSpec(
+            "CALENDARI", "Calendari da leggere", "Applica",
+            listOf(ActionField("leggi", "Calendari (nomi separati da virgola, oppure \"tutti\")", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Leggi: ${f["leggi"] ?: "?"}" },
+            doneText = "Calendari aggiornati ✓",
+        ),
+        ActionSpec(
             "TEMA", "Aspetto", "Applica",
             listOf(
                 ActionField("modo", "Tema (auto, chiaro, scuro)", numeric = false), ActionField("amoled", "Nero puro (si/no)", numeric = false),
