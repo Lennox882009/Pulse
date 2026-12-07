@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.Attachment
+import app.pulse.data.WorkoutFormats
 import app.pulse.data.LiveState
 import app.pulse.data.LiveSession
 import app.pulse.data.LiveProtocol
@@ -257,7 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        app.pulse.data.WorkoutFormats.live = workoutFormats
+        WorkoutFormats.live = workoutFormats
     }
 
     fun saveWorkoutFormats(list: List<app.pulse.data.WorkoutFormat>) {
