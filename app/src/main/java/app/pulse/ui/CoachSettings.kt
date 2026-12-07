@@ -54,6 +54,7 @@ import app.pulse.data.ModelCatalog
 import app.pulse.data.ModelEntry
 import app.pulse.data.ModelLimits
 import app.pulse.data.Router
+import app.pulse.data.Tier
 import app.pulse.data.UsageSnapshot
 
 private fun limitsText(l: ModelLimits): String {
@@ -104,31 +105,54 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
-        SmallLabel("MODELLI, IN ORDINE DI PRIORITÀ")
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            models.forEachIndexed { i, m ->
-                if (i > 0) CategoryDivider()
-                ModelRow(
-                    n = i + 1, m = m, first = i == 0, canUp = i > 0, canDown = i < models.lastIndex, canDelete = models.size > 1,
-                    onUp = { vm.moveModel(m.id, -1) }, onDown = { vm.moveModel(m.id, 1) }, onDelete = { vm.removeModel(m.id) },
-                )
+        SmallLabel("LIVELLI E MODELLI")
+        Text(
+            "Con lo slider sopra la chat scegli tu il livello. Se i modelli del livello finiscono Pulse passa in silenzio al successivo, " +
+                "e riprova quello esaurito dal giorno dopo. Il Pro non parte mai da solo.",
+            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        val tierHelp = listOf(
+            "Per le risposte di tutti i giorni. Se esaurito prova anche il livello Normale.",
+            "Per le richieste difficili sui tuoi dati. Se esaurito scende al Veloce.",
+            "Solo su richiesta, per un messaggio alla volta. Se esaurito scende al Normale e poi al Veloce.",
+        )
+        Tier.names.indices.forEach { t ->
+            val inTier = models.filter { it.tier == t }
+            Spacer(Modifier.height(4.dp))
+            SmallLabel("${Tier.name(t).uppercase()}, IN ORDINE DI PRIORITÀ")
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+                Text(tierHelp[t], color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+                if (inTier.isEmpty()) Text("Nessun modello in questo livello: Pulse userà gli altri.", color = C.warn, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                inTier.forEachIndexed { i, m ->
+                    CategoryDivider()
+                    ModelRow(
+                        n = i + 1, m = m, canUp = i > 0, canDown = i < inTier.lastIndex, canDelete = models.size > 1,
+                        onUp = { vm.moveModel(m.id, -1) }, onDown = { vm.moveModel(m.id, 1) }, onDelete = { vm.removeModel(m.id) },
+                        onTier = { vm.setModelTier(m.id, it) },
+                    )
+                }
             }
-            CategoryDivider()
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             Text(
                 "+  Aggiungi modello", color = C.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().clickable { adding = true }.padding(horizontal = 16.dp, vertical = 16.dp),
             )
         }
         Text(
-            "Per ogni messaggio Pulse prova prima le altre chiavi dello stesso modello, poi passa al successivo. " +
-                "Con la scelta automatica le domande difficili vanno al migliore dei modelli disponibili e quelle semplici al secondo.",
+            "Per ogni messaggio Pulse prova prima le altre chiavi dello stesso modello, poi il modello successivo. " +
+                "I limiti che vedi sono solo un riferimento: un modello si ferma davvero quando Google risponde che le richieste sono finite.",
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Scelta automatica", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Switch(checked = p.autoRouting, onCheckedChange = { vm.setAutoRouting(it) })
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Suggerisci il livello Normale", color = C.text, fontSize = 15.sp)
+                    Text("Prima dell'invio, se sei in Veloce e la domanda sembra difficile.", color = C.dim, fontSize = 12.sp)
+                }
+                Switch(checked = p.levelSuggestion, onCheckedChange = { vm.setLevelSuggestion(it) })
             }
             CategoryDivider()
             LinkRow("Chiavi API", if (keys.size == 1) "1 chiave" else "${keys.size} chiavi") { onOpen("keys") }
@@ -155,26 +179,35 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
 
 @Composable
 private fun ModelRow(
-    n: Int, m: ModelEntry, first: Boolean, canUp: Boolean, canDown: Boolean, canDelete: Boolean,
-    onUp: () -> Unit, onDown: () -> Unit, onDelete: () -> Unit,
+    n: Int, m: ModelEntry, canUp: Boolean, canDown: Boolean, canDelete: Boolean,
+    onUp: () -> Unit, onDown: () -> Unit, onDelete: () -> Unit, onTier: (Int) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(C.dim.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Text("$n", color = if (first) C.accent else C.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(24.dp).clip(CircleShape).background(C.dim.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Text("$n", color = if (n == 1) C.accent else C.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(m.label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 12.dp))
         }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(m.label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(limitsText(m.limits), color = C.dim, fontSize = 12.sp)
+        Text("Riferimento: ${limitsText(m.limits)}", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 36.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.KeyboardArrowUp, "Sposta su", tint = if (canUp) C.dim else C.dim.copy(alpha = 0.25f)) }
+            IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Sposta giù", tint = if (canDown) C.dim else C.dim.copy(alpha = 0.25f)) }
+            Box {
+                Text(
+                    "Sposta in…", color = C.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    Tier.names.indices.filter { it != m.tier }.forEach { t ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(Tier.name(t)) }, onClick = { menu = false; onTier(t) })
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onDelete, enabled = canDelete, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Delete, "Togli ${m.label}", tint = if (canDelete) C.dim else C.dim.copy(alpha = 0.25f)) }
         }
-        if (first) {
-            Text(
-                "Preferito", color = C.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.accent.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
-        IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.KeyboardArrowUp, "Sposta su", tint = if (canUp) C.dim else C.dim.copy(alpha = 0.25f)) }
-        IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Sposta giù", tint = if (canDown) C.dim else C.dim.copy(alpha = 0.25f)) }
-        IconButton(onClick = onDelete, enabled = canDelete, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.Delete, "Togli ${m.label}", tint = if (canDelete) C.dim else C.dim.copy(alpha = 0.25f)) }
     }
 }
 
@@ -203,7 +236,7 @@ private fun AddModelSheet(vm: MainViewModel, current: List<ModelEntry>, onDismis
         Spacer(Modifier.height(12.dp))
         GlassField(custom, { custom = it.trim() }, label = { Text("Oppure un id a mano (es. gemini-4-neon)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(
-            onClick = { vm.addModel(ModelEntry(custom.removePrefix("models/"), custom.removePrefix("models/"), ModelLimits(0, 0, 0))); custom = "" },
+            onClick = { vm.addModel(ModelEntry(custom.removePrefix("models/"), custom.removePrefix("models/"), ModelLimits(0, 0, 0), Tier.guess(custom.removePrefix("models/")))); custom = "" },
             enabled = custom.isNotBlank(),
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp),
             shape = RoundedCornerShape(14.dp),
@@ -355,7 +388,6 @@ internal fun UsagePage(vm: MainViewModel, onOpen: (String?) -> Unit) {
     val selected = if (tab in 0..keys.size) tab else 0
     val now = System.currentTimeMillis()
     val snap: UsageSnapshot = vm.usageStore.snapshot()
-    val best = Router.bestAvailable(models, keys, snap, now)
     val tabKeys: List<ApiKeyEntry> = if (selected == 0) keys else listOf(keys[selected - 1])
     PageColumn {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -384,12 +416,14 @@ internal fun UsagePage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             val status = when {
                 tabKeys.isEmpty() -> "Nessuna chiave"
                 !anyOk -> "Esaurito"
-                m.id == best?.id -> "In uso"
                 else -> "Disponibile"
             }
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(m.label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(m.label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(Tier.name(m.tier), color = C.dim, fontSize = 12.sp)
+                    }
                     Text(
                         status, color = when (status) { "In uso" -> C.recovery; "Esaurito" -> C.warn; else -> C.dim }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.dim.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -417,7 +451,7 @@ internal fun UsagePage(vm: MainViewModel, onOpen: (String?) -> Unit) {
                 selected == 0 && keys.size > 1 -> "Somma delle ${keys.size} chiavi: i limiti sono quelli di una chiave per il numero di chiavi. "
                 selected == 0 -> ""
                 else -> "Solo le richieste fatte con la chiave ${keys[selected - 1].name}. "
-            } + "Le richieste le conta Pulse, anche quelle riprovate. Il conteggio giornaliero riparte a mezzanotte, ora del Pacifico.",
+            } + "I limiti e le barre sono solo un riferimento: le richieste le conta Pulse, anche quelle riprovate, e un modello si ferma davvero solo quando Google dice che sono finite. Il conteggio giornaliero riparte a mezzanotte, ora del Pacifico.",
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
         )
         TextButton(onClick = { vm.clearUsage() }, modifier = Modifier.fillMaxWidth()) { Text("Azzera i conteggi", color = C.dim) }

@@ -273,17 +273,22 @@ class Prefs(context: Context) {
         val legacy = sp.getString("geminiModel", null)?.trim()?.removePrefix("models/").orEmpty()
         val base = ModelCatalog.defaults
         return if (legacy.isNotEmpty() && base.none { it.id == legacy }) {
-            listOf(ModelCatalog.byId(legacy) ?: ModelEntry(legacy, legacy, ModelLimits(0, 0, 0))) + base
+            base + (ModelCatalog.byId(legacy) ?: ModelEntry(legacy, legacy, ModelLimits(0, 0, 0), Tier.guess(legacy)))
         } else base
     }
 
     /** Il modello in cima all'elenco. */
     val geminiModel: String get() = models.firstOrNull()?.id ?: ModelCatalog.defaults.first().id
 
-    /** Con la scelta automatica le domande semplici vanno al secondo dei modelli disponibili. */
-    var autoRouting: Boolean
-        get() = sp.getBoolean("autoRouting", true)
-        set(v) = sp.edit().putBoolean("autoRouting", v).apply()
+    /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale. Il Pro vale per un solo messaggio e non si salva. */
+    var coachLevel: Int
+        get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.NORMAL)
+        set(v) = sp.edit().putInt("coachLevel", v.coerceIn(Tier.FAST, Tier.NORMAL)).apply()
+
+    /** Prima dell'invio, in Veloce, suggerisce il livello Normale se la richiesta sembra difficile. */
+    var levelSuggestion: Boolean
+        get() = sp.getBoolean("levelSuggestion", true)
+        set(v) = sp.edit().putBoolean("levelSuggestion", v).apply()
 
     /** Solo per la migrazione dalla vecchia chiave singola. */
     private fun readGeminiKey(): String {

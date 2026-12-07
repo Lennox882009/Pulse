@@ -49,7 +49,7 @@ import app.pulse.data.GeminiClient
 import app.pulse.data.ModelCatalog
 import app.pulse.data.ModelEntry
 import app.pulse.data.ModelLimits
-import app.pulse.data.RequestClass
+import app.pulse.data.Tier
 import app.pulse.data.Router
 import app.pulse.data.UsageStore
 import app.pulse.data.HealthRepository
@@ -603,13 +603,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Modelli, chiavi e limiti del Coach ----
 
+    /** Sposta un modello su o giù tra quelli dello stesso livello. */
     fun moveModel(id: String, delta: Int) {
         val l = prefs.models.toMutableList()
         val i = l.indexOfFirst { it.id == id }
-        val j = i + delta
-        if (i < 0 || j !in l.indices) return
-        l.add(j, l.removeAt(i))
+        if (i < 0) return
+        val sameTier = l.indices.filter { l[it].tier == l[i].tier }
+        val pos = sameTier.indexOf(i)
+        val j = sameTier.getOrNull(pos + delta) ?: return
+        val m = l[i]; l[i] = l[j]; l[j] = m
         prefs.models = l
+        settingsRev++
+    }
+
+    /** Porta un modello in un altro livello, in fondo alla sua lista. */
+    fun setModelTier(id: String, tier: Int) {
+        val l = prefs.models
+        val m = l.firstOrNull { it.id == id } ?: return
+        if (m.tier == tier) return
+        prefs.models = l.filter { it.id != id } + m.copy(tier = tier)
         settingsRev++
     }
 
@@ -639,8 +651,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         usageRev++
     }
 
-    fun setAutoRouting(on: Boolean) {
-        prefs.autoRouting = on
+    /** Livello scelto con lo slider: Veloce e Normale restano, il Pro vale per un solo messaggio. */
+    var level by mutableStateOf(prefs.coachLevel)
+        private set
+
+    fun chooseLevel(t: Int) {
+        level = t.coerceIn(Tier.FAST, Tier.PRO)
+        if (level != Tier.PRO) prefs.coachLevel = level
+    }
+
+    fun setLevelSuggestion(on: Boolean) {
+        prefs.levelSuggestion = on
         settingsRev++
     }
 
@@ -663,11 +684,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         usageRev++
     }
 
-    /** Il modello migliore con ancora richieste libere, per il tasto "Modello migliore". */
-    fun bestAvailableModelId(): String? {
-        @Suppress("UNUSED_VARIABLE") val rev = usageRev
-        return Router.bestAvailable(prefs.models, prefs.keyEntries, usageStore.snapshot(), System.currentTimeMillis())?.id
-    }
+    /** Il livello a cui appartiene il modello che ha risposto; null se non è più nell'elenco. */
+    fun tierOfModel(id: String?): Int? = prefs.models.firstOrNull { it.id == id }?.tier
 
     fun changeTheme(mode: String) {
         prefs.themeMode = mode
@@ -852,7 +870,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
-            appendLine("""- Modelli del Coach (scelta automatica, ordine di priorità, id): [[MODELLI {"automatica":"si","ordine":"id1,id2,id3"}]]; limiti di un modello: [[LIMITI_MODELLO {"modello":"id","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
+            appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il Pro vale per un solo messaggio. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
@@ -926,15 +944,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pending.clear()
         chat.add(ChatMessage("user", t, images = photos.map { it.data }, thumbs = photos.map { it.thumb }))
         persistChat()
-        answer(RequestClass.isComplex(t))
+        val lv = level
+        if (lv == Tier.PRO) level = prefs.coachLevel
+        answer(lv)
     }
 
-    private fun answer(complex: Boolean) {
+    private fun answer(level: Int) {
         sending = true
         viewModelScope.launch {
             refreshAgenda()
             var history = chat.toList()
-            var outcome = engine.ask(systemPrompt(), history, complex) { usageRev++ }
+            var outcome = engine.ask(systemPrompt(), history, level) { usageRev++ }
             var loops = 0
             while (loops < 2) {
                 val ok = outcome as? CoachOutcome.Success ?: break
@@ -943,7 +963,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val result = calendarResult(req.from, req.to)
                 history = history + ChatMessage("model", req.cleaned.ifBlank { "Controllo il calendario." }) +
                     ChatMessage("user", "[Calendario dal ${req.from} al ${req.to}]\n$result\n(Risposta automatica dell'app: ora rispondi all'utente, senza chiedere di nuovo il calendario.)")
-                outcome = engine.ask(systemPrompt(), history, complex) { usageRev++ }
+                outcome = engine.ask(systemPrompt(), history, level) { usageRev++ }
             }
             when (outcome) {
                 is CoachOutcome.Success -> addModelReply(outcome.text, outcome.modelLabel, outcome.modelId)
@@ -1053,13 +1073,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Riscrive l'ultima risposta; con [best] usa il modello migliore tra quelli disponibili. */
-    fun regenerate(best: Boolean = false) {
+    /** Riscrive l'ultima risposta; con [tier] la rifà a quel livello, altrimenti usa quello scelto con lo slider. */
+    fun regenerate(tier: Int? = null) {
         if (sending) return
         editingIndex = null
         dropTrailingAnswer()
-        val lastUser = chat.lastOrNull() ?: return
-        answer(best || RequestClass.isComplex(lastUser.text))
+        if (chat.lastOrNull() == null) return
+        answer(tier ?: prefs.coachLevel)
     }
 
     /** Indice (in [chat]) della domanda che si sta modificando; null se non si sta modificando nulla. */
@@ -1392,7 +1412,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (v == null) false else { setCoachIntensity(v); true }
             }
             "MODELLI" -> {
-                text("automatica")?.lowercase()?.let { x -> setAutoRouting(x == "si" || x == "sì" || x == "true") }
+                Tier.parse(text("selettore"))?.let { chooseLevel(it) }
+                text("suggerimento")?.lowercase()?.let { x -> setLevelSuggestion(x == "si" || x == "sì" || x == "true") }
                 text("ordine")?.let { csv ->
                     val ids = csv.split(',').map { it.trim().removePrefix("models/") }.filter { it.isNotEmpty() }
                     val cur = prefs.models
@@ -1417,6 +1438,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     false
                 } else {
                     setModelLimits(m.id, ModelLimits(i("minuto") ?: m.limits.rpm, i("token") ?: m.limits.tpm, i("giorno") ?: m.limits.rpd))
+                    Tier.parse(text("livello"))?.let { setModelTier(m.id, it) }
                     true
                 }
             }

@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.pulse.data.ImageUtil
+import app.pulse.data.RequestClass
+import app.pulse.data.Tier
 import java.io.File
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -85,6 +87,9 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     val context = LocalContext.current
     var attachMenu by remember { mutableStateOf(false) }
     var photoWarning by remember { mutableStateOf(false) }
+    var levelAsk by remember { mutableStateOf(false) }
+    var dontAsk by remember { mutableStateOf(false) }
+    var bestMenu by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ImageUtil.MAX_PHOTOS)) { uris -> vm.addPhotos(uris) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) cameraUri?.let { vm.addPhotos(listOf(it)) } }
@@ -216,16 +221,26 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                             ActionCard(action, onUndo = { vm.undoAuto(msgIndex, actionIndex) }) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
                         }
                         if (!mine && !msg.error && msgIndex == vm.chat.lastIndex && !vm.sending) {
-                            val best = vm.bestAvailableModelId()
-                            val showBest = best != null && msg.modelId != null && msg.modelId != best
+                            val answeredTier = vm.tierOfModel(msg.modelId)
+                            val showBest = answeredTier != null && answeredTier < Tier.PRO
                             Column(Modifier.fillMaxWidth(0.85f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Text("Rigenera", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate(false) }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                        modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate() }.padding(horizontal = 4.dp, vertical = 6.dp))
                                     Text("Modifica", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                         modifier = Modifier.clickable { vm.startEdit()?.let { input = it } }.padding(horizontal = 4.dp, vertical = 6.dp))
-                                    if (showBest) Text("Modello migliore", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    if (showBest) Box {
+                                        Text("Modello migliore", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                            modifier = Modifier.clickable {
+                                                if (answeredTier == Tier.FAST) bestMenu = true
+                                                else { if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.PRO) }
+                                            }.padding(horizontal = 4.dp, vertical = 6.dp))
+                                        DropdownMenu(expanded = bestMenu, onDismissRequest = { bestMenu = false }) {
+                                            DropdownMenuItem(text = { Text("Normale (modelli Flash)") }, onClick = { bestMenu = false; if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.NORMAL) })
+                                            DropdownMenuItem(text = { Text("Pro (Hydrogen)") }, onClick = { bestMenu = false; if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.PRO) })
+                                        }
+                                    }
                                         modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate(true) }.padding(horizontal = 4.dp, vertical = 6.dp))
                                 }
                             }
@@ -269,8 +284,9 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 }
             }
         }
+        LevelSlider(vm.level) { vm.chooseLevel(it) }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
@@ -305,8 +321,8 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
             IconButton(
                 onClick = {
                     if (canSend) {
-                        vm.send(input)
-                        input = ""
+                        if (vm.level == Tier.FAST && vm.prefs.levelSuggestion && RequestClass.isComplex(input)) levelAsk = true
+                        else { vm.send(input); input = "" }
                     } else startVoiceChat()
                 },
                 enabled = if (canSend) !vm.sending else vm.voiceState == null,
@@ -315,6 +331,31 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 Icon(if (canSend) Icons.Filled.Send else WaveIcon, contentDescription = if (canSend) "Invia" else "Parla con il coach", tint = C.onAccent)
             }
         }
+    }
+    if (levelAsk) {
+        fun go(raise: Boolean) {
+            if (dontAsk) vm.setLevelSuggestion(false)
+            if (raise) vm.chooseLevel(Tier.NORMAL)
+            levelAsk = false
+            dontAsk = false
+            vm.send(input)
+            input = ""
+        }
+        AlertDialog(
+            onDismissRequest = { levelAsk = false; dontAsk = false },
+            title = { Text("Richiesta impegnativa") },
+            text = {
+                Column {
+                    Text("Questa domanda sembra complessa. Con il livello Normale i modelli Flash ragionano meglio sui tuoi dati, ma rispondono un po' più piano. Vuoi passare a Normale?")
+                    Row(Modifier.fillMaxWidth().clickable { dontAsk = !dontAsk }.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = dontAsk, onCheckedChange = { dontAsk = it })
+                        Text("Non chiedermelo più", fontSize = 14.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { go(true) }) { Text("Passa a Normale") } },
+            dismissButton = { TextButton(onClick = { go(false) }) { Text("Invia comunque") } },
+        )
     }
     if (photoWarning) AlertDialog(
         onDismissRequest = { photoWarning = false },
@@ -424,5 +465,27 @@ private fun ActionEditSheet(action: CoachAction, spec: ActionSpec, onDismiss: ()
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
         ) { Text(spec.button, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+    }
+}
+
+/** Slider a tre posizioni sopra la casella dei messaggi: Veloce, Normale e Pro (il Pro vale per un solo messaggio). */
+@Composable
+internal fun LevelSlider(level: Int, onChange: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Tier.names.forEachIndexed { i, label ->
+                Box(
+                    Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(9.dp))
+                        .background(if (i == level) C.accent else Color.Transparent).clickable { onChange(i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = if (i == level) C.onAccent else C.dim, fontSize = 13.sp, fontWeight = if (i == level) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
+                }
+            }
+        }
+        if (level == Tier.PRO) Text("Pro vale per il prossimo messaggio, poi si torna al livello di prima.", color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
     }
 }
