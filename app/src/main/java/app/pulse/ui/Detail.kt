@@ -127,8 +127,11 @@ fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // Solo "aperto del tutto": se il contenuto cresce (un bicchiere in più, un voto) il foglio si allarga verso l'alto
+    // invece di scendere e risalire tra due altezze.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = C.sheet,
         contentColor = C.text,
     ) {

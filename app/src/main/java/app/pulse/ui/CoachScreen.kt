@@ -19,9 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,16 +117,15 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchCamera() }
 
-    // Quando si apre la tastiera la chat si accorcia: porta in vista la parte più bassa, cioè l'ultimo messaggio.
-    val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
-    LaunchedEffect(imeBottom) {
-        if (imeBottom > 0 && vm.chat.isNotEmpty()) {
-            listState.scrollToItem(vm.chat.lastIndex)
-            listState.scrollBy(1_000_000f)
-        }
-    }
+    // La lista parte dal fondo (reverseLayout): aprendo o chiudendo la tastiera l'ultimo messaggio resta al suo posto da solo.
     LaunchedEffect(vm.chat.size, vm.sending) {
-        if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.lastIndex)
+        if (vm.chat.isEmpty()) return@LaunchedEffect
+        listState.animateScrollToItem(0)
+        // Una risposta più alta dello schermo si legge dall'inizio.
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+        val view = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
+        if (last != null && last.size > view && vm.chat.lastOrNull()?.role != "user") listState.animateScrollBy((last.size - view).toFloat())
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -160,7 +157,6 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 suggestions.forEachIndexed { i, s ->
                     Box(
                         Modifier
-                            .cascade(i)
                             .padding(vertical = 4.dp)
                             .fillMaxWidth()
                             .pressScale { vm.send(s) }
@@ -173,10 +169,14 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
+                reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                itemsIndexed(vm.chat.toList()) { msgIndex, msg ->
+                if (vm.sending) item(key = "typing") { Text("Il coach sta scrivendo...", color = C.dim, fontSize = 13.sp) }
+                val shown = vm.chat.toList().asReversed()
+                itemsIndexed(shown, key = { i, _ -> shown.size - 1 - i }) { revIndex, msg ->
+                    val msgIndex = shown.size - 1 - revIndex
                     val mine = msg.role == "user"
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -185,7 +185,6 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                         ) {
                             Box(
                                 Modifier
-                                    .cascade(0)
                                     .fillMaxWidth(0.85f)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(
@@ -247,9 +246,6 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                             msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
                         }
                     }
-                }
-                if (vm.sending) {
-                    item { Text("Il coach sta scrivendo...", color = C.dim, fontSize = 13.sp) }
                 }
             }
         }
@@ -392,7 +388,6 @@ internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (
     Column(
         Modifier
             .fillMaxWidth(0.92f)
-            .cascade(1)
             .glass(RoundedCornerShape(20.dp))
             .padding(16.dp),
     ) {

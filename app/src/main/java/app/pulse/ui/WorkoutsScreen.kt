@@ -51,7 +51,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit) {
             ) {
                 item {
                     Row(
-                        Modifier.cascade(0).fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp),
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Big("Sessioni", m.workouts.size.toString())
@@ -59,9 +59,9 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit) {
                         Big("Sforzo medio", "%.1f".format(m.workouts.map { it.strain }.average()), C.strain)
                     }
                 }
-                item { Box(Modifier.cascade(1)) { LoadCard(vm) } }
+                item { LoadCard(vm) }
                 itemsIndexed(m.workouts) { i, w ->
-                    Box(Modifier.cascade(i + 2)) { WorkoutCard(w) { open = w } }
+                    WorkoutCard(w) { open = w }
                 }
             }
             open?.let { w ->
