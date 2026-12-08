@@ -186,6 +186,26 @@ class HealthRepository(private val context: Context) {
         null
     }
 
+    /** Battito, calorie, zone e sforzo in una fascia oraria qualunque (per allenamenti non registrati dal Fitbit). */
+    suspend fun slotStats(start: Instant, end: Instant, maxHr: Int): SlotStats {
+        val samples: List<Pair<Instant, Int>> = try {
+            readAll<HeartRateRecord>(start, end)
+                .flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
+                .filter { !it.first.isBefore(start) && !it.first.isAfter(end) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val bpm = samples.map { it.second }
+        return SlotStats(
+            avgHr = if (bpm.isNotEmpty()) bpm.average().toInt() else null,
+            maxHr = bpm.maxOrNull(),
+            samples = bpm.size,
+            kcal = activeKcal(start, end),
+            zones = if (samples.isNotEmpty()) WorkoutStats.zoneMinutes(samples, maxHr) else null,
+            strain = if (samples.isNotEmpty()) Scores.strain(Scores.trimp(samples, maxHr)) else null,
+        )
+    }
+
     private suspend fun workoutItem(s: ExerciseSessionRecord, maxHr: Int): WorkoutItem {
         val samples: List<Pair<Instant, Int>> = try {
             readAll<HeartRateRecord>(s.startTime, s.endTime)

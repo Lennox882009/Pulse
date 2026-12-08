@@ -290,6 +290,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         calendarNames = deviceCalendars().joinToString(", ") { it.name + if (read != null && it.id !in read) " (non letto)" else "" }
     }
 
+    /** Dati di salute di una fascia oraria, da dare al Coach quando li chiede. */
+    private suspend fun slotResult(req: app.pulse.data.SlotRequest): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val start = req.start.atZone(zone).toInstant()
+        val end = req.end.atZone(zone).toInstant()
+        val stats = runCatching { repo.slotStats(start, end, prefs.maxHr) }.getOrNull()
+        val overlaps = (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).distinctBy { it.id }
+            .filter { it.id !in prefs.hiddenWorkouts && it.start.isBefore(end) && it.end.isAfter(start) }
+            .map { "\"${it.title}\" ${it.start.atZone(zone).toLocalTime().toString().take(5)}-${it.end.atZone(zone).toLocalTime().toString().take(5)} (id ${it.id})" }
+        return app.pulse.data.WorkoutSlot.format(req, stats, overlaps)
+    }
+
     /** Testo del calendario per un periodo, da dare al Coach quando lo chiede. */
     private suspend fun calendarResult(from: java.time.LocalDate, to: java.time.LocalDate): String {
         if (!prefs.calendarEnabled || !calendarRepository.hasReadPermission()) {
@@ -1035,6 +1047,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
+            appendLine("""- Se l'utente dice di essersi allenato in una fascia oraria (o la vedi nel calendario) scrivi alla fine del messaggio [[LEGGI_FASCIA {"data":"2026-12-05","da":"18:30","a":"20:00"}]] (massimo ${app.pulse.data.WorkoutSlot.MAX_HOURS} ore): l'app legge battito e calorie di quella fascia e ti richiama; poi racconta com'è andato e proponi REGISTRA_ALLENAMENTO con quegli orari, senza parlare di questo passaggio.""")
             appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati.""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
@@ -1125,6 +1138,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var loops = 0
             while (loops < 2) {
                 val ok = outcome as? CoachOutcome.Success ?: break
+                val slot = app.pulse.data.WorkoutSlot.findRequest(ok.text, java.time.LocalDate.now())
+                if (slot != null) {
+                    loops++
+                    val result = slotResult(slot)
+                    history = history + ChatMessage("model", slot.cleaned.ifBlank { "Controllo i dati di quella fascia oraria." }) +
+                        ChatMessage("user", "[Dati di salute della fascia]\n$result\n(Risposta automatica dell'app: ora rispondi all'utente senza chiedere di nuovo la fascia. Se i dati ci sono e non esiste già l'allenamento, racconta com'è andata e proponi la scheda REGISTRA_ALLENAMENTO con questi orari: l'utente conferma.)")
+                    outcome = engine.ask(systemPrompt(), history, level) { usageRev++ }
+                    continue
+                }
                 val req = app.pulse.data.CalendarAgenda.findRequest(ok.text, java.time.LocalDate.now()) ?: break
                 loops++
                 val result = calendarResult(req.from, req.to)
