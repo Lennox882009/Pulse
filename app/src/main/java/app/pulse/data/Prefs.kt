@@ -280,6 +280,16 @@ class Prefs(context: Context) {
     /** Il modello in cima all'elenco. */
     val geminiModel: String get() = models.firstOrNull()?.id ?: ModelCatalog.defaults.first().id
 
+    /** Allenamenti nascosti perché doppioni di un altro, scelti dall'utente. */
+    var hiddenWorkouts: Set<String>
+        get() = sp.getStringSet("hiddenWorkouts", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("hiddenWorkouts", v.toSet()).apply()
+
+    /** Coppie di allenamenti già esaminate (chiavi di [WorkoutDuplicates.pairKey]): non si chiede più. */
+    var decidedPairs: Set<String>
+        get() = sp.getStringSet("decidedPairs", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("decidedPairs", v.toSet()).apply()
+
     /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale, 2 Pro. Resta quello finché non lo cambi tu. */
     var coachLevel: Int
         get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.PRO)

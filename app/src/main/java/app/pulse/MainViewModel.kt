@@ -379,12 +379,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Applica la calibrazione personale ai valori standard del giorno. */
     fun personalize(m: DayMetrics): DayMetrics {
         val c = calibration
-        if (c.isDefault) return m
+        val hidden = prefs.hiddenWorkouts
+        if (c.isDefault) return if (hidden.isEmpty()) m else m.copy(workouts = m.workouts.filter { it.id !in hidden })
         return m.copy(
             strain = Calibration.personalStrain(m.standardStrain, c.strainFactor),
             recovery = Calibration.personalRecovery(m.standardRecovery, c.recoveryShift),
-            workouts = m.workouts.map { it.copy(strain = Calibration.personalStrain(it.standardStrain, c.strainFactor)) },
+            workouts = m.workouts.filter { it.id !in hidden }.map { it.copy(strain = Calibration.personalStrain(it.standardStrain, c.strainFactor)) },
         )
+    }
+
+    /** Allenamenti del giorno mostrato che sembrano doppioni e sui quali non hai ancora deciso. */
+    fun duplicateCandidates(): List<Pair<WorkoutItem, WorkoutItem>> {
+        @Suppress("UNUSED_VARIABLE") val rev = settingsRev
+        val all = (if (selectedDate == null) metrics else pastMetrics)?.workouts.orEmpty().filter { it.id !in prefs.hiddenWorkouts }
+        return app.pulse.data.WorkoutDuplicates.find(all, prefs.decidedPairs)
+    }
+
+    /** Tiene [keep] e nasconde [drop] (non lo cancella: Pulse non scrive su Health Connect). */
+    fun keepWorkout(keep: String, drop: String) {
+        prefs.hiddenWorkouts = prefs.hiddenWorkouts + drop
+        prefs.decidedPairs = prefs.decidedPairs + app.pulse.data.WorkoutDuplicates.pairKey(keep, drop)
+        settingsRev++
+    }
+
+    /** Sono due allenamenti diversi: non lo chiedere più. */
+    fun keepBothWorkouts(a: String, b: String) {
+        prefs.decidedPairs = prefs.decidedPairs + app.pulse.data.WorkoutDuplicates.pairKey(a, b)
+        settingsRev++
+    }
+
+    fun hiddenWorkoutCount(): Int = prefs.hiddenWorkouts.size
+
+    fun restoreHiddenWorkouts() {
+        prefs.hiddenWorkouts = emptySet()
+        prefs.decidedPairs = emptySet()
+        settingsRev++
     }
 
     /** Storico con sforzo e recupero calibrati. */
@@ -890,6 +919,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
+            appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
@@ -925,7 +955,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             appendLine("- Acqua oggi: ${waterToday()} ml (obiettivo ${prefs.waterGoalMl}); caffeina: ${caffeineToday()} mg (massimo ${prefs.caffeineLimitMg})")
             latestWeight()?.let { appendLine("- Ultimo peso: ${it.kg} kg (${it.date})" + if (prefs.weightGoalKg > 0f) ", obiettivo ${prefs.weightGoalKg} kg" else "") }
-            metrics?.workouts?.take(5)?.takeIf { it.isNotEmpty() }?.let { ws ->
+            duplicateCandidates().takeIf { it.isNotEmpty() }?.let { pairs ->
+                appendLine("- Possibili allenamenti doppi (stessa uscita da due fonti), da proporre con una card: " + pairs.joinToString("; ") { (a, b) ->
+                    "id=${a.id} (${a.title}, ${app.pulse.data.WorkoutDuplicates.sourceName(a.source)}) e id=${b.id} (${b.title}, ${app.pulse.data.WorkoutDuplicates.sourceName(b.source)})"
+                })
+            }
+            metrics?.workouts?.filter { it.id !in prefs.hiddenWorkouts }?.take(5)?.takeIf { it.isNotEmpty() }?.let { ws ->
                 appendLine("- Allenamenti recenti (con id per valutarli):")
                 ws.forEach { w ->
                     appendLine("  * id=${w.id}: ${w.title}, sforzo ${"%.1f".format(w.strain)}" + (workoutRating(w.id)?.let { ", voto ${it.rating}/5" } ?: ", senza voto"))
@@ -1411,6 +1446,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     rateWorkout(w, v, text("nota").orEmpty())
                     true
                 }
+            }
+            "ALLENAMENTO_DOPPIONE" -> {
+                val keep = text("tieni")
+                val drop = text("scarta")
+                if (keep == null || drop == null || keep == drop) { error = "Non trovo i due allenamenti."; false }
+                else { keepWorkout(keep, drop); true }
             }
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
             "NOTIFICHE" -> {
