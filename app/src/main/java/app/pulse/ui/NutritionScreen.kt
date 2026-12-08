@@ -49,6 +49,7 @@ fun NutritionScreen(vm: MainViewModel) {
     var showSearch by remember { mutableStateOf(false) }
     var openMeal by remember { mutableStateOf<app.pulse.data.FoodEntry?>(null) }
     var showMacros by remember { mutableStateOf(false) }
+    var showKcalHistory by remember { mutableStateOf(false) }
     val goal = vm.prefs.kcalGoal.coerceAtLeast(1)
 
     Column(
@@ -109,8 +110,25 @@ fun NutritionScreen(vm: MainViewModel) {
                 }
             }
         }
-        Box(Modifier.cascade(3)) { BodySection(vm) }
+        Box(Modifier.cascade(3)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader("Storico")
+                DataList {
+                    DataRow("Calorie giorno per giorno", "${vm.food.map { java.time.Instant.ofEpochMilli(it.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.toSet().size} giorni", "tocca per sfogliare tutto lo storico") { showKcalHistory = true }
+                }
+            }
+        }
+        Box(Modifier.cascade(4)) { BodySection(vm) }
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showKcalHistory) {
+        val zone = java.time.ZoneId.systemDefault()
+        val perDay = vm.food.groupBy { java.time.Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.mapValues { (_, l) -> l.sumOf { it.kcal }.toDouble() }
+        HistoryExplorer(
+            "Calorie", C.accent, fullSeries(perDay.keys.minOrNull(), java.time.LocalDate.now(), perDay),
+            fmt = { "%.0f kcal".format(it) }, goal = goal.toDouble(), initialScale = 1, onDismiss = { showKcalHistory = false },
+        )
     }
 
     openMeal?.let { e ->

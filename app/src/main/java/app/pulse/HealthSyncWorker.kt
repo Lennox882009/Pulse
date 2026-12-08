@@ -104,7 +104,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             changed = cursors.flatMap { it.days }.toSet(),
             hasUnknownChange = unknown,
             today = today,
-            floor = today.minusDays(prefs.historyImportDays.toLong()),
+            floor = today.minusDays(if (prefs.historyImportDays < 0) 3650L else prefs.historyImportDays.toLong()),
         )
         val history = HealthHistoryStore(applicationContext)
         val sleepStore = SleepHistoryStore(applicationContext)

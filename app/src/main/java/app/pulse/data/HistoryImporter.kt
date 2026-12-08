@@ -4,8 +4,9 @@ import android.content.Context
 import java.time.LocalDate
 import java.time.ZoneId
 
-data class ImportProgress(val doneDays: Int, val totalDays: Int) {
-    val fraction: Float get() = if (totalDays == 0) 1f else doneDays.toFloat() / totalDays
+/** [open] = "tutto lo storico": non si sa quanti giorni sono, quindi niente percentuale. */
+data class ImportProgress(val doneDays: Int, val totalDays: Int, val open: Boolean = false) {
+    val fraction: Float get() = if (open) 0f else if (totalDays == 0) 1f else doneDays.toFloat() / totalDays
 }
 
 /**
@@ -22,21 +23,31 @@ class HistoryImporter(
 
     suspend fun run(onProgress: (ImportProgress) -> Unit) {
         val days = prefs.historyImportDays
+        val all = days == HistoryImport.ALL
         val newest = LocalDate.now(ZoneId.systemDefault()).minusDays(1)
-        val oldest = newest.minusDays((days - 1).toLong())
+        val oldest = if (all) null else newest.minusDays((days - 1).toLong())
         var cursor = prefs.historyOldestDone?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?.takeIf { !it.isAfter(newest) }
             ?.minusDays(1) ?: newest
-        onProgress(ImportProgress(plan(newest, cursor), days))
-        while (!cursor.isBefore(oldest)) {
-            val blockFirst = maxOf(oldest, cursor.minusDays((BLOCK_DAYS - 1).toLong()))
-            for ((date, metrics) in repo.loadBlock(prefs, blockFirst, cursor)) {
+        onProgress(ImportProgress(plan(newest, cursor), days, open = all))
+        var emptyStreak = 0
+        while (oldest == null || !cursor.isBefore(oldest)) {
+            val blockFirst = if (oldest == null) cursor.minusDays((BLOCK_DAYS - 1).toLong()) else maxOf(oldest, cursor.minusDays((BLOCK_DAYS - 1).toLong()))
+            val block = repo.loadBlock(prefs, blockFirst, cursor)
+            for ((date, metrics) in block) {
                 history.saveSnapshot(date, metrics, pruneWorkouts = false)
                 metrics.sleep?.let { sleepHistory.save(listOf(date to it.asleepMin)) }
             }
             prefs.historyOldestDone = blockFirst.toString()
             cursor = blockFirst.minusDays(1)
-            onProgress(ImportProgress(plan(newest, cursor), days))
+            onProgress(ImportProgress(plan(newest, cursor), days, open = all))
+            if (all) {
+                // Dal più recente al più vecchio: i giorni vuoti di fila dicono che sono finiti i dati.
+                for ((_, m) in block.sortedByDescending { it.first }) {
+                    emptyStreak = if (HistoryImport.isEmptyDay(m)) emptyStreak + 1 else 0
+                }
+                if (emptyStreak >= HistoryImport.EMPTY_STREAK_STOP) break
+            }
         }
     }
 

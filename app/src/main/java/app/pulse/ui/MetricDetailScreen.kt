@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,14 +36,22 @@ import java.util.Locale
 
 private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
-private val rangeDays = listOf(7, 30, 90, 365)
+private val rangeDays = listOf(7, 30, 90, -1)
 
 /** Dettaglio di una metrica: valore, scelta dell'intervallo, grafico, riepilogo e spiegazione. */
 @Composable
 fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Unit) {
-    var days by rememberSaveable { mutableIntStateOf(30) }
+    var picked by rememberSaveable { mutableIntStateOf(30) }
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    var explore by remember { mutableStateOf(false) }
+    val today = java.time.LocalDate.now()
+    val oldest = vm.oldestDataDate()
+    val allDays = oldest?.let { java.time.temporal.ChronoUnit.DAYS.between(it, today).toInt() + 1 }?.coerceAtLeast(7) ?: 30
+    val days = if (picked < 0) allDays else picked
+    val maxOffset = if (picked < 0) 0 else app.pulse.data.HistoryRange.maxOffset(today, oldest, days)
+    val end = app.pulse.data.HistoryRange.windowEnd(today, offset.coerceAtMost(maxOffset), days)
     val calibration = vm.calibration
-    val series = remember(vm.history, calibration, metric, days) { trendSeries(vm.personalHistory(), metric, days) }
+    val series = remember(vm.history, calibration, metric, days, end) { trendSeries(vm.personalHistory(), metric, days, end) }
     val summary = ChartMath.summary(series.map { it.value })
     val m = vm.metrics
     val latest = series.lastOrNull { it.value != null }?.value
@@ -73,11 +82,19 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
         }
         PillSelector(
             listOf("7 g", "30 g", "90 g", "Tutto"),
-            rangeDays.indexOf(days).coerceAtLeast(0),
-            { days = rangeDays[it] },
+            rangeDays.indexOf(picked).coerceAtLeast(0),
+            { picked = rangeDays[it]; offset = 0 },
             Modifier.cascade(2),
         )
-        PCard(Modifier.cascade(3)) {
+        if (picked > 0) PeriodHeader(
+            app.pulse.data.HistoryRange.label(end, days, today), canPrev = offset < maxOffset, canNext = offset > 0,
+            onPrev = { offset++ }, onNext = { offset-- },
+            onNow = if (offset > 0) ({ offset = 0 }) else null,
+            onExpand = { explore = true },
+        ) else androidx.compose.material3.TextButton(onClick = { explore = true }, modifier = Modifier.align(androidx.compose.ui.Alignment.End)) {
+            Text("Tutto lo storico ⤢", color = C.accent, fontSize = 13.sp)
+        }
+        PCard(Modifier.cascade(3).periodSwipe(onPrev = { if (picked > 0 && offset < maxOffset) offset++ }, onNext = { if (offset > 0) offset-- })) {
             if (summary == null) {
                 Text(
                     "Nessun dato per questo periodo. L'importazione dello storico può richiedere qualche minuto.",
@@ -85,9 +102,9 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
                     fontSize = 13.sp,
                 )
             } else if (metric.bars) {
-                BarChart(series, metric.color, "detail-${metric.name}-$days", fmt = metric.fmt)
+                BarChart(series, metric.color, "detail-${metric.name}-$days-$offset", fmt = metric.fmt)
             } else {
-                LineChart(series, metric.color, "detail-${metric.name}-$days", fmt = metric.fmt)
+                LineChart(series, metric.color, "detail-${metric.name}-$days-$offset", fmt = metric.fmt)
             }
         }
         summary?.let {
@@ -102,6 +119,10 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             }
         }
         if (m != null) Box(Modifier.cascade(5)) { Explanation(metric, m) }
+        if (explore) {
+            val full = remember(vm.history, calibration, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
+            HistoryExplorer(metric.label, metric.color, full, metric.fmt, bars = metric.bars, sum = false, onDismiss = { explore = false })
+        }
         Spacer(Modifier.height(12.dp))
     }
 }

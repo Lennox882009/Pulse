@@ -215,17 +215,23 @@ private fun CaffeineSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     }
 }
 
-private val rangeOptions = listOf(7, 30, 90, 365)
+private val rangeOptions = listOf(7, 30, 90, -1)
 
 @Composable
 private fun WeightSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     var input by remember { mutableStateOf(vm.latestWeight()?.kg?.let { kgText(it) } ?: "") }
     var goal by remember { mutableStateOf(vm.prefs.weightGoalKg.takeIf { it > 0f }?.let { kgText(it.toDouble()) } ?: "") }
-    var range by remember { mutableIntStateOf(30) }
+    var picked by remember { mutableIntStateOf(30) }
+    var offset by remember { mutableIntStateOf(0) }
+    var explore by remember { mutableStateOf(false) }
     val latest = vm.latestWeight()
     val today = LocalDate.now()
     val byDate = remember(vm.weights) { vm.weights.associate { LocalDate.parse(it.date) to it.kg } }
-    val series = remember(byDate, range) { ChartMath.fillDays(range, today, byDate).map { (d, v) -> ChartPoint(d, v) } }
+    val oldest = byDate.keys.minOrNull()
+    val range = if (picked < 0) (oldest?.let { java.time.temporal.ChronoUnit.DAYS.between(it, today).toInt() + 1 }?.coerceAtLeast(7) ?: 30) else picked
+    val maxOffset = if (picked < 0) 0 else app.pulse.data.HistoryRange.maxOffset(today, oldest, range)
+    val end = app.pulse.data.HistoryRange.windowEnd(today, offset.coerceAtMost(maxOffset), range)
+    val series = remember(byDate, range, end) { ChartMath.fillDays(range, end, byDate).map { (d, v) -> ChartPoint(d, v) } }
     val values = series.mapNotNull { it.value }
     DetailSheet(onDismiss) {
         SheetHeader("Peso", latest?.let { "${kgText(it.kg)} kg" } ?: "--", C.recovery, latest?.let { "registrato il ${it.date}" })
@@ -234,10 +240,15 @@ private fun WeightSheet(vm: MainViewModel, onDismiss: () -> Unit) {
             PrimaryButton("Salva") { input.toNum()?.let { vm.setWeight(it) } }
         }
         Spacer(Modifier.height(16.dp))
-        PillSelector(listOf("7 g", "30 g", "90 g", "Tutto"), rangeOptions.indexOf(range).coerceAtLeast(0), { range = rangeOptions[it] })
+        PillSelector(listOf("7 g", "30 g", "90 g", "Tutto"), rangeOptions.indexOf(picked).coerceAtLeast(0), { picked = rangeOptions[it]; offset = 0 })
+        if (picked > 0) PeriodHeader(
+            app.pulse.data.HistoryRange.label(end, range, today), canPrev = offset < maxOffset, canNext = offset > 0,
+            onPrev = { offset++ }, onNext = { offset-- }, onNow = if (offset > 0) ({ offset = 0 }) else null, onExpand = { explore = true },
+        ) else TextButton(onClick = { explore = true }) { Text("Tutto lo storico ⤢", color = C.accent, fontSize = 13.sp) }
         Spacer(Modifier.height(12.dp))
+        if (explore) HistoryExplorer("Peso", C.recovery, fullSeries(oldest, today, byDate.mapValues { it.value }), fmt = { "${kgText(it)} kg" }, bars = false, onDismiss = { explore = false })
         if (values.size >= 2) {
-            LineChart(series, C.recovery, "weight-$range", showBand = false, fmt = { kgText(it) })
+            LineChart(series, C.recovery, "weight-$range-$offset", showBand = false, fmt = { kgText(it) })
             Spacer(Modifier.height(12.dp))
             DataList {
                 val change = values.last() - values.first()
