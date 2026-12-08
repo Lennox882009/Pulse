@@ -178,10 +178,11 @@ fun PulseApp(
 
     Box(Modifier.fillMaxSize()) {
     AuroraBackground()
-    // Con la tastiera aperta la barra in basso si nasconde e tutto si ridimensiona sopra la tastiera.
-    val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    // La barra in basso resta sempre al suo posto: la tastiera la copre mentre sale e la scopre mentre scende,
+    // senza che compaia o sparisca a scatti. Il contenuto si accorcia fino al bordo della tastiera.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeDp = with(density) { WindowInsets.ime.getBottom(density).toDp() }
     Scaffold(
-        modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             Row(
@@ -209,7 +210,7 @@ fun PulseApp(
             }
         },
         bottomBar = {
-            if (!imeOpen) GlassNavBar(
+            GlassNavBar(
                 titles = tabs.map { it.title },
                 icons = tabs.map { it.icon },
                 selected = if (showSettings) -1 else tab,
@@ -222,7 +223,7 @@ fun PulseApp(
             )
         },
     ) { pad ->
-        Box(Modifier.padding(pad)) {
+        Box(Modifier.padding(pad).padding(bottom = (imeDp - pad.calculateBottomPadding()).coerceAtLeast(0.dp))) {
             val err = vm.error
             androidx.compose.animation.AnimatedContent(
                 targetState = showSettings,
