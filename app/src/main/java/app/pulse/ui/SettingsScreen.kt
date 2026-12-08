@@ -89,6 +89,7 @@ fun SettingsScreen(
     onRequestHistoryPermission: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onRequestHealthPermissions: () -> Unit = {},
+    onRequestWritePermissions: () -> Unit = {},
 ) {
     // Le modifiche si salvano subito; i dati si ricalcolano quando si esce dalla pagina.
     androidx.compose.runtime.DisposableEffect(page) { onDispose { if (page != null) vm.refresh() } }
@@ -105,7 +106,7 @@ fun SettingsScreen(
         "usage" -> UsagePage(vm, onOpen)
         "limits" -> LimitsPage(vm)
         "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
-        "links" -> PageColumn { SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions) }
+        "links" -> PageColumn { SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions, onRequestWritePermissions) }
         else -> SettingsHome(vm, onOpen)
     }
 }
@@ -503,7 +504,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
 }
 
 @Composable
-private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit, onRequestHealthPermissions: () -> Unit = {}) {
+private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit, onRequestHealthPermissions: () -> Unit = {}, onRequestWritePermissions: () -> Unit = {}) {
     val context = LocalContext.current
     val syncPrefs = remember { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE) }
     val lastSync = syncPrefs.getLong("last_success_ms", 0L)
@@ -544,6 +545,27 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
         fontSize = 12.sp,
     )
     OutlinedButton(onClick = onRequestHealthPermissions) { Text("Consenti distanza e dislivello", color = C.text) }
+
+    SectionTitle("Scrittura su Health Connect")
+    Text(
+        "Pulse può scrivere su Health Connect ciò che registri qui, e toglierlo se lo elimini. Gli allenamenti si scrivono quando li registri tu o li conferma il Coach.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    OutlinedButton(onClick = onRequestWritePermissions) { Text("Consenti la scrittura", color = C.text) }
+    var hcState by remember { mutableStateOf(vm.hcWriteState()) }
+    NotifSwitchRow("Peso", "Ogni peso salvato in Pulse va anche su Health Connect", hcState.first) { vm.setHcWrite(weight = it); hcState = vm.hcWriteState() }
+    NotifSwitchRow("Acqua", "I bicchieri d'acqua (la caffeina non si scrive)", hcState.second) { vm.setHcWrite(water = it); hcState = vm.hcWriteState() }
+    NotifSwitchRow("Pasti", "Calorie e macro di ogni pasto", hcState.third) { vm.setHcWrite(food = it); hcState = vm.hcWriteState() }
+    var confirmWipe by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { confirmWipe = true }) { Text("Cancella da Health Connect ciò che ha scritto Pulse", color = C.bad) }
+    if (confirmWipe) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmWipe = false },
+        title = { Text("Cancellare tutto?") },
+        text = { Text("Vengono tolti da Health Connect allenamenti, peso, acqua e pasti scritti da Pulse. I dati delle altre app non si toccano e quelli già in Pulse restano.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.deleteEverythingFromHc(); confirmWipe = false }) { Text("Cancella", color = C.bad) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmWipe = false }) { Text("Annulla") } },
+    )
 
     SectionTitle("Diagnostica")
     var diag by remember { mutableStateOf<String?>(null) }

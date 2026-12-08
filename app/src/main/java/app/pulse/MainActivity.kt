@@ -141,6 +141,7 @@ fun PulseApp(
         PermissionController.createRequestPermissionResultContract(),
     ) { vm.refresh() }
     val requestPermissions: () -> Unit = { launcher.launch(vm.permissions) }
+    val requestWritePermissions: () -> Unit = { launcher.launch(vm.writePermissions) }
     val backgroundPermissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
@@ -249,6 +250,7 @@ fun PulseApp(
                     },
                     onRequestNotificationPermission = { askNotifications() },
                     onRequestHealthPermissions = requestPermissions,
+                    onRequestWritePermissions = requestWritePermissions,
                     onRequestHistoryPermission = {
                         if (vm.historyReadFeatureAvailable()) {
                             historyPermissionLauncher.launch(
@@ -283,7 +285,7 @@ fun PulseApp(
                             MetricDetailScreen(d, vm, onBack = { detailName = null })
                         }
                     } else {
-                        MainTabs(vm, tab, requestPermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
+                        MainTabs(vm, tab, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
                     }
                 }
             }
@@ -308,6 +310,7 @@ private fun MainTabs(
     vm: MainViewModel,
     tab: Int,
     requestPermissions: () -> Unit,
+    requestWritePermissions: () -> Unit,
     onOpenCoachSettings: () -> Unit,
     onOpenDetail: (TrendMetric) -> Unit,
 ) {
@@ -323,7 +326,7 @@ private fun MainTabs(
         when (t) {
             0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
             1 -> SleepScreen(vm, requestPermissions, onOpenDetail)
-            2 -> WorkoutsScreen(vm, requestPermissions)
+            2 -> WorkoutsScreen(vm, requestPermissions, requestWritePermissions)
             3 -> NutritionScreen(vm)
             else -> CoachScreen(vm, onOpenCoachSettings)
         }

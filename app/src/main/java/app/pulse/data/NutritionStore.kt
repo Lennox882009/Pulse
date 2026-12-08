@@ -144,6 +144,12 @@ interface HealthHistoryDao {
     @Query("SELECT * FROM workouts WHERE startMs >= :fromMs ORDER BY startMs DESC")
     suspend fun workoutsFrom(fromMs: Long): List<WorkoutEntity>
 
+    @Query("DELETE FROM workouts WHERE id = :id")
+    suspend fun deleteWorkoutById(id: String)
+
+    @Query("SELECT * FROM workouts ORDER BY startMs DESC")
+    suspend fun allWorkouts(): List<WorkoutEntity>
+
     @Query("SELECT * FROM workouts WHERE startMs >= :fromMs ORDER BY startMs DESC")
     fun observeWorkoutsFrom(fromMs: Long): Flow<List<WorkoutEntity>>
 

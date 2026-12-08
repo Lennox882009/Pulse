@@ -230,10 +230,16 @@ private fun StepsSheet(vm: MainViewModel, m: DayMetrics, onDismiss: () -> Unit) 
     val byDate = remember(vm.history) { vm.history.associate { it.date to it.steps.toDouble().takeIf { s -> s > 0 } } }
     val series = remember(byDate) { ChartMath.fillDays(14, today, byDate).map { (d, v) -> ChartPoint(d, v) } }
     val avg = series.mapNotNull { it.value }.average().takeIf { !it.isNaN() }
+    var explore by remember { mutableStateOf(false) }
     DetailSheet(onDismiss) {
         SheetHeader("Passi", "%,d".format(m.steps), C.accent, "${(m.steps * 100 / 10_000).coerceAtMost(999)} % dell'obiettivo di 10.000")
         BarChart(series, C.accent, "steps-sheet", goal = 10_000.0, fmt = { "%,.0f".format(it) })
         avg?.let { SheetNote("Media degli ultimi 14 giorni: %,.0f passi. Tocca una barra per vedere il giorno.".format(it)) }
+        androidx.compose.material3.TextButton(onClick = { explore = true }) { Text("Tutto lo storico ⤢", color = C.accent, fontSize = 13.sp) }
+        if (explore) HistoryExplorer(
+            "Passi", C.accent, fullSeries(vm.oldestDataDate(), today, byDate),
+            fmt = { "%,.0f".format(it) }, goal = 10_000.0, initialScale = 1, onDismiss = { explore = false },
+        )
     }
 }
 

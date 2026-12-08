@@ -21,12 +21,22 @@ data class DailyPoint(
     val steps: Long,
 )
 
+/** Un allenamento ridotto a ciò che serve per lo storico esteso. */
+data class WorkoutDay(val id: String, val date: LocalDate, val minutes: Int, val strain: Double)
+
 /** Persistent Health Connect snapshots, workout sessions and sleep stages. */
 class HealthHistoryStore(context: Context) {
     private val database = PulseDatabaseProvider.get(context.applicationContext)
     private val dao = database.healthHistoryDao()
 
     /** [pruneWorkouts] = false per l'importazione storica: non deve cancellare allenamenti di altri giorni. */
+    suspend fun deleteWorkout(id: String) = dao.deleteWorkoutById(id)
+
+    /** Tutti gli allenamenti mai salvati, per il grafico dello storico. */
+    suspend fun allWorkoutDays(): List<WorkoutDay> = dao.allWorkouts().map {
+        WorkoutDay(it.id, java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), ((it.endMs - it.startMs) / 60_000).toInt(), it.strain)
+    }
+
     /** Salva il percorso letto dopo il consenso dell'utente. */
     suspend fun saveRoute(workoutId: String, route: List<Pair<Double, Double>>) {
         dao.setWorkoutRoute(workoutId, WorkoutStats.encodeRoute(WorkoutStats.downsample(route, 200)))
