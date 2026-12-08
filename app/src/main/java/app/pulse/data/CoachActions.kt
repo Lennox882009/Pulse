@@ -194,6 +194,7 @@ object CoachActions {
         ActionSpec(
             "STORICO", "Importa lo storico", "Importa",
             listOf(ActionField("giorni", "Giorni da importare (30, 60, 90, 180, 365, 730, 1825 oppure tutto)", numeric = false)),
+            onlyPresent = true,
             summary = { f -> "Importa " + (f["giorni"]?.trim()?.lowercase()?.let { if (it == "tutto") "tutto lo storico" else "gli ultimi $it giorni" } ?: "lo storico") },
             doneText = "Importazione avviata ✓",
         ),
