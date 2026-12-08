@@ -215,14 +215,22 @@ object Notifier {
         val zone = java.time.ZoneId.systemDefault()
         val caffeine = body.observeIntakeFrom(System.currentTimeMillis() - 120L * 24 * 3600 * 1000).first().filter { it.kind == "caffeina" }
             .groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.mapValues { (_, l) -> l.sumOf { it.amount } }
-        val text = app.pulse.data.Insights.headline(
-            app.pulse.data.InsightInput(
+        val input = app.pulse.data.InsightInput(
                 today = today, points = history.observeDaily(120).first(), workouts = history.allWorkoutDays(),
                 weights = body.observeWeights().first().mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() },
                 caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
                 weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg, loadWarnPct = prefs.loadWarnPct,
-            ),
-        )
+            )
+        val headline = app.pulse.data.Insights.headline(input)
+        // Commento breve del modello più veloce; se non risponde resta il riepilogo semplice.
+        val comment = runCatching {
+            val digest = app.pulse.data.Insights.digest(app.pulse.data.Insights.compute(input))
+            val system = "Sei il Coach di Pulse. Commenta in italiano, in 2 frasi brevi, gli insight della settimana: cosa conta di più e un consiglio pratico. " +
+                "Solo i dati dati, niente elenchi, niente marcatori tra parentesi quadre.\n" + CoachStyle.promptBlock(prefs.coachIntensity)
+            val out = app.pulse.data.CoachEngine(prefs, app.pulse.data.UsageStore(context)).ask(system, listOf(app.pulse.data.ChatMessage("user", digest)), 0)
+            (out as? app.pulse.data.CoachOutcome.Success)?.let { app.pulse.data.Insights.cleanComment(it.text) }?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+        val text = if (comment != null) "$headline\n$comment" else headline
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(WEEKLY_CHANNEL) == null) {
             nm.createNotificationChannel(
@@ -238,7 +246,7 @@ object Notifier {
         val n = NotificationCompat.Builder(context, WEEKLY_CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("La tua settimana")
-            .setContentText(text)
+            .setContentText(headline)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
