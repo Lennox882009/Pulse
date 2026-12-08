@@ -50,6 +50,13 @@ class LiveProtocolTest {
         assertTrue(!o.getJSONObject("sessionResumption").has("handle"))
     }
 
+    @Test fun photoAndTextAreRealtimeInput() {
+        val v = JSONObject(LiveProtocol.imageChunk("QUJD")).getJSONObject("realtimeInput").getJSONObject("video")
+        assertEquals("image/jpeg", v.getString("mimeType"))
+        assertEquals("QUJD", v.getString("data"))
+        assertEquals("ciao", JSONObject(LiveProtocol.textInput("ciao")).getJSONObject("realtimeInput").getString("text"))
+    }
+
     @Test fun audioChunkIsRealtimeInput() {
         val a = JSONObject(LiveProtocol.audioChunk("QUJD")).getJSONObject("realtimeInput").getJSONObject("audio")
         assertEquals("audio/pcm;rate=16000", a.getString("mimeType"))

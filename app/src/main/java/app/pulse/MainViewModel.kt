@@ -1294,7 +1294,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** L'app è andata in secondo piano: la voce si ferma, il microfono non resta acceso. */
     fun onAppStopped() {
-        if (live != null) stopVoice()
+        // Mentre è aperta la fotocamera per la conversazione a voce, l'app va in secondo piano ma la conversazione resta.
+        if (live != null && !voiceCameraOpen) stopVoice()
+    }
+
+    /** Vero mentre la fotocamera, aperta dalla conversazione a voce, è davanti all'app. */
+    var voiceCameraOpen = false
+
+    /** Manda al coach una foto scattata durante la conversazione a voce. */
+    fun sendVoicePhoto(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val a = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageUtil.prepare(ctx, uri) }
+            if (a == null) { error = "Non sono riuscito a leggere la foto."; return@launch }
+            live?.sendPhoto(a.data)
+            voiceCaption = "Foto inviata al coach."
+        }
     }
 
     /** Foto pronte da allegare al prossimo messaggio (al massimo [ImageUtil.MAX_PHOTOS]). */
