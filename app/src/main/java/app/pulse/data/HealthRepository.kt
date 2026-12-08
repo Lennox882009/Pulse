@@ -5,6 +5,9 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
@@ -32,6 +35,8 @@ class HealthRepository(private val context: Context) {
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(DistanceRecord::class),
+        HealthPermission.getReadPermission(ElevationGainedRecord::class),
     )
 
     private val client: HealthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
@@ -144,16 +149,30 @@ class HealthRepository(private val context: Context) {
         )
     }
 
-    private fun exerciseName(type: Int): String = when (type) {
-        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Corsa"
-        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Camminata"
-        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Ciclismo"
-        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "Nuoto"
-        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Pesi"
-        ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "Yoga"
-        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Escursione"
-        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
-        else -> "Allenamento"
+    private fun exerciseName(type: Int): String = SportNames.name(type)
+
+    private suspend fun distanceOf(s: ExerciseSessionRecord): Double? = try {
+        client.aggregate(
+            AggregateRequest(
+                setOf(DistanceRecord.DISTANCE_TOTAL),
+                TimeRangeFilter.between(s.startTime, s.endTime),
+                setOf(s.metadata.dataOrigin),
+            )
+        )[DistanceRecord.DISTANCE_TOTAL]?.inMeters?.takeIf { it > 0.0 }
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun elevationOf(s: ExerciseSessionRecord): Double? = try {
+        client.aggregate(
+            AggregateRequest(
+                setOf(ElevationGainedRecord.ELEVATION_GAINED_TOTAL),
+                TimeRangeFilter.between(s.startTime, s.endTime),
+                setOf(s.metadata.dataOrigin),
+            )
+        )[ElevationGainedRecord.ELEVATION_GAINED_TOTAL]?.inMeters?.takeIf { it > 0.0 }
+    } catch (e: Exception) {
+        null
     }
 
     private suspend fun activeKcal(start: Instant, end: Instant): Int? = try {
@@ -176,6 +195,18 @@ class HealthRepository(private val context: Context) {
             emptyList()
         }
         val bpm = samples.map { it.second }
+        var route: List<Pair<Double, Double>> = emptyList()
+        var needsConsent = false
+        try {
+            when (val r = s.exerciseRouteResult) {
+                is ExerciseRouteResult.Data ->
+                    route = WorkoutStats.downsample(r.exerciseRoute.route.map { it.latitude to it.longitude }, 200)
+                is ExerciseRouteResult.ConsentRequired -> needsConsent = true
+                else -> {}
+            }
+        } catch (e: Exception) {
+            // Percorso non leggibile: l'allenamento si importa comunque.
+        }
         return WorkoutItem(
             title = s.title ?: exerciseName(s.exerciseType),
             start = s.startTime,
@@ -185,6 +216,13 @@ class HealthRepository(private val context: Context) {
             strain = Scores.strain(Scores.trimp(samples, maxHr)),
             kcal = activeKcal(s.startTime, s.endTime),
             id = s.metadata.id,
+            type = s.exerciseType,
+            source = s.metadata.dataOrigin.packageName,
+            distanceM = distanceOf(s),
+            elevGainM = elevationOf(s),
+            zones = if (samples.isNotEmpty()) WorkoutStats.zoneMinutes(samples, maxHr) else null,
+            route = route,
+            routeNeedsConsent = needsConsent,
         )
     }
 

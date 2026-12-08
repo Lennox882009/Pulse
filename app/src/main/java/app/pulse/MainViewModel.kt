@@ -502,6 +502,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return out
     }
 
+    /** Percorso di un allenamento letto da Health Connect dopo il consenso. */
+    fun saveWorkoutRoute(id: String, route: List<Pair<Double, Double>>) {
+        if (route.isEmpty()) return
+        viewModelScope.launch { healthHistoryStore.saveRoute(id, route) }
+    }
+
     /** Ricomincia l'importazione da capo con un numero di giorni diverso. */
     fun restartHistoryImport(days: Int) {
         if (importRunning) return
