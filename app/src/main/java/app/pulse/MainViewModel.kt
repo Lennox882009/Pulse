@@ -556,6 +556,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    var insightComment by mutableStateOf(prefs.insightComment.takeIf { it.isNotBlank() })
+        private set
+    var insightCommentBusy by mutableStateOf(false)
+        private set
+    private var insightTried = ""
+
+    /**
+     * Commento breve agli insight, scritto in automatico dal modello più veloce (livello 0). Si rigenera solo quando i dati
+     * cambiano o passa un giorno, così non consuma quote inutilmente; [force] lo riscrive su richiesta.
+     */
+    fun refreshInsightComment(force: Boolean = false) {
+        if (insightCommentBusy) return
+        val r = insights()
+        if (r.insights.isEmpty()) return
+        val digest = app.pulse.data.Insights.digest(r)
+        val key = LocalDate.now().toString() + ":" + digest.hashCode()
+        if (!force && key == prefs.insightCommentKey && prefs.insightComment.isNotBlank()) { insightComment = prefs.insightComment; return }
+        if (!force && key == insightTried) return
+        insightTried = key
+        insightCommentBusy = true
+        viewModelScope.launch {
+            val system = "Sei il Coach di Pulse, un'app di salute. Commenta in italiano, in 2 o 3 frasi brevi, gli insight che ricevi: " +
+                "cosa conta di più oggi e un consiglio pratico. Usa solo i dati dati, non inventare numeri, niente elenchi, niente marcatori tra parentesi quadre.\n" +
+                CoachStyle.promptBlock(prefs.coachIntensity)
+            val outcome = runCatching { engine.ask(system, listOf(ChatMessage("user", digest)), 0) { usageRev++ } }.getOrNull()
+            if (outcome is CoachOutcome.Success) {
+                val text = app.pulse.data.Insights.cleanComment(outcome.text)
+                if (text.isNotBlank()) {
+                    prefs.insightComment = text; prefs.insightCommentKey = key; insightComment = text
+                }
+            }
+            insightCommentBusy = false
+        }
+    }
+
     /** Tutti gli allenamenti salvati (per lo storico esteso), esclusi quelli nascosti come doppioni. */
     var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
         private set

@@ -69,3 +69,19 @@ class InsightsTest {
         assertTrue(w.text.contains("3.5"))
     }
 }
+
+class InsightsCommentTest {
+    @Test fun cleanCommentStripsMarkers() {
+        assertEquals("Oggi vai piano.", Insights.cleanComment("Oggi vai piano. [[ACQUA {\"ml\":500}]] "))
+    }
+
+    @Test fun digestListsWeekAndInsights() {
+        val r = InsightResult(
+            listOf(WeekLine("Sonno medio", "7h 30", "+30 min", Mood.GOOD)),
+            listOf(Insight("x", InsightKind.ALERT, "Tutto bene", "Recupero 80%", Mood.GOOD)),
+        )
+        val d = Insights.digest(r)
+        assertTrue(d.contains("Sonno medio: 7h 30 (+30 min rispetto alla precedente)"))
+        assertTrue(d.contains("Tutto bene: Recupero 80%"))
+    }
+}

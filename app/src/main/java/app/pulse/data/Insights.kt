@@ -72,6 +72,15 @@ object Insights {
         return out
     }
 
+    /** Elenco testuale degli insight, da dare al modello per il commento (e usato per capire se i dati sono cambiati). */
+    fun digest(r: InsightResult): String = buildString {
+        r.week.forEach { appendLine("Settimana, ${it.label}: ${it.value}" + (it.delta?.let { d -> " ($d rispetto alla precedente)" } ?: "")) }
+        r.insights.forEach { appendLine("${it.title}: ${it.text}") }
+    }.trim()
+
+    /** Toglie dal commento del modello eventuali marcatori [[...]] e spazi in eccesso. */
+    fun cleanComment(raw: String): String = raw.replace(Regex("""\[\[[^\]]*\]\]"""), "").trim()
+
     /** Una frase per la notifica del riepilogo. */
     fun headline(i: InsightInput): String {
         val r = compute(i)

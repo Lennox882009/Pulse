@@ -43,6 +43,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyWeekly", true)
         set(v) = sp.edit().putBoolean("notifyWeekly", v).apply()
 
+    /** Ultimo commento del modello più veloce agli insight e a quali dati si riferiva. */
+    var insightComment: String
+        get() = sp.getString("insightComment", "") ?: ""
+        set(v) = sp.edit().putString("insightComment", v).apply()
+    var insightCommentKey: String
+        get() = sp.getString("insightCommentKey", "") ?: ""
+        set(v) = sp.edit().putString("insightCommentKey", v).apply()
+
     var notifyMorning: Boolean
         get() = sp.getBoolean("notifyMorning", true)
         set(v) = sp.edit().putBoolean("notifyMorning", v).apply()

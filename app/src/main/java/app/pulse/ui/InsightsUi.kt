@@ -43,6 +43,8 @@ private fun moodColor(m: Mood): Color = when (m) { Mood.GOOD -> C.recovery; Mood
 fun InsightsCard(vm: MainViewModel) {
     @Suppress("UNUSED_VARIABLE") val rev = vm.history.size + vm.workoutDays.size
     LaunchedEffect(Unit) { vm.loadWorkoutDays() }
+    // Aspetta che i dati smettano di arrivare, poi chiede (una volta) il commento al modello più veloce.
+    LaunchedEffect(vm.history.size, vm.workoutDays.size) { kotlinx.coroutines.delay(2000); vm.refreshInsightComment() }
     var open by remember { mutableStateOf(false) }
     val r = vm.insights()
     if (r.week.isEmpty() && r.insights.isEmpty()) return
@@ -62,6 +64,7 @@ fun InsightsCard(vm: MainViewModel) {
             Text("Riepilogo della settimana", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(r.week.take(3).joinToString(" · ") { "${it.label.lowercase()} ${it.value}" }, color = C.dim, fontSize = 13.sp)
         }
+        vm.insightComment?.let { Text(it, color = C.text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
     }
     if (open) InsightsPage(vm) { open = false }
 }
@@ -70,6 +73,7 @@ fun InsightsCard(vm: MainViewModel) {
 @Composable
 fun InsightsPage(vm: MainViewModel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { vm.loadWorkoutDays() }
+    LaunchedEffect(Unit) { vm.refreshInsightComment() }
     val r = vm.insights()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
@@ -78,6 +82,15 @@ fun InsightsPage(vm: MainViewModel, onDismiss: () -> Unit) {
                 Text("Insight", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (vm.insightComment != null || vm.insightCommentBusy) {
+                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Il commento del Coach", color = C.dim, fontSize = 13.sp)
+                        Text(vm.insightComment ?: "Sto leggendo i tuoi dati…", color = C.text, fontSize = 15.sp)
+                        androidx.compose.material3.TextButton(onClick = { vm.refreshInsightComment(force = true) }, enabled = !vm.insightCommentBusy) {
+                            Text(if (vm.insightCommentBusy) "Scrivo…" else "Riscrivi il commento", color = C.accent, fontSize = 13.sp)
+                        }
+                    }
+                }
                 if (r.week.isNotEmpty()) {
                     SectionHeader("Questa settimana", "rispetto alla precedente")
                     DataList {
