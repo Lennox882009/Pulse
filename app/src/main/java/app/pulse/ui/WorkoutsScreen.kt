@@ -82,6 +82,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit) {
                         RowDivider()
                         DataRow("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
                     }
+                    WorkoutExtras(vm, w)
                     var note by remember(w.id) { mutableStateOf(vm.workoutRating(w.id)?.note.orEmpty()) }
                     val given = vm.workoutRating(w.id)
                     Text("Com'è andata?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
@@ -135,7 +136,7 @@ private fun WorkoutCard(w: WorkoutItem, onClick: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Mini("Durata", fmtMin(minutesOf(w)))
             Mini("FC media", w.avgHr?.let { "$it bpm" } ?: "--")
-            Mini("FC max", w.maxHr?.let { "$it bpm" } ?: "--")
+            if (w.distanceM != null) Mini("Distanza", app.pulse.data.WorkoutStats.distanceText(w.distanceM)) else Mini("FC max", w.maxHr?.let { "$it bpm" } ?: "--")
             Mini("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
         }
     }

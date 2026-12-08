@@ -248,6 +248,7 @@ fun PulseApp(
                         calendarPermissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                     },
                     onRequestNotificationPermission = { askNotifications() },
+                    onRequestHealthPermissions = requestPermissions,
                     onRequestHistoryPermission = {
                         if (vm.historyReadFeatureAvailable()) {
                             historyPermissionLauncher.launch(

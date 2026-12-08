@@ -42,6 +42,17 @@ data class WorkoutItem(
     val id: String = start.toString(),
     /** Sforzo calcolato con la scala standard, prima della calibrazione personale. */
     val standardStrain: Double = strain,
+    /** Tipo di esercizio di Health Connect (0 se non noto) e app che l'ha registrato. */
+    val type: Int = 0,
+    val source: String = "",
+    val distanceM: Double? = null,
+    val elevGainM: Double? = null,
+    /** Minuti nelle 5 zone cardio. */
+    val zones: IntArray? = null,
+    /** Percorso GPS (lat, lon), già ridotto; vuoto se non c'è o non è ancora stato concesso. */
+    val route: List<Pair<Double, Double>> = emptyList(),
+    /** Health Connect ha un percorso per questa sessione ma serve il consenso per leggerlo. */
+    val routeNeedsConsent: Boolean = false,
 )
 
 data class DayMetrics(

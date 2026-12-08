@@ -27,6 +27,11 @@ class HealthHistoryStore(context: Context) {
     private val dao = database.healthHistoryDao()
 
     /** [pruneWorkouts] = false per l'importazione storica: non deve cancellare allenamenti di altri giorni. */
+    /** Salva il percorso letto dopo il consenso dell'utente. */
+    suspend fun saveRoute(workoutId: String, route: List<Pair<Double, Double>>) {
+        dao.setWorkoutRoute(workoutId, WorkoutStats.encodeRoute(WorkoutStats.downsample(route, 200)))
+    }
+
     suspend fun saveSnapshot(date: LocalDate, metrics: DayMetrics, pruneWorkouts: Boolean = true) {
         val zone = ZoneId.systemDefault()
         val sleep = metrics.sleep
@@ -54,6 +59,8 @@ class HealthHistoryStore(context: Context) {
             updatedAt = System.currentTimeMillis(),
             recoveryCalibrationDays = metrics.recoveryCalibrationDays,
         )
+        // Un percorso già scaricato non si perde se la nuova lettura non lo ha (serve il consenso per rileggerlo).
+        val oldRoutes = if (metrics.workouts.isEmpty()) emptyMap() else dao.workoutsByIds(metrics.workouts.map { it.id }).associate { it.id to it.route }
         val workouts = metrics.workouts.map { item ->
             WorkoutEntity(
                 id = item.id,
@@ -64,6 +71,13 @@ class HealthHistoryStore(context: Context) {
                 maxHr = item.maxHr,
                 strain = item.strain,
                 kcal = item.kcal,
+                type = item.type,
+                source = item.source,
+                distanceM = item.distanceM,
+                elevGainM = item.elevGainM,
+                zones = WorkoutStats.encodeZones(item.zones),
+                route = if (item.route.isEmpty()) oldRoutes[item.id].orEmpty() else WorkoutStats.encodeRoute(item.route),
+                routeNeedsConsent = item.routeNeedsConsent && item.route.isEmpty() && oldRoutes[item.id].isNullOrEmpty(),
             )
         }
         val allSleep = (metrics.sleepHistoryDetails + listOfNotNull(sleep))
@@ -176,6 +190,13 @@ class HealthHistoryStore(context: Context) {
                     maxHr = item.maxHr,
                     strain = item.strain,
                     kcal = item.kcal,
+                    type = item.type,
+                    source = item.source,
+                    distanceM = item.distanceM,
+                    elevGainM = item.elevGainM,
+                    zones = WorkoutStats.decodeZones(item.zones),
+                    route = WorkoutStats.decodeRoute(item.route),
+                    routeNeedsConsent = item.routeNeedsConsent,
                 )
             }
         val sleep = row.asleepMin?.let { asleep ->

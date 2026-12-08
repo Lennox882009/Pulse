@@ -108,6 +108,13 @@ data class WorkoutEntity(
     val maxHr: Int?,
     val strain: Double,
     val kcal: Int?,
+    val type: Int = 0,
+    val source: String = "",
+    val distanceM: Double? = null,
+    val elevGainM: Double? = null,
+    val zones: String = "",
+    val route: String = "",
+    val routeNeedsConsent: Boolean = false,
 )
 
 @Entity(tableName = "sleep_stages", indices = [Index(value = ["date", "startMs"])])
@@ -151,6 +158,12 @@ interface HealthHistoryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWorkouts(entries: List<WorkoutEntity>)
+
+    @Query("SELECT * FROM workouts WHERE id IN (:ids)")
+    suspend fun workoutsByIds(ids: List<String>): List<WorkoutEntity>
+
+    @Query("UPDATE workouts SET route = :route, routeNeedsConsent = 0 WHERE id = :id")
+    suspend fun setWorkoutRoute(id: String, route: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSleepStages(entries: List<SleepStageEntity>)
@@ -258,7 +271,7 @@ interface WeightDao {
         ChatThread::class,
         ChatMessageRow::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -276,7 +289,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
             .build()
             .also { instance = it }
     }
@@ -288,6 +301,18 @@ internal object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    private val MIGRATION_7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE workouts ADD COLUMN type INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN distanceM REAL")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN elevGainM REAL")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN zones TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN route TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN routeNeedsConsent INTEGER NOT NULL DEFAULT 0")
         }
     }
 

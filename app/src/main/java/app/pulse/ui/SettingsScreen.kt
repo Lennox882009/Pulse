@@ -88,6 +88,7 @@ fun SettingsScreen(
     onRequestBackgroundPermission: () -> Unit,
     onRequestHistoryPermission: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
+    onRequestHealthPermissions: () -> Unit = {},
 ) {
     // Le modifiche si salvano subito; i dati si ricalcolano quando si esce dalla pagina.
     androidx.compose.runtime.DisposableEffect(page) { onDispose { if (page != null) vm.refresh() } }
@@ -104,7 +105,7 @@ fun SettingsScreen(
         "usage" -> UsagePage(vm, onOpen)
         "limits" -> LimitsPage(vm)
         "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
-        "links" -> PageColumn { SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission) }
+        "links" -> PageColumn { SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions) }
         else -> SettingsHome(vm, onOpen)
     }
 }
@@ -502,7 +503,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
 }
 
 @Composable
-private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit) {
+private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit, onRequestHealthPermissions: () -> Unit = {}) {
     val context = LocalContext.current
     val syncPrefs = remember { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE) }
     val lastSync = syncPrefs.getLong("last_success_ms", 0L)
@@ -535,6 +536,14 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
     ) {
         Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
     }
+
+    SectionTitle("Dati degli allenamenti")
+    Text(
+        "Per vedere distanza, passo, dislivello e percorso della corsa servono permessi in più di Health Connect. Se li hai già concessi non cambia nulla.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    OutlinedButton(onClick = onRequestHealthPermissions) { Text("Consenti distanza e dislivello", color = C.text) }
 
     SectionTitle("Diagnostica")
     var diag by remember { mutableStateOf<String?>(null) }
