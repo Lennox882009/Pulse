@@ -9,6 +9,7 @@ import app.pulse.data.RatingStore
 import app.pulse.data.WorkoutRating
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Riceve il tocco su uno dei cinque tasti della notifica e salva il voto. */
@@ -30,6 +31,9 @@ class RatingReceiver : BroadcastReceiver() {
                 } else {
                     store.rateMorning(MorningRating(id, rating, "", null))
                 }
+                // Conferma visibile: il voto si illumina di bianco, poi la notifica sparisce.
+                Notifier.showConfirmed(context.applicationContext, notif, intent.getStringExtra(EXTRA_NTITLE).orEmpty(), intent.getStringExtra(EXTRA_NTEXT).orEmpty(), rating)
+                delay(1200)
                 context.getSystemService(NotificationManager::class.java).cancel(notif)
             } finally {
                 pending.finish()
@@ -46,5 +50,7 @@ class RatingReceiver : BroadcastReceiver() {
         const val EXTRA_STRAIN = "strain"
         const val EXTRA_RATING = "rating"
         const val EXTRA_NOTIF = "notif"
+        const val EXTRA_NTITLE = "ntitle"
+        const val EXTRA_NTEXT = "ntext"
     }
 }

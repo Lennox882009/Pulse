@@ -74,6 +74,8 @@ object Notifier {
                     .putExtra(RatingReceiver.EXTRA_STRAIN, strain)
                     .putExtra(RatingReceiver.EXTRA_RATING, i + 1)
                     .putExtra(RatingReceiver.EXTRA_NOTIF, id)
+                    .putExtra(RatingReceiver.EXTRA_NTITLE, title)
+                    .putExtra(RatingReceiver.EXTRA_NTEXT, text)
                 setOnClickPendingIntent(
                     viewId,
                     PendingIntent.getBroadcast(context, id * 10 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
@@ -94,6 +96,31 @@ object Notifier {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(id, n) }
+    }
+
+    /** La notifica dopo il tocco: il numero scelto diventa bianco, gli altri neri, i tasti non rispondono più. */
+    fun showConfirmed(context: Context, id: Int, title: String, text: String, selected: Int) {
+        val views = RemoteViews(context.packageName, R.layout.notif_rating).apply {
+            setTextViewText(R.id.n_title, title)
+            setTextViewText(R.id.n_text, "Voto registrato: $selected")
+            intArrayOf(R.id.b1, R.id.b2, R.id.b3, R.id.b4, R.id.b5).forEachIndexed { i, viewId ->
+                val on = i + 1 == selected
+                setInt(viewId, "setBackgroundResource", if (on) R.drawable.notif_btn_sel else R.drawable.notif_btn_off)
+                setTextColor(viewId, if (on) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+                setOnClickPendingIntent(viewId, null)
+            }
+        }
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText("Voto registrato: $selected")
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(views)
+            .setCustomBigContentView(views)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
             .build()
         runCatching { context.getSystemService(NotificationManager::class.java).notify(id, n) }
     }
