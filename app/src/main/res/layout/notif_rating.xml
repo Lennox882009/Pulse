@@ -25,10 +25,10 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <TextView android:id="@+id/b1" style="@style/NotifRatingBtn" android:text="1" />
-        <TextView android:id="@+id/b2" style="@style/NotifRatingBtn" android:text="2" />
-        <TextView android:id="@+id/b3" style="@style/NotifRatingBtn" android:text="3" />
-        <TextView android:id="@+id/b4" style="@style/NotifRatingBtn" android:text="4" />
-        <TextView android:id="@+id/b5" style="@style/NotifRatingBtn" android:text="5" />
+        <TextView android:id="@+id/b1" style="@style/NotifRatingBtn" android:background="@drawable/notif_btn_1" android:text="1" />
+        <TextView android:id="@+id/b2" style="@style/NotifRatingBtn" android:background="@drawable/notif_btn_2" android:text="2" />
+        <TextView android:id="@+id/b3" style="@style/NotifRatingBtn" android:background="@drawable/notif_btn_3" android:text="3" />
+        <TextView android:id="@+id/b4" style="@style/NotifRatingBtn" android:background="@drawable/notif_btn_4" android:text="4" />
+        <TextView android:id="@+id/b5" style="@style/NotifRatingBtn" android:background="@drawable/notif_btn_5" android:text="5" />
     </LinearLayout>
 </LinearLayout>
