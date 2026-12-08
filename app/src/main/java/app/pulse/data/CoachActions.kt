@@ -117,6 +117,13 @@ object CoachActions {
             doneText = "Voto salvato ✓",
         ),
         ActionSpec(
+            "ALLENAMENTO_DOPPIONE", "Allenamento doppio", "Tieni questo",
+            listOf(ActionField("tieni", "id da tenere", numeric = false, hidden = true), ActionField("scarta", "id da nascondere", numeric = false, hidden = true)),
+            onlyPresent = true,
+            summary = { _ -> "Tieni una sola sessione e nascondi l'altra" },
+            doneText = "Doppione nascosto ✓",
+        ),
+        ActionSpec(
             "VALUTAZIONE_MATTINA", "Come ti senti", "Salva voto",
             listOf(ActionField("voto", "Voto (1-5)"), ActionField("nota", "Nota", numeric = false)), onlyPresent = false,
             summary = { f -> "Mattina ${f["voto"] ?: "?"}/5" + (num(f["nota"])?.let { " · $it" } ?: "") },

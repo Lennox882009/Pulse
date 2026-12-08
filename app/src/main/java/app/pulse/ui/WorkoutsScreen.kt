@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -60,8 +61,15 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit) {
                     }
                 }
                 item { LoadCard(vm) }
+                val dupes = vm.duplicateCandidates()
+                items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
                 itemsIndexed(m.workouts) { i, w ->
                     WorkoutCard(w) { open = w }
+                }
+                if (vm.hiddenWorkoutCount() > 0) item {
+                    androidx.compose.material3.TextButton(onClick = { vm.restoreHiddenWorkouts() }) {
+                        Text("Ripristina i ${vm.hiddenWorkoutCount()} allenamenti nascosti", color = C.accent, fontSize = 13.sp)
+                    }
                 }
             }
             open?.let { w ->
@@ -147,5 +155,31 @@ private fun Mini(label: String, value: String) {
     Column {
         Text(label, color = C.dim, fontSize = 11.sp)
         Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Due sessioni che si sovrappongono: chiede quale tenere. Quella con più dati è consigliata. */
+@Composable
+private fun DuplicateCard(vm: MainViewModel, a: WorkoutItem, b: WorkoutItem) {
+    val better = if (app.pulse.data.WorkoutDuplicates.richness(b) > app.pulse.data.WorkoutDuplicates.richness(a)) b else a
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Possibile allenamento doppio", color = C.warn, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text("Queste due sessioni si sovrappongono: potrebbero essere la stessa uscita registrata da due app. Lo sforzo e il carico le contano tutte e due finché non scegli.", color = C.dim, fontSize = 13.sp)
+        listOf(a, b).forEach { w ->
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(12.dp)) {
+                Text("${w.title} · ${app.pulse.data.WorkoutDuplicates.sourceName(w.source)}" + if (w === better) " · consigliata" else "", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    fmt.format(w.start) + " – " + endFmt.format(w.end) + " · " + listOfNotNull(
+                        w.distanceM?.let { app.pulse.data.WorkoutStats.distanceText(it) },
+                        w.avgHr?.let { "FC $it" },
+                        w.kcal?.let { "$it kcal" },
+                        if (w.route.isNotEmpty() || w.routeNeedsConsent) "percorso" else null,
+                    ).joinToString(" · ").ifEmpty { "pochi dati" },
+                    color = C.dim, fontSize = 12.sp,
+                )
+                androidx.compose.material3.TextButton(onClick = { vm.keepWorkout(w.id, (if (w === a) b else a).id) }) { Text("Tieni questa", color = C.accent) }
+            }
+        }
+        androidx.compose.material3.TextButton(onClick = { vm.keepBothWorkouts(a.id, b.id) }) { Text("Sono due allenamenti diversi", color = C.dim) }
     }
 }
