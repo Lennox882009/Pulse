@@ -158,6 +158,8 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             LinkRow("Chiavi API", if (keys.size == 1) "1 chiave" else "${keys.size} chiavi") { onOpen("keys") }
             CategoryDivider()
             LinkRow("Utilizzo e limiti", "oggi $usedToday richieste") { onOpen("usage") }
+            CategoryDivider()
+            LinkRow("Calendario del Coach", if (p.calendarEnabled) "Attivo" else "Disattivato") { onOpen("calendar") }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {

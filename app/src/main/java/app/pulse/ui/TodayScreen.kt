@@ -269,7 +269,9 @@ private fun CalendarCard(vm: MainViewModel) {
                 } else {
                     DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ITALIAN)
                         .withZone(ZoneId.systemDefault())
-                        .format(Instant.ofEpochMilli(event.startMillis))
+                        .format(Instant.ofEpochMilli(event.startMillis)).let { start ->
+                        if (event.endMillis > event.startMillis) start + "–" + DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(event.endMillis)) else start
+                    }
                 }
                 Text(time, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
             }

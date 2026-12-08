@@ -205,7 +205,7 @@ fun PulseApp(
                 )
                 if (!showSettings) {
                     GlassIconButton(Icons.Filled.Refresh, "Aggiorna") { vm.refresh(force = true) }
-                    GlassIconButton(Icons.Filled.Settings, "Impostazioni") { showSettings = true }
+                    GlassIconButton(Icons.Filled.Settings, "Impostazioni") { settingsPage = SettingsPages.forTab(tabs[tab].title); showSettings = true }
                 }
             }
         },
