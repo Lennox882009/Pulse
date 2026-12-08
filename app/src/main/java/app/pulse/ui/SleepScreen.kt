@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
+import app.pulse.data.HistoryRange
 import app.pulse.data.SleepSummary
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -113,19 +114,33 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
 
             val target = (vm.prefs.sleepTargetH * 60).toInt()
             var picked by remember { mutableStateOf<Int?>(null) }
+            var offset by remember { mutableStateOf(0) }
+            var explore by remember { mutableStateOf(false) }
+            val today = java.time.LocalDate.now()
+            val minutes = vm.sleepMinutes()
+            val oldest = vm.oldestDataDate()
+            val maxOffset = HistoryRange.maxOffset(today, oldest, 7)
+            val end = HistoryRange.windowEnd(today, offset, 7)
+            val hist = (6 downTo 0).map { back -> end.minusDays(back.toLong()).let { it to (minutes[it] ?: 0) } }
             Box(Modifier.cascade(3)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val hist = m.sleepHistory
                     val sel = picked?.let { hist.getOrNull(it) }
                     SectionHeader(
-                        "Ultimi 14 giorni",
+                        if (offset == 0) "Ultimi 7 giorni" else "Settimana",
                         sel?.let { "${it.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN)} ${it.first.dayOfMonth}: ${if (it.second > 0) fmtMin(it.second) else "nessun dato"}" }
                             ?: "obiettivo ${"%.1f".format(vm.prefs.sleepTargetH)} h",
+                    )
+                    PeriodHeader(
+                        HistoryRange.label(end, 7, today), canPrev = offset < maxOffset, canNext = offset > 0,
+                        onPrev = { picked = null; offset++ }, onNext = { picked = null; offset-- },
+                        onNow = if (offset > 0) ({ picked = null; offset = 0 }) else null,
+                        onExpand = { explore = true },
                     )
                     val top = max(target, hist.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .periodSwipe(onPrev = { if (offset < maxOffset) { picked = null; offset++ } }, onNext = { if (offset > 0) { picked = null; offset-- } })
                             .glass(RoundedCornerShape(20.dp))
                             .padding(horizontal = 12.dp, vertical = 12.dp)
                             .height(132.dp),
@@ -141,7 +156,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Bottom,
                             ) {
-                                val h = rememberSpringValue((90f * min / top).coerceAtLeast(if (min > 0) 4f else 2f), "sleep-bar-$i-$min")
+                                val h = rememberSpringValue((90f * min / top).coerceAtLeast(if (min > 0) 4f else 2f), "sleep-bar-$offset-$i-$min")
                                 val color = when {
                                     on -> C.accent
                                     min >= target -> C.sleep
@@ -160,6 +175,10 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     }
                 }
             }
+            if (explore) HistoryExplorer(
+                "Sonno", C.sleep, fullSeries(oldest, today, minutes.mapValues { it.value.toDouble() }),
+                fmt = { fmtMin(it.toInt()) }, goal = target.toDouble(), initialScale = 1, onDismiss = { explore = false },
+            )
             Spacer(Modifier.height(12.dp))
         }
         phase?.let { p ->

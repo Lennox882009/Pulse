@@ -567,40 +567,57 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
     }
 
     SectionTitle("Storico")
-    Text(
-        "Pulse importa i giorni passati da Health Connect (dal più recente) per riempire grafici e medie. " +
-            "Per leggere oltre 30 giorni indietro serve un permesso dedicato.",
-        color = C.dim,
-        fontSize = 12.sp,
-    )
-    vm.importProgress?.let { pr ->
-        androidx.compose.material3.LinearProgressIndicator(
-            progress = { pr.fraction },
-            modifier = Modifier.fillMaxWidth(),
-        )
+    var pick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(app.pulse.data.HistoryImport.indexOf(vm.prefs.historyImportDays)) }
+    val chosen = app.pulse.data.HistoryImport.steps[pick]
+    PCard {
+        Text(app.pulse.data.HistoryImport.label(chosen), color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(
-            if (vm.importRunning) "Importazione: ${pr.doneDays} di ${pr.totalDays} giorni"
-            else if (pr.doneDays >= pr.totalDays) "Storico importato: ${pr.totalDays} giorni"
-            else "Importati ${pr.doneDays} di ${pr.totalDays} giorni",
-            color = C.dim,
-            fontSize = 12.sp,
+            if (chosen == app.pulse.data.HistoryImport.ALL) "Pulse risale finché trova dati, e si ferma dopo ${app.pulse.data.HistoryImport.EMPTY_STREAK_STOP} giorni vuoti di fila."
+            else "Pulse importa i giorni passati da Health Connect, dal più recente.",
+            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
         )
+        androidx.compose.material3.Slider(
+            value = pick.toFloat(),
+            onValueChange = { pick = it.toInt().coerceIn(0, app.pulse.data.HistoryImport.steps.lastIndex) },
+            valueRange = 0f..app.pulse.data.HistoryImport.steps.lastIndex.toFloat(),
+            steps = app.pulse.data.HistoryImport.steps.size - 2,
+            enabled = !vm.importRunning,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("30 giorni", color = C.dim, fontSize = 11.sp)
+            Text("Tutto", color = C.dim, fontSize = 11.sp)
+        }
+        vm.importProgress?.let { pr ->
+            Spacer(Modifier.height(8.dp))
+            if (vm.importRunning && pr.open) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            else androidx.compose.material3.LinearProgressIndicator(progress = { if (pr.open) 1f else pr.fraction }, modifier = Modifier.fillMaxWidth())
+            Text(
+                when {
+                    vm.importRunning && pr.open -> "Importazione: ${pr.doneDays} giorni finora"
+                    vm.importRunning -> "Importazione: ${pr.doneDays} di ${pr.totalDays} giorni"
+                    pr.open -> "Storico importato: ${pr.doneDays} giorni"
+                    pr.doneDays >= pr.totalDays -> "Storico importato: ${pr.totalDays} giorni"
+                    else -> "Importati ${pr.doneDays} di ${pr.totalDays} giorni"
+                },
+                color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        vm.importError?.let { Text("Importazione interrotta: $it", color = C.warn, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+        OutlinedButton(
+            onClick = { vm.restartHistoryImport(chosen) },
+            enabled = !vm.importRunning,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        ) { Text(if (vm.importRunning) "Importazione in corso…" else "Importa", color = C.text) }
     }
-    vm.importError?.let { Text("Importazione interrotta: $it", color = C.warn, fontSize = 12.sp) }
     OutlinedButton(
         onClick = onRequestHistoryPermission,
         enabled = vm.historyReadFeatureAvailable(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Text(if (vm.historyReadFeatureAvailable()) "Consenti lettura oltre 30 giorni" else "Non disponibile su questo dispositivo", color = C.text)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(30, 90, 180, 365).forEach { d ->
-            OutlinedButton(onClick = { vm.restartHistoryImport(d) }, enabled = !vm.importRunning) {
-                Text("$d g", color = C.text)
-            }
-        }
-    }
-
+    Text("Oltre 30 giorni indietro serve un permesso dedicato di Health Connect.", color = C.dim, fontSize = 12.sp)
 }
 
 @Composable

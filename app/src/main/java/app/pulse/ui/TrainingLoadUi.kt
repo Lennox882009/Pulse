@@ -75,6 +75,12 @@ private fun LoadSheet(vm: MainViewModel, l: LoadSummary, onDismiss: () -> Unit) 
         )
         Spacer(Modifier.height(12.dp))
         BarChart(l.weeks.map { ChartPoint(it.end, it.load) }, if (l.warning) C.warn else C.strain, "load-sheet", chartHeight = 140.dp)
+        var explore by remember { mutableStateOf(false) }
+        androidx.compose.material3.TextButton(onClick = { explore = true }) { Text("Tutto lo storico ⤢", color = C.accent, fontSize = 13.sp) }
+        if (explore) {
+            val full = remember(vm.history) { trendSeries(vm.personalHistory(), TrendMetric.STRAIN, 36500.coerceAtMost(java.time.temporal.ChronoUnit.DAYS.between(vm.oldestDataDate() ?: java.time.LocalDate.now().minusDays(6), java.time.LocalDate.now()).toInt() + 1)).map { it.date to it.value } }
+            HistoryExplorer("Sforzo", C.strain, full, TrendMetric.STRAIN.fmt, sum = true, initialScale = 1, onDismiss = { explore = false })
+        }
         Spacer(Modifier.height(16.dp))
         DataList {
             l.weeks.reversed().forEachIndexed { i, w ->

@@ -12,6 +12,7 @@ import app.pulse.data.LiveSession
 import app.pulse.data.LiveProtocol
 import app.pulse.data.LiveModel
 import app.pulse.data.LiveEvent
+import app.pulse.data.HistoryImport
 import app.pulse.data.ImageUtil
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -69,7 +70,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Passi, calorie e sforzo cambiano durante la giornata: oltre questa età si rilegge Health Connect. */
-private const val HISTORY_DAYS = 90
+private const val HISTORY_DAYS = 36500
 private const val LIVE_DATA_MAX_AGE_MS = 10 * 60 * 1000L
 
 enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
@@ -451,7 +452,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MODEL}",
             "Stato Health Connect: $status",
             "Tema: $themeMode, AMOLED $amoled, colore $accentKey",
-            "Storico: giorni scelti ${prefs.historyImportDays}, più vecchio importato ${prefs.historyOldestDone ?: "nessuno"}",
+            "Storico: giorni scelti ${if (prefs.historyImportDays < 0) "tutto" else prefs.historyImportDays.toString()}, più vecchio importato ${prefs.historyOldestDone ?: "nessuno"}",
             "Importazione: ${importProgress?.let { "${it.doneDays}/${it.totalDays}" } ?: "non avviata"}, in corso $importRunning, errore ${importError ?: "nessuno"}",
             "Ultima sincronizzazione: ${sync.getLong("last_success_ms", 0L).takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it) } ?: "mai"}",
             "Modifiche rilevate: ${sync.getInt("last_change_count", 0)}, ultimo errore: ${sync.getString("last_error", null) ?: "nessuno"}",
@@ -488,6 +489,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 importRunning = false
             }
         }
+    }
+
+    /** Primo giorno per cui l'app ha dati (storico importato o sincronizzato), null se non ce ne sono. */
+    fun oldestDataDate(): LocalDate? = (history.map { it.date } + (metrics?.sleepHistory?.filter { it.second > 0 }?.map { it.first } ?: emptyList())).minOrNull()
+
+    /** Minuti di sonno per giorno: lo storico completo, più gli ultimi giorni appena letti. */
+    fun sleepMinutes(): Map<LocalDate, Int> {
+        val out = HashMap<LocalDate, Int>()
+        history.forEach { p -> p.asleepMin?.takeIf { it > 0 }?.let { out[p.date] = it } }
+        metrics?.sleepHistory?.forEach { (d, m) -> if (m > 0) out[d] = m }
+        return out
     }
 
     /** Ricomincia l'importazione da capo con un numero di giorni diverso. */
@@ -870,7 +882,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
-            appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
+            appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
@@ -1420,6 +1432,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (reordered.isNotEmpty()) { prefs.models = reordered; settingsRev++ }
                 }
                 true
+            }
+            "STORICO" -> {
+                val raw = text("giorni")?.lowercase()
+                val days = if (raw == "tutto" || raw == "tutti") HistoryImport.ALL else raw?.toIntOrNull()
+                if (days == null || importRunning) false else { restartHistoryImport(if (days == HistoryImport.ALL) days else HistoryImport.steps[HistoryImport.indexOf(days)]); true }
             }
             "CHAT" -> {
                 when (text("azione")?.lowercase()) {
