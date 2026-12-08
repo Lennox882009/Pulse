@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import app.pulse.data.HealthWriter
 import app.pulse.data.Attachment
 import app.pulse.data.WorkoutFormats
 import app.pulse.data.LiveState
@@ -78,7 +79,7 @@ enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
-    private val writer = app.pulse.data.HealthWriter(app)
+    private val writer = HealthWriter(app)
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
