@@ -100,7 +100,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
-    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null) {
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null) {
+        weekly?.let { prefs.notifyWeekly = it }
         nudge?.let { prefs.notifyNudge = it }
         workout?.let { prefs.notifyWorkout = it }
         morning?.let { prefs.notifyMorning = it }
@@ -197,7 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            healthHistoryStore.observeDaily(HISTORY_DAYS).collect { history = it }
+            healthHistoryStore.observeDaily(HISTORY_DAYS).collect { history = it; loadWorkoutDays() }
         }
         viewModelScope.launch {
             sleepHistoryStore.observeRecent().collect { history ->
@@ -205,7 +206,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            val from = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+            val from = System.currentTimeMillis() - 120L * 24 * 3600 * 1000
             bodyStore.observeIntakeFrom(from).collect { intake = it }
         }
         viewModelScope.launch {
@@ -537,6 +538,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Primo giorno per cui l'app ha dati (storico importato o sincronizzato), null se non ce ne sono. */
     fun oldestDataDate(): LocalDate? = (history.map { it.date } + (metrics?.sleepHistory?.filter { it.second > 0 }?.map { it.first } ?: emptyList())).minOrNull()
+
+    /** Insight calcolati con regole sui dati: riepilogo settimanale, avvisi, correlazioni e tendenze. */
+    fun insights(): app.pulse.data.InsightResult {
+        val zone = java.time.ZoneId.systemDefault()
+        val caffeine = intake.filter { it.kind == "caffeina" }
+            .groupBy { java.time.Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
+            .mapValues { (_, l) -> l.sumOf { it.amount } }
+        return app.pulse.data.Insights.compute(
+            app.pulse.data.InsightInput(
+                today = LocalDate.now(), points = personalHistory(), workouts = workoutDays,
+                weights = weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() },
+                caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
+                weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg,
+                loadWarnPct = prefs.loadWarnPct,
+            ),
+        )
+    }
 
     /** Tutti gli allenamenti salvati (per lo storico esteso), esclusi quelli nascosti come doppioni. */
     var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
@@ -1043,7 +1061,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
-            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
+            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
@@ -1054,6 +1072,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
             appendLine("Non puoi toccare la chiave API di Gemini né altre cose che l'utente non può modificare.")
             appendLine()
+            insights().let { r ->
+                appendLine("INSIGHT (calcolati dall'app sui dati dell'utente; puoi commentarli, non inventarne altri):")
+                r.week.forEach { appendLine("- Settimana, ${it.label}: ${it.value}" + (it.delta?.let { d -> " ($d rispetto alla precedente)" } ?: "")) }
+                r.insights.forEach { appendLine("- ${it.title}: ${it.text}") }
+                appendLine()
+            }
             appendLine("DATI DI OGGI:")
             if (m == null) {
                 appendLine("- Dati di salute non disponibili.")
@@ -1625,7 +1649,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     workout = yes("allenamenti"), morning = yes("mattina"),
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
-                    nudge = yes("sprono"),
+                    nudge = yes("sprono"), weekly = yes("riepilogo"),
                 )
                 true
             }

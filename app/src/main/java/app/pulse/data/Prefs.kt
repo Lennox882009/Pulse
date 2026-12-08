@@ -38,6 +38,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyWorkout", true)
         set(v) = sp.edit().putBoolean("notifyWorkout", v).apply()
 
+    /** Riepilogo settimanale (insight) la domenica sera. */
+    var notifyWeekly: Boolean
+        get() = sp.getBoolean("notifyWeekly", true)
+        set(v) = sp.edit().putBoolean("notifyWeekly", v).apply()
+
     var notifyMorning: Boolean
         get() = sp.getBoolean("notifyMorning", true)
         set(v) = sp.edit().putBoolean("notifyMorning", v).apply()

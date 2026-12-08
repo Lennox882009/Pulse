@@ -161,6 +161,7 @@ object CoachActions {
                 ActionField("ora_mattina", "Ora domanda mattino (HH:MM)", numeric = false),
                 ActionField("silenzio_da", "Silenzio da (HH:MM)", numeric = false), ActionField("silenzio_a", "Silenzio fino a (HH:MM)", numeric = false),
                 ActionField("sprono", "Spinta ad allenarti (si/no)", numeric = false),
+                ActionField("riepilogo", "Riepilogo settimanale della domenica (si/no)", numeric = false),
             ),
             onlyPresent = true,
             summary = { f ->
@@ -168,6 +169,7 @@ object CoachActions {
                     num(f["allenamenti"])?.let { "dopo allenamento: $it" }, num(f["mattina"])?.let { "mattina: $it" },
                     num(f["ora_mattina"])?.let { "domanda alle $it" },
                     num(f["sprono"])?.let { "spinta ad allenarti: $it" },
+                    num(f["riepilogo"])?.let { "riepilogo settimanale: $it" },
                     if (num(f["silenzio_da"]) != null || num(f["silenzio_a"]) != null) "silenzio ${f["silenzio_da"] ?: "…"}–${f["silenzio_a"] ?: "…"}" else null,
                 ).joinToString(" · ")
             },

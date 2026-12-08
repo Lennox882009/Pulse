@@ -70,6 +70,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
     override suspend fun doWork(): Result {
         return try {
         runCatching { app.pulse.notif.Notifier.checkMorning(applicationContext) }
+        runCatching { app.pulse.notif.Notifier.checkWeekly(applicationContext) }
         val client = HealthConnectClient.getOrCreate(applicationContext)
         val repo = HealthRepository(applicationContext)
         val granted = client.permissionController.getGrantedPermissions()

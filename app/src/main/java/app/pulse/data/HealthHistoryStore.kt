@@ -22,7 +22,7 @@ data class DailyPoint(
 )
 
 /** Un allenamento ridotto a ciò che serve per lo storico esteso. */
-data class WorkoutDay(val id: String, val date: LocalDate, val minutes: Int, val strain: Double)
+data class WorkoutDay(val id: String, val date: LocalDate, val minutes: Int, val strain: Double, val startHour: Int = 12)
 
 /** Persistent Health Connect snapshots, workout sessions and sleep stages. */
 class HealthHistoryStore(context: Context) {
@@ -34,7 +34,8 @@ class HealthHistoryStore(context: Context) {
 
     /** Tutti gli allenamenti mai salvati, per il grafico dello storico. */
     suspend fun allWorkoutDays(): List<WorkoutDay> = dao.allWorkouts().map {
-        WorkoutDay(it.id, java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), ((it.endMs - it.startMs) / 60_000).toInt(), it.strain)
+        val t = java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault())
+        WorkoutDay(it.id, t.toLocalDate(), ((it.endMs - it.startMs) / 60_000).toInt(), it.strain, t.hour)
     }
 
     /** Salva il percorso letto dopo il consenso dell'utente. */

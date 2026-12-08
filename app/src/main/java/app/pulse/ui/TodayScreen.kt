@@ -73,6 +73,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 }
                 if (vm.prefs.calendarEnabled) CalendarCard(vm)
                 MorningCard(vm)
+                if (vm.selectedDate == null) InsightsCard(vm)
                 if (vm.selectedDate == null) LoadCard(vm, compact = true)
                 Box(Modifier.cascade(2)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
