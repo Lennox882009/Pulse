@@ -71,6 +71,26 @@ internal val MicIcon: ImageVector by lazy {
     ).build()
 }
 
+/** Microfono sbarrato: il microfono è silenziato. */
+internal val MicOffIcon: ImageVector by lazy {
+    ImageVector.Builder("MicOff", 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = addPathNodes("M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3z M17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"),
+        fill = SolidColor(Color.Black),
+    ).addPath(
+        pathData = addPathNodes("M3.2,4.6L4.6,3.2L20.8,19.4L19.4,20.8z"),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
+/** Icona della fotocamera. */
+internal val CameraIcon: ImageVector by lazy {
+    ImageVector.Builder("Camera", 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = addPathNodes("M9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9z M12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z"),
+        fill = SolidColor(Color.Black),
+        pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+    ).build()
+}
+
 /** Icona a barre: avvia la conversazione a voce. */
 internal val WaveIcon: ImageVector by lazy {
     ImageVector.Builder("Wave", 24.dp, 24.dp, 24f, 24f).addPath(
@@ -145,6 +165,22 @@ fun VoiceOverlay(vm: MainViewModel) {
 private fun VoiceFull(vm: MainViewModel, state: LiveState) {
     BackHandler { vm.voiceMinimized = true }
     var modelMenu by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        vm.voiceCameraOpen = false
+        if (ok) cameraUri?.let { vm.sendVoicePhoto(it) }
+    }
+    fun launchCamera() {
+        val dir = java.io.File(context.cacheDir, "camera").also { it.mkdirs() }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", java.io.File.createTempFile("foto", ".jpg", dir))
+        cameraUri = uri
+        vm.voiceCameraOpen = true
+        camera.launch(uri)
+    }
+    val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCamera()
+    }
     val lastIdx = vm.chat.indexOfLast { it.role == "model" }
     val actions = if (lastIdx >= 0) vm.chat[lastIdx].actions else emptyList()
     Box(
@@ -191,9 +227,16 @@ private fun VoiceFull(vm: MainViewModel, state: LiveState) {
             }
             Row(Modifier.padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
+                    onClick = {
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera()
+                        else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                    },
+                    modifier = Modifier.size(60.dp).clip(CircleShape).background(C.card),
+                ) { Icon(CameraIcon, contentDescription = "Scatta una foto e mostrala al coach", tint = C.text) }
+                IconButton(
                     onClick = { vm.toggleVoiceMute() },
                     modifier = Modifier.size(60.dp).clip(CircleShape).background(if (vm.voiceMuted) C.bad.copy(alpha = 0.85f) else C.card),
-                ) { Icon(MicIcon, contentDescription = if (vm.voiceMuted) "Riattiva il microfono" else "Silenzia il microfono", tint = if (vm.voiceMuted) Color.White else C.text) }
+                ) { Icon(if (vm.voiceMuted) MicOffIcon else MicIcon, contentDescription = if (vm.voiceMuted) "Riattiva il microfono" else "Silenzia il microfono", tint = if (vm.voiceMuted) Color.White else C.text) }
                 IconButton(
                     onClick = { vm.stopVoice() },
                     modifier = Modifier.size(68.dp).clip(CircleShape).background(C.bad),
@@ -224,7 +267,7 @@ private fun VoiceMiniBar(vm: MainViewModel, state: LiveState) {
                 else if (vm.voiceCaption.isNotBlank()) Text(vm.voiceCaption, color = C.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { vm.toggleVoiceMute() }, modifier = Modifier.size(40.dp)) {
-                Icon(MicIcon, contentDescription = if (vm.voiceMuted) "Riattiva il microfono" else "Silenzia il microfono", tint = if (vm.voiceMuted) C.bad else C.dim)
+                Icon(if (vm.voiceMuted) MicOffIcon else MicIcon, contentDescription = if (vm.voiceMuted) "Riattiva il microfono" else "Silenzia il microfono", tint = if (vm.voiceMuted) C.bad else C.dim)
             }
             IconButton(onClick = { vm.stopVoice() }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.Close, contentDescription = "Termina la conversazione", tint = C.bad)

@@ -87,6 +87,12 @@ class LiveSession(
         onState(LiveState.Closed)
     }
 
+    /** Fa vedere una foto al coach e lo invita a commentarla. */
+    fun sendPhoto(base64: String) {
+        ws?.send(LiveProtocol.imageChunk(base64))
+        ws?.send(LiveProtocol.textInput("Ti ho appena mandato una foto: guardala e rispondimi in base a quello che ti sto dicendo."))
+    }
+
     fun sendToolResponse(id: String, name: String, result: String) {
         ws?.send(LiveProtocol.toolResponse(id, name, result))
     }

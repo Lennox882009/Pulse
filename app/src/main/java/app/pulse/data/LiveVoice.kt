@@ -87,6 +87,14 @@ object LiveProtocol {
     fun audioChunk(base64: String): String =
         JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("mimeType", "audio/pcm;rate=$IN_RATE").put("data", base64))).toString()
 
+    /** Una foto (JPEG in base64) da far vedere al coach durante la conversazione. */
+    fun imageChunk(base64: String): String =
+        JSONObject().put("realtimeInput", JSONObject().put("video", JSONObject().put("mimeType", "image/jpeg").put("data", base64))).toString()
+
+    /** Un testo breve dato come se lo dicessi tu: fa guardare la foto e rispondere. */
+    fun textInput(text: String): String =
+        JSONObject().put("realtimeInput", JSONObject().put("text", text)).toString()
+
     fun toolResponse(id: String, name: String, result: String): String =
         JSONObject().put(
             "toolResponse",
