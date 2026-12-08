@@ -306,7 +306,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Scrivi un messaggio") },
+                placeholder = { Text("Messaggio", maxLines = 1, softWrap = false) },
                 maxLines = 4,
             )
             IconButton(onClick = { startDictation() }, modifier = Modifier.padding(start = 4.dp)) {
