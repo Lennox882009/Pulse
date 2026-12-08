@@ -91,14 +91,14 @@ fun Ring(
                     startAngle = -90f,
                     sweepAngle = sweep,
                     useCenter = false,
-                    topLeft = Offset(w / 2 - w * 0.25f, w / 2 - w * 0.25f),
-                    size = Size(arc.width + w * 0.5f, arc.height + w * 0.5f),
+                    topLeft = topLeft,
+                    size = arc,
                     style = Stroke(w * 1.5f, cap = StrokeCap.Round),
                 )
                 rotate(-90f) {
                     drawArc(
                         brush = Brush.sweepGradient(
-                            0f to color.copy(alpha = 0.55f),
+                            0f to color.copy(alpha = 0.75f),
                             shown to color,
                             1f to color,
                         ),
