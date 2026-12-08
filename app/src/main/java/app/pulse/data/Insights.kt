@@ -1,0 +1,233 @@
+package app.pulse.data
+
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+enum class InsightKind { ALERT, CORRELATION, TREND }
+enum class Mood { GOOD, NEUTRAL, WARN }
+
+data class Insight(val id: String, val kind: InsightKind, val title: String, val text: String, val mood: Mood)
+
+/** Una riga del riepilogo settimanale: valore di questa settimana e variazione rispetto alla precedente. */
+data class WeekLine(val label: String, val value: String, val delta: String?, val mood: Mood)
+
+data class InsightInput(
+    val today: LocalDate,
+    val points: List<DailyPoint>,
+    val workouts: List<WorkoutDay>,
+    val weights: List<Pair<LocalDate, Double>> = emptyList(),
+    /** Caffeina assunta (mg) per giorno. */
+    val caffeineMg: Map<LocalDate, Int> = emptyMap(),
+    val sleepTargetH: Double = 8.0,
+    val weightGoalKg: Double? = null,
+    val caffeineLimitMg: Int = 400,
+    val loadWarnPct: Int = 50,
+)
+
+data class InsightResult(val week: List<WeekLine>, val insights: List<Insight>) {
+    val alerts get() = insights.filter { it.kind == InsightKind.ALERT }
+}
+
+/** Analisi basate solo su regole sui tuoi dati: niente chiamate a Gemini, tutto spiegabile. */
+object Insights {
+    private const val STEP_GOAL = 10_000
+
+    fun hm(min: Double): String = min.roundToInt().let { "${it / 60}h %02d".format(it % 60) }
+    private fun signed(v: Int, unit: String) = (if (v > 0) "+" else if (v < 0) "−" else "") + abs(v) + unit
+
+    private fun List<DailyPoint>.between(a: LocalDate, b: LocalDate) = filter { it.date in a..b }
+    private fun avg(v: List<Double>): Double? = v.takeIf { it.isNotEmpty() }?.average()
+
+    fun compute(i: InsightInput): InsightResult = InsightResult(week(i), alerts(i) + correlations(i) + trends(i))
+
+    // ---- Riepilogo settimanale ----
+
+    fun week(i: InsightInput): List<WeekLine> {
+        val cur = i.points.between(i.today.minusDays(6), i.today)
+        val prev = i.points.between(i.today.minusDays(13), i.today.minusDays(7))
+        val out = ArrayList<WeekLine>()
+        fun line(label: String, c: Double?, p: Double?, fmt: (Double) -> String, deltaFmt: (Double) -> String, higherBetter: Boolean?, threshold: Double) {
+            if (c == null) return
+            val d = if (p != null) c - p else null
+            val mood = if (d == null || higherBetter == null || abs(d) < threshold) Mood.NEUTRAL else if ((d > 0) == higherBetter) Mood.GOOD else Mood.WARN
+            out += WeekLine(label, fmt(c), d?.takeIf { abs(it) >= threshold }?.let(deltaFmt), mood)
+        }
+        line("Sonno medio", avg(cur.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 }?.toDouble() }), avg(prev.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 }?.toDouble() }),
+            { hm(it) }, { signed(it.roundToInt(), " min") }, true, 15.0)
+        line("Recupero medio", avg(cur.mapNotNull { it.recovery?.toDouble() }), avg(prev.mapNotNull { it.recovery?.toDouble() }),
+            { "%.0f%%".format(it) }, { signed(it.roundToInt(), " pt") }, true, 3.0)
+        line("Sforzo totale", cur.sumOf { it.strain }.takeIf { it > 0 }, prev.sumOf { it.strain }.takeIf { it > 0 },
+            { "%.1f".format(it) }, { signed(it.roundToInt(), "") }, null, 1.0)
+        line("Passi al giorno", avg(cur.filter { it.steps > 0 }.map { it.steps.toDouble() }), avg(prev.filter { it.steps > 0 }.map { it.steps.toDouble() }),
+            { "%,.0f".format(it) }, { signed(it.roundToInt(), "") }, true, 500.0)
+        line("HRV medio", avg(cur.mapNotNull { it.hrv }), avg(prev.mapNotNull { it.hrv }), { "%.0f ms".format(it) }, { signed(it.roundToInt(), " ms") }, true, 2.0)
+        line("FC a riposo", avg(cur.mapNotNull { it.rhr }), avg(prev.mapNotNull { it.rhr }), { "%.0f bpm".format(it) }, { signed(it.roundToInt(), " bpm") }, false, 1.0)
+        val wc = i.workouts.filter { it.date in i.today.minusDays(6)..i.today }
+        val wp = i.workouts.filter { it.date in i.today.minusDays(13)..i.today.minusDays(7) }
+        if (wc.isNotEmpty() || wp.isNotEmpty()) out += WeekLine(
+            "Allenamenti", "${wc.size} · ${hm(wc.sumOf { it.minutes }.toDouble())}",
+            (wc.size - wp.size).takeIf { it != 0 }?.let { signed(it, "") }, Mood.NEUTRAL,
+        )
+        return out
+    }
+
+    /** Elenco testuale degli insight, da dare al modello per il commento (e usato per capire se i dati sono cambiati). */
+    fun digest(r: InsightResult): String = buildString {
+        r.week.forEach { appendLine("Settimana, ${it.label}: ${it.value}" + (it.delta?.let { d -> " ($d rispetto alla precedente)" } ?: "")) }
+        r.insights.forEach { appendLine("${it.title}: ${it.text}") }
+    }.trim()
+
+    /** Toglie dal commento del modello eventuali marcatori [[...]] e spazi in eccesso. */
+    fun cleanComment(raw: String): String = raw.replace(Regex("""\[\[[^\]]*\]\]"""), "").trim()
+
+    /** Una frase per la notifica del riepilogo. */
+    fun headline(i: InsightInput): String {
+        val r = compute(i)
+        r.alerts.firstOrNull { it.mood == Mood.WARN }?.let { return it.title + ": " + it.text }
+        val parts = r.week.filter { it.label in setOf("Sonno medio", "Recupero medio", "Allenamenti") }.map { l -> "${l.label.lowercase()} ${l.value}" + (l.delta?.let { " ($it)" } ?: "") }
+        return if (parts.isEmpty()) "Apri Pulse per il riepilogo della settimana." else parts.joinToString(" · ")
+    }
+
+    // ---- Avvisi ----
+
+    fun alerts(i: InsightInput): List<Insight> {
+        val out = ArrayList<Insight>()
+        val last3 = i.points.between(i.today.minusDays(2), i.today)
+
+        val rec = last3.mapNotNull { it.recovery }
+        if (rec.size >= 2 && rec.all { it < 50 }) out += Insight("rec-low", InsightKind.ALERT, "Recupero basso da ${rec.size} giorni",
+            "Media ${rec.average().roundToInt()}%: oggi conviene un allenamento leggero o un giorno di pausa.", Mood.WARN)
+
+        val sleepMin = last3.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 } }
+        if (sleepMin.size >= 3 && sleepMin.all { it < i.sleepTargetH * 60 - 60 }) out += Insight("sleep-short", InsightKind.ALERT, "Poco sonno di fila",
+            "Ultime ${sleepMin.size} notti sotto ${hm(i.sleepTargetH * 60 - 60)} (obiettivo ${hm(i.sleepTargetH * 60)}).", Mood.WARN)
+
+        val base = i.points.between(i.today.minusDays(16), i.today.minusDays(3))
+        val rhrB = avg(base.mapNotNull { it.rhr }); val rhrN = avg(last3.mapNotNull { it.rhr })
+        val hrvB = avg(base.mapNotNull { it.hrv }); val hrvN = avg(last3.mapNotNull { it.hrv })
+        if (rhrB != null && rhrN != null && hrvB != null && hrvN != null && rhrN >= rhrB + 4 && hrvN <= hrvB * 0.85) out += Insight("strain-body", InsightKind.ALERT, "Segnali di affaticamento",
+            "Frequenza a riposo +${(rhrN - rhrB).roundToInt()} bpm e HRV −${((1 - hrvN / hrvB) * 100).roundToInt()}% rispetto al solito: può essere stanchezza, stress o inizio di malattia.", Mood.WARN)
+
+        load(i)?.let { out += it }
+
+        val wk = i.workouts.filter { it.date in i.today.minusDays(6)..i.today }
+        val before = i.workouts.filter { it.date in i.today.minusDays(27)..i.today.minusDays(7) }
+        if (wk.isEmpty() && before.size >= 2) out += Insight("inactive", InsightKind.ALERT, "Nessun allenamento da 7 giorni",
+            "Nelle 3 settimane prima ne avevi fatti ${before.size}.", Mood.NEUTRAL)
+
+        val days = (0..6).map { i.today.minusDays(it.toLong()) }
+        val high = days.count { (i.caffeineMg[it] ?: 0) > i.caffeineLimitMg }
+        if (high >= 3) out += Insight("caffeine-high", InsightKind.ALERT, "Caffeina sopra il limite",
+            "$high giorni su 7 oltre ${i.caffeineLimitMg} mg.", Mood.WARN)
+
+        if (out.none { it.mood == Mood.WARN } && last3.size >= 2) {
+            val r = rec.takeIf { it.isNotEmpty() }?.average()
+            if (r != null && r >= 70) out += Insight("all-good", InsightKind.ALERT, "Tutto bene", "Recupero medio ${r.roundToInt()}% negli ultimi giorni: puoi spingere.", Mood.GOOD)
+        }
+        return out
+    }
+
+    private fun load(i: InsightInput): Insight? {
+        if (i.loadWarnPct <= 0) return null
+        fun week(back: Int) = i.today.minusDays(back * 7L).let { end -> i.workouts.filter { it.date in end.minusDays(6)..end }.sumOf { it.strain } }
+        val cur = week(0)
+        val base = (1..3).map { week(it) }.average()
+        if (base <= 0 || cur < 6.0 || cur / base <= 1 + i.loadWarnPct / 100.0) return null
+        return Insight("load", InsightKind.ALERT, "Carico in forte aumento", "Questa settimana +${((cur / base - 1) * 100).roundToInt()}% rispetto alla media delle ultime tre: occhio a recuperare.", Mood.WARN)
+    }
+
+    // ---- Correlazioni ----
+
+    /** Confronta il valore medio tra due gruppi; null se i gruppi sono troppo piccoli o la differenza è trascurabile. */
+    fun compare(pairs: List<Pair<Boolean, Double>>, minGroup: Int, minDiff: Double): Triple<Double, Double, Double>? {
+        val yes = pairs.filter { it.first }.map { it.second }
+        val no = pairs.filter { !it.first }.map { it.second }
+        if (yes.size < minGroup || no.size < minGroup) return null
+        val d = yes.average() - no.average()
+        return if (abs(d) >= minDiff) Triple(yes.average(), no.average(), d) else null
+    }
+
+    fun correlations(i: InsightInput): List<Insight> {
+        val out = ArrayList<Insight>()
+        val byDate = i.points.associateBy { it.date }
+        val from = i.today.minusDays(120)
+
+        // Caffeina di ieri → sonno di stanotte
+        val caf = i.caffeineMg.filterValues { it > 0 }
+        if (caf.size >= 6) {
+            val median = caf.values.sorted()[caf.size / 2]
+            val pairs = i.points.filter { it.date >= from }.mapNotNull { p ->
+                val m = p.asleepMin?.takeIf { it > 0 } ?: return@mapNotNull null
+                val c = i.caffeineMg[p.date.minusDays(1)] ?: return@mapNotNull null
+                (c >= median) to m.toDouble()
+            }
+            compare(pairs, 5, 20.0)?.let { (hi, lo, d) ->
+                out += Insight("corr-caffeine", InsightKind.CORRELATION, "Caffeina e sonno",
+                    "Dopo i giorni con più caffeina (da $median mg) dormi in media ${hm(hi)}, contro ${hm(lo)}: ${if (d < 0) "${abs(d).roundToInt()} min in meno" else "${d.roundToInt()} min in più"}.", if (d < 0) Mood.WARN else Mood.NEUTRAL)
+            }
+        }
+
+        // Allenamento serale → sonno
+        val lateDays = i.workouts.filter { it.startHour >= 20 }.map { it.date }.toSet()
+        val workDays = i.workouts.map { it.date }.toSet()
+        val late = i.points.filter { it.date >= from }.mapNotNull { p ->
+            val m = p.asleepMin?.takeIf { it > 0 } ?: return@mapNotNull null
+            val y = p.date.minusDays(1)
+            if (y !in workDays) null else (y in lateDays) to m.toDouble()
+        }
+        compare(late, 4, 20.0)?.let { (l, e, d) ->
+            out += Insight("corr-late", InsightKind.CORRELATION, "Allenamento serale e sonno",
+                "Dopo un allenamento dalle 20 in poi dormi ${hm(l)}, contro ${hm(e)} dopo uno più presto (${if (d < 0) "−" else "+"}${abs(d).roundToInt()} min).", if (d < 0) Mood.WARN else Mood.GOOD)
+        }
+
+        // Giornata intensa → recupero del giorno dopo
+        val hard = i.points.filter { it.date >= from }.mapNotNull { p ->
+            val r = p.recovery ?: return@mapNotNull null
+            val y = byDate[p.date.minusDays(1)] ?: return@mapNotNull null
+            if (y.strain <= 0) null else (y.strain >= 14.0) to r.toDouble()
+        }
+        compare(hard, 4, 8.0)?.let { (h, e, d) ->
+            out += Insight("corr-hard", InsightKind.CORRELATION, "Giornate intense e recupero",
+                "Dopo una giornata con sforzo da 14 in su il recupero è ${h.roundToInt()}%, contro ${e.roundToInt()}% dopo giornate più leggere.", if (d < 0) Mood.NEUTRAL else Mood.GOOD)
+        }
+        return out
+    }
+
+    // ---- Tendenze e obiettivi ----
+
+    fun trends(i: InsightInput): List<Insight> {
+        val out = ArrayList<Insight>()
+        val cur = i.points.between(i.today.minusDays(29), i.today)
+        val prev = i.points.between(i.today.minusDays(59), i.today.minusDays(30))
+
+        val steps = avg(cur.filter { it.steps > 0 }.map { it.steps.toDouble() })
+        val stepsP = avg(prev.filter { it.steps > 0 }.map { it.steps.toDouble() })
+        if (steps != null && cur.count { it.steps > 0 } >= 7) out += Insight("trend-steps", InsightKind.TREND, "Passi",
+            "Media di 30 giorni: %,.0f al giorno (%d%% dell'obiettivo)".format(steps, (steps * 100 / STEP_GOAL).roundToInt()) +
+                (stepsP?.let { " · prima %,.0f".format(it) } ?: ""), if (steps >= STEP_GOAL) Mood.GOOD else Mood.NEUTRAL)
+
+        val sl = avg(cur.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 }?.toDouble() })
+        if (sl != null && cur.count { (it.asleepMin ?: 0) > 0 } >= 7) {
+            val gap = i.sleepTargetH * 60 - sl
+            out += Insight("trend-sleep", InsightKind.TREND, "Sonno",
+                "Media di 30 giorni: ${hm(sl)}" + if (gap > 15) " (${hm(gap)} sotto l'obiettivo)" else " (in linea con l'obiettivo)", if (gap > 30) Mood.WARN else Mood.GOOD)
+        }
+
+        val wPer = { a: LocalDate, b: LocalDate -> i.workouts.count { it.date in a..b } / 4.0 }
+        val wc = wPer(i.today.minusDays(27), i.today); val wp = wPer(i.today.minusDays(55), i.today.minusDays(28))
+        if (wc > 0 || wp > 0) out += Insight("trend-workouts", InsightKind.TREND, "Allenamenti",
+            "%.1f a settimana nelle ultime 4 settimane, %.1f nelle 4 prima.".format(wc, wp), if (wc > wp) Mood.GOOD else Mood.NEUTRAL)
+
+        val ws = i.weights.filter { it.first in i.today.minusDays(29)..i.today }.sortedBy { it.first }
+        if (ws.size >= 2) {
+            val d = ws.last().second - ws.first().second
+            val goal = i.weightGoalKg
+            val text = "%s%.1f kg in 30 giorni (ora %.1f kg)".format(if (d > 0) "+" else if (d < 0) "−" else "", abs(d), ws.last().second) +
+                (goal?.let { g -> val left = ws.last().second - g; if (abs(left) < 0.1) " · obiettivo raggiunto" else " · mancano %.1f kg all'obiettivo di %.1f".format(abs(left), g) } ?: "")
+            val toward = goal?.let { g -> if (ws.last().second > g) d < 0 else d > 0 }
+            out += Insight("trend-weight", InsightKind.TREND, "Peso", text, if (toward == true) Mood.GOOD else if (toward == false && abs(d) >= 0.3) Mood.WARN else Mood.NEUTRAL)
+        }
+        return out
+    }
+}

@@ -409,6 +409,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             NotifSwitchRow("Domanda del mattino", "Come ti senti, da 1 a 5", p.notifyMorning) { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
+            NotifSwitchRow("Riepilogo della settimana", "La domenica sera: sonno, recupero, allenamenti e un avviso se serve", p.notifyWeekly) { vm.setNotifications(weekly = it); if (it) onRequestNotificationPermission() }
         }
         Spacer(Modifier.height(4.dp))
         Text("ORARI", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))

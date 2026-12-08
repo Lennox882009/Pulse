@@ -197,6 +197,63 @@ object Notifier {
         runCatching { nm.notify(NUDGE_ID, n) }
     }
 
+    private const val WEEKLY_ID = 7003
+    private const val WEEKLY_CHANNEL = "pulse-weekly"
+
+    /** Riepilogo settimanale: la domenica dopo le 19, una volta a settimana, fuori dalle ore di silenzio. */
+    suspend fun checkWeekly(context: Context) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyWeekly || !canNotify(context) || quiet(prefs)) return
+        val today = LocalDate.now()
+        if (today.dayOfWeek != java.time.DayOfWeek.SUNDAY || nowMinute() < 19 * 60) return
+        val key = today.toString()
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        if (sp.getString("weekly", null) == key) return
+        sp.edit().putString("weekly", key).apply()
+        val history = app.pulse.data.HealthHistoryStore(context)
+        val body = app.pulse.data.BodyStore(context)
+        val zone = java.time.ZoneId.systemDefault()
+        val caffeine = body.observeIntakeFrom(System.currentTimeMillis() - 120L * 24 * 3600 * 1000).first().filter { it.kind == "caffeina" }
+            .groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.mapValues { (_, l) -> l.sumOf { it.amount } }
+        val input = app.pulse.data.InsightInput(
+                today = today, points = history.observeDaily(120).first(), workouts = history.allWorkoutDays(),
+                weights = body.observeWeights().first().mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() },
+                caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
+                weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg, loadWarnPct = prefs.loadWarnPct,
+            )
+        val headline = app.pulse.data.Insights.headline(input)
+        // Commento breve del modello più veloce; se non risponde resta il riepilogo semplice.
+        val comment = runCatching {
+            val digest = app.pulse.data.Insights.digest(app.pulse.data.Insights.compute(input))
+            val system = "Sei il Coach di Pulse. Commenta in italiano, in 2 frasi brevi, gli insight della settimana: cosa conta di più e un consiglio pratico. " +
+                "Solo i dati dati, niente elenchi, niente marcatori tra parentesi quadre.\n" + CoachStyle.promptBlock(prefs.coachIntensity)
+            val out = app.pulse.data.CoachEngine(prefs, app.pulse.data.UsageStore(context)).ask(system, listOf(app.pulse.data.ChatMessage("user", digest)), 0)
+            (out as? app.pulse.data.CoachOutcome.Success)?.let { app.pulse.data.Insights.cleanComment(it.text) }?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+        val text = if (comment != null) "$headline\n$comment" else headline
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(WEEKLY_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(WEEKLY_CHANNEL, "Riepilogo settimanale", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "La domenica sera, com'è andata la settimana"
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, WEEKLY_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, WEEKLY_CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("La tua settimana")
+            .setContentText(headline)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(WEEKLY_ID, n) }
+    }
+
     /** Una volta al giorno, dopo l'ora scelta, se non hai già votato e non sei nelle ore di silenzio. */
     suspend fun checkMorning(context: Context) {
         val prefs = Prefs(context)
