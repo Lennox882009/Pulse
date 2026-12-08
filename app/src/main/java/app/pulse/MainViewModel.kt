@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import app.pulse.data.HealthWriter
 import app.pulse.data.Attachment
 import app.pulse.data.WorkoutFormats
 import app.pulse.data.LiveState
@@ -78,6 +79,7 @@ enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
+    private val writer = HealthWriter(app)
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
@@ -90,6 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val calendarRepository = CalendarRepository(app)
 
     val permissions: Set<String> get() = repo.permissions
+    val writePermissions: Set<String> get() = app.pulse.data.HealthWriter.writePermissions
 
     fun backgroundReadFeatureAvailable(): Boolean = repo.backgroundReadFeatureAvailable()
 
@@ -523,6 +526,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Primo giorno per cui l'app ha dati (storico importato o sincronizzato), null se non ce ne sono. */
     fun oldestDataDate(): LocalDate? = (history.map { it.date } + (metrics?.sleepHistory?.filter { it.second > 0 }?.map { it.first } ?: emptyList())).minOrNull()
 
+    /** Tutti gli allenamenti salvati (per lo storico esteso), esclusi quelli nascosti come doppioni. */
+    var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
+        private set
+
+    fun loadWorkoutDays() {
+        viewModelScope.launch {
+            val hidden = prefs.hiddenWorkouts
+            workoutDays = runCatching { healthHistoryStore.allWorkoutDays() }.getOrDefault(emptyList()).filter { it.id !in hidden }
+        }
+    }
+
     /** Minuti di sonno per giorno: lo storico completo, più gli ultimi giorni appena letti. */
     fun sleepMinutes(): Map<LocalDate, Int> {
         val out = HashMap<LocalDate, Int>()
@@ -564,6 +578,101 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun caffeineToday(): Int = intakeToday("caffeina").sumOf { it.amount }
     fun latestWeight(): app.pulse.data.WeightEntry? = weights.lastOrNull()
 
+    // ---------- Scrittura su Health Connect ----------
+
+    /** Scrive su Health Connect se l'utente l'ha attivato e il permesso c'è; un errore non blocca mai il salvataggio in Pulse. */
+    private suspend fun hcWrite(kind: app.pulse.data.HcKind, enabled: Boolean, block: suspend app.pulse.data.HealthWriter.() -> Unit) {
+        if (!enabled) return
+        try {
+            if (writer.hasPermission(kind)) writer.block() else error = "Manca il permesso di scrittura su Health Connect (Impostazioni → Dati)."
+        } catch (_: Exception) {
+            error = "Salvato in Pulse, ma non riesco a scrivere su Health Connect."
+        }
+    }
+
+    /** Toglie da Health Connect ciò che Pulse aveva scritto; silenzioso se non c'è nulla o manca il permesso. */
+    private suspend fun hcDelete(kind: app.pulse.data.HcKind, block: suspend app.pulse.data.HealthWriter.() -> Unit) {
+        runCatching { if (writer.hasPermission(kind)) writer.block() }
+    }
+
+    fun setHcWrite(weight: Boolean? = null, water: Boolean? = null, food: Boolean? = null) {
+        weight?.let { prefs.hcWriteWeight = it }
+        water?.let { prefs.hcWriteWater = it }
+        food?.let { prefs.hcWriteFood = it }
+        settingsRev++
+    }
+
+    fun hcWriteState(): Triple<Boolean, Boolean, Boolean> = Triple(prefs.hcWriteWeight, prefs.hcWriteWater, prefs.hcWriteFood)
+
+    /** Cancella da Health Connect tutto ciò che ha scritto Pulse (allenamenti, peso, acqua, pasti). */
+    fun deleteEverythingFromHc() {
+        viewModelScope.launch {
+            try {
+                writer.deleteEverything()
+                refresh(true)
+            } catch (_: Exception) {
+                error = "Non riesco a cancellare da Health Connect: controlla il permesso di scrittura."
+            }
+        }
+    }
+
+    fun reportError(msg: String) { error = msg }
+
+    fun isOwnWorkout(w: WorkoutItem): Boolean = w.source == appContext.packageName
+
+    /** Registra un allenamento a mano su Health Connect; torna true se i dati sono validi e la scrittura è partita. */
+    fun registerWorkout(title: String, sport: String?, start: java.time.Instant, minutes: Int, notes: String? = null): Boolean {
+        if (minutes !in 5..720 || start.isAfter(java.time.Instant.now().plusSeconds(60))) {
+            error = "Controlla ora e durata dell'allenamento."
+            return false
+        }
+        viewModelScope.launch {
+            try {
+                if (!writer.hasPermission(app.pulse.data.HcKind.WORKOUT)) {
+                    error = "Manca il permesso di scrittura su Health Connect (Impostazioni → Dati)."
+                    return@launch
+                }
+                val name = title.ifBlank { sport?.replaceFirstChar { it.uppercase() } ?: "Allenamento" }
+                writer.writeWorkout(name, app.pulse.data.HealthWriter.typeFor(sport), start, start.plusSeconds(minutes * 60L), notes)
+                refresh(true)
+            } catch (_: Exception) {
+                error = "Non riesco a scrivere l'allenamento su Health Connect."
+            }
+        }
+        return true
+    }
+
+    private fun findWorkout(id: String): WorkoutItem? = (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).firstOrNull { it.id == id }
+
+    fun renameWorkout(id: String, title: String): Boolean {
+        val w = findWorkout(id)
+        if (w == null || !isOwnWorkout(w) || title.isBlank()) { error = "Posso rinominare solo gli allenamenti scritti da Pulse."; return false }
+        viewModelScope.launch {
+            try {
+                if (writer.renameWorkout(id, title.trim())) refresh(true) else error = "Allenamento non trovato su Health Connect."
+            } catch (_: Exception) {
+                error = "Non riesco a rinominare l'allenamento."
+            }
+        }
+        return true
+    }
+
+    fun deleteOwnWorkout(id: String): Boolean {
+        val w = findWorkout(id)
+        if (w == null || !isOwnWorkout(w)) { error = "Posso eliminare solo gli allenamenti scritti da Pulse."; return false }
+        viewModelScope.launch {
+            try {
+                if (writer.deleteWorkout(id)) {
+                    runCatching { healthHistoryStore.deleteWorkout(id) }
+                    refresh(true)
+                } else error = "Allenamento non trovato su Health Connect."
+            } catch (_: Exception) {
+                error = "Non riesco a eliminare l'allenamento."
+            }
+        }
+        return true
+    }
+
     fun addIntake(kind: String, amount: Int, label: String) {
         if (amount <= 0) return
         val now = System.currentTimeMillis()
@@ -572,12 +681,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 bodyStore.addIntake(app.pulse.data.IntakeEntry(now, kind, amount, label, now))
             } catch (_: Exception) {
                 error = "Impossibile salvare la registrazione."
+                return@launch
             }
+            if (kind == "acqua") hcWrite(app.pulse.data.HcKind.WATER, prefs.hcWriteWater) { writeWater(now, amount, now) }
         }
     }
 
     fun removeIntake(id: Long) {
-        viewModelScope.launch { runCatching { bodyStore.removeIntake(id) } }
+        viewModelScope.launch {
+            runCatching { bodyStore.removeIntake(id) }
+            hcDelete(app.pulse.data.HcKind.WATER) { deleteWater(id) }
+        }
     }
 
     fun setWeight(kg: Double, date: LocalDate = LocalDate.now()) {
@@ -587,12 +701,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 bodyStore.setWeight(app.pulse.data.WeightEntry(date.toString(), Math.round(kg * 10) / 10.0))
             } catch (_: Exception) {
                 error = "Impossibile salvare il peso."
+                return@launch
             }
+            hcWrite(app.pulse.data.HcKind.WEIGHT, prefs.hcWriteWeight) { writeWeight(date.toString(), Math.round(kg * 10) / 10.0) }
         }
     }
 
     fun removeWeight(date: String) {
-        viewModelScope.launch { runCatching { bodyStore.removeWeight(date) } }
+        viewModelScope.launch {
+            runCatching { bodyStore.removeWeight(date) }
+            hcDelete(app.pulse.data.HcKind.WEIGHT) { deleteWeight(date) }
+        }
     }
 
     fun setWaterGoal(ml: Int) {
@@ -606,14 +725,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addFood(name: String, kcal: Int, protein: Int, carbs: Int, fat: Int) {
-        val e = FoodEntry(System.currentTimeMillis(), name, kcal, protein, carbs, fat, System.currentTimeMillis())
-        viewModelScope.launch {
-            try {
-                food = store.add(e)
-            } catch (_: Exception) {
-                error = "Impossibile salvare il pasto."
-            }
-        }
+        putFood(FoodEntry(System.currentTimeMillis(), name, kcal, protein, carbs, fat, System.currentTimeMillis()))
     }
 
     private fun putFood(e: FoodEntry) {
@@ -622,7 +734,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 food = store.add(e)
             } catch (_: Exception) {
                 error = "Impossibile salvare il pasto."
+                return@launch
             }
+            hcWrite(app.pulse.data.HcKind.FOOD, prefs.hcWriteFood) { writeFood(e) }
         }
     }
 
@@ -633,6 +747,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 error = "Impossibile eliminare il pasto."
             }
+            hcDelete(app.pulse.data.HcKind.FOOD) { deleteFood(id) }
         }
     }
 
@@ -920,6 +1035,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
+            appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati.""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
@@ -1468,6 +1584,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (keep == null || drop == null || keep == drop) { error = "Non trovo i due allenamenti."; false }
                 else { keepWorkout(keep, drop); true }
             }
+            "REGISTRA_ALLENAMENTO" -> {
+                val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+                val time = text("ora")?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+                val minutes = i("minuti")
+                if (time == null || minutes == null) { error = "Mi servono ora di inizio e durata."; false }
+                else registerWorkout(text("titolo").orEmpty(), text("tipo"), day.atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant(), minutes, text("note"))
+            }
+            "ALLENAMENTO_RINOMINA" -> {
+                val id = text("id"); val title = text("titolo")
+                if (id == null || title == null) { error = "Mi servono l'allenamento e il nuovo nome."; false } else renameWorkout(id, title)
+            }
+            "ALLENAMENTO_ELIMINA" -> text("id")?.let { deleteOwnWorkout(it) } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
             "NOTIFICHE" -> {
                 fun yes(k: String) = text(k)?.lowercase()?.let { it == "si" || it == "sì" || it == "true" }

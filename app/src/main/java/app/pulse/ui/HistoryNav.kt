@@ -106,6 +106,7 @@ fun HistoryExplorer(
     goal: Double? = null,
     sum: Boolean = false,
     initialScale: Int = 0,
+    extra: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var scale by remember { mutableIntStateOf(initialScale) }
@@ -123,6 +124,7 @@ fun HistoryExplorer(
                 Text(title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
             }
             PillSelector(listOf("Giorni", "Settimane", "Mesi"), scale, { scale = it })
+            if (extra != null) { Spacer(Modifier.height(8.dp)); extra() }
             Spacer(Modifier.height(16.dp))
             val picked = selected?.let { data.getOrNull(it) }
             val values = data.mapNotNull { it.second }

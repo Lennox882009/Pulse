@@ -124,6 +124,31 @@ object CoachActions {
             doneText = "Doppione nascosto ✓",
         ),
         ActionSpec(
+            "REGISTRA_ALLENAMENTO", "Registra allenamento", "Registra",
+            listOf(
+                ActionField("titolo", "Nome", numeric = false), ActionField("tipo", "Sport", numeric = false),
+                ActionField("data", "Data (AAAA-MM-GG)", numeric = false), ActionField("ora", "Inizio (HH:MM)", numeric = false),
+                ActionField("minuti", "Durata (minuti)"),
+            ),
+            onlyPresent = false,
+            summary = { f -> listOfNotNull(f["titolo"] ?: f["tipo"], num(f["data"]), num(f["ora"]), num(f["minuti"])?.let { "$it min" }).joinToString(" · ") },
+            doneText = "Allenamento registrato su Health Connect ✓",
+        ),
+        ActionSpec(
+            "ALLENAMENTO_RINOMINA", "Rinomina allenamento", "Rinomina",
+            listOf(ActionField("id", "id", hidden = true), ActionField("titolo", "Nuovo nome", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Nuovo nome: ${f["titolo"] ?: "?"}" },
+            doneText = "Allenamento rinominato ✓",
+        ),
+        ActionSpec(
+            "ALLENAMENTO_ELIMINA", "Elimina allenamento registrato", "Elimina",
+            listOf(ActionField("id", "id", hidden = true), ActionField("titolo", "Titolo", numeric = false, hidden = true)),
+            onlyPresent = true, destructive = true,
+            summary = { f -> (f["titolo"] ?: "Allenamento") + " · viene tolto anche da Health Connect" },
+            doneText = "Allenamento eliminato ✓",
+        ),
+        ActionSpec(
             "VALUTAZIONE_MATTINA", "Come ti senti", "Salva voto",
             listOf(ActionField("voto", "Voto (1-5)"), ActionField("nota", "Nota", numeric = false)), onlyPresent = false,
             summary = { f -> "Mattina ${f["voto"] ?: "?"}/5" + (num(f["nota"])?.let { " · $it" } ?: "") },

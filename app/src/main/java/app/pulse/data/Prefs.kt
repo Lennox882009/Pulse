@@ -285,6 +285,17 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("hiddenWorkouts", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("hiddenWorkouts", v.toSet()).apply()
 
+    /** Cosa scrivere su Health Connect quando lo registri in Pulse (gli allenamenti si scrivono quando confermi). */
+    var hcWriteWeight: Boolean
+        get() = sp.getBoolean("hcWriteWeight", false)
+        set(v) = sp.edit().putBoolean("hcWriteWeight", v).apply()
+    var hcWriteWater: Boolean
+        get() = sp.getBoolean("hcWriteWater", false)
+        set(v) = sp.edit().putBoolean("hcWriteWater", v).apply()
+    var hcWriteFood: Boolean
+        get() = sp.getBoolean("hcWriteFood", false)
+        set(v) = sp.edit().putBoolean("hcWriteFood", v).apply()
+
     /** Coppie di allenamenti già esaminate (chiavi di [WorkoutDuplicates.pairKey]): non si chiede più. */
     var decidedPairs: Set<String>
         get() = sp.getStringSet("decidedPairs", emptySet()) ?: emptySet()
