@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
@@ -55,14 +56,26 @@ import kotlinx.coroutines.delay
 /** Le categorie delle Impostazioni: ogni pagina si salva da sola. */
 object SettingsPages {
     val titles = mapOf(
-        "profile" to "Profilo", "goals" to "Obiettivi", "load" to "Allenamento e carico", "notifications" to "Notifiche",
-        "calibration" to "Calibrazione", "coach" to "Coach AI", "calendar" to "Calendario", "data" to "Dati e permessi", "look" to "Aspetto",
-        "keys" to "Chiavi API", "usage" to "Utilizzo", "limits" to "Limiti", "who" to "Chi sei", "setup" to "Imposta obiettivi",
+        "profile" to "Profilo", "goals" to "Obiettivi", "training" to "Allenamento", "notifications" to "Notifiche",
+        "coach" to "Coach AI", "links" to "Collegamenti e aspetto",
+        "keys" to "Chiavi API", "usage" to "Utilizzo", "limits" to "Limiti", "calendar" to "Calendario del Coach",
+        "who" to "Chi sei", "setup" to "Calcola obiettivi",
     )
-    private val parents = mapOf("keys" to "coach", "usage" to "coach", "limits" to "usage")
+    private val parents = mapOf(
+        "keys" to "coach", "usage" to "coach", "limits" to "usage", "calendar" to "coach",
+        "who" to "profile", "setup" to "goals",
+    )
     /** La pagina a cui si torna con Indietro (null = elenco). */
     fun parent(page: String?): String? = page?.let { parents[it] }
     fun title(page: String?): String = page?.let { titles[it] } ?: "Impostazioni"
+
+    /** La pagina che si apre toccando l'ingranaggio da una schermata (null = elenco generale). */
+    fun forTab(tabTitle: String): String? = when (tabTitle) {
+        "Sonno", "Cibo" -> "goals"
+        "Sport" -> "training"
+        "Coach" -> "coach"
+        else -> null
+    }
 }
 
 @Composable
@@ -81,19 +94,18 @@ fun SettingsScreen(
     when (page) {
         null -> SettingsHome(vm, onOpen)
         "who" -> WhoPage(vm)
-        "setup" -> Column(Modifier.verticalScroll(rememberScrollState())) { GoalSetupFlow(vm) { onOpen(null) } }
-        "profile" -> ProfilePage(vm, onDone)
-        "goals" -> GoalsPage(vm)
-        "load" -> LoadPage(vm)
+        "setup" -> Column(Modifier.verticalScroll(rememberScrollState())) { GoalSetupFlow(vm) { onOpen("goals") } }
+        "profile" -> ProfilePage(vm, onOpen, onDone)
+        "goals" -> GoalsPage(vm, onOpen)
+        "training" -> PageColumn { SectionTitle("Carico di allenamento"); LoadContent(vm); SectionTitle("Calibrazione"); CalibrationContent(vm) }
         "notifications" -> NotificationsPage(vm, onRequestNotificationPermission)
-        "calibration" -> CalibrationPage(vm)
         "coach" -> CoachSettingsPage(vm, onOpen)
         "keys" -> KeysPage(vm, onOpen)
         "usage" -> UsagePage(vm, onOpen)
         "limits" -> LimitsPage(vm)
         "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
-        "data" -> DataPage(vm, onRequestBackgroundPermission, onRequestHistoryPermission)
-        "look" -> LookPage(vm)
+        "links" -> PageColumn { SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission) }
+        else -> SettingsHome(vm, onOpen)
     }
 }
 
@@ -166,38 +178,30 @@ private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
     PageColumn {
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            CategoryRow(Color(0xFFEF5DA8), "Chi sei", p.who.size.let { if (it == 0) "Sport, impegni, cosa vuoi migliorare" else "$it cose che il Coach sa di te" }) { onOpen("who") }
-            CategoryDivider()
-            CategoryRow(Color(0xFF2BB673), "Imposta obiettivi", "Calcola calorie, peso e sonno dalle tue risposte") { onOpen("setup") }
-        }
-        Spacer(Modifier.height(6.dp))
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            CategoryRow(Color(0xFF4F6BFF), "Profilo", "Età ${p.age} · FC max ${p.maxHrOverride?.let { "$it bpm" } ?: "automatica"}") { onOpen("profile") }
+            CategoryRow(Color(0xFF4F6BFF), "Profilo", "Età ${p.age} · ${p.heightCm.takeIf { it > 0 }?.let { "$it cm" } ?: "altezza da inserire"} · ${p.who.size} cose che il Coach sa di te") { onOpen("profile") }
             CategoryDivider()
             CategoryRow(Color(0xFF2BB673), "Obiettivi", "${p.kcalGoal} kcal · sonno ${"%.0f".format(p.sleepTargetH)} h · acqua ${"%.1f".format(p.waterGoalMl / 1000.0)} L") { onOpen("goals") }
             CategoryDivider()
-            CategoryRow(Color(0xFFFF7A45), "Allenamento e carico", if (p.loadWarnPct == 0) "Avviso disattivato" else "Avviso se il carico sale oltre +${p.loadWarnPct} %") { onOpen("load") }
-            CategoryDivider()
+            CategoryRow(
+                Color(0xFFFF7A45), "Allenamento",
+                (if (p.loadWarnPct == 0) "Avviso carico disattivato" else "Avviso carico oltre +${p.loadWarnPct} %") + " · ${cal.workoutCount} voti · sforzo ×${"%.2f".format(cal.strainFactor)}",
+            ) { onOpen("training") }
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             CategoryRow(
                 Color(0xFFB05CFF), "Notifiche",
                 (if (notifParts.isEmpty()) "Disattivate" else notifParts.joinToString(", ").replaceFirstChar { it.uppercase() }) +
                     " · silenzio ${q.format(p.quietStartMinute).take(2)}–${q.format(p.quietEndMinute).take(2)}",
             ) { onOpen("notifications") }
             CategoryDivider()
-            CategoryRow(Color(0xFFE8B13B), "Calibrazione", "${cal.workoutCount} voti sugli allenamenti · sforzo ×${"%.2f".format(cal.strainFactor)}") { onOpen("calibration") }
-        }
-        Spacer(Modifier.height(6.dp))
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            CategoryRow(Color(0xFF8B92FF), "Coach AI", (p.models.firstOrNull()?.label ?: "—") + " · " + p.keyEntries.size.let { if (it == 0) "nessuna chiave" else if (it == 1) "1 chiave" else "$it chiavi" }) { onOpen("coach") }
-            CategoryDivider()
-            CategoryRow(Color(0xFF3AA8C9), "Calendario", if (p.calendarEnabled) "Attivo" else "Disattivato") { onOpen("calendar") }
+            CategoryRow(Color(0xFF8B92FF), "Coach AI", (p.models.firstOrNull()?.label ?: "—") + " · " + p.keyEntries.size.let { if (it == 0) "nessuna chiave" else if (it == 1) "1 chiave" else "$it chiavi" } + " · calendario " + if (p.calendarEnabled) "attivo" else "spento") { onOpen("coach") }
             CategoryDivider()
             CategoryRow(
-                Color(0xFF6C7A89), "Dati e permessi",
-                "Health Connect · " + if (sync > 0L) "ultimo sync " + java.time.Instant.ofEpochMilli(sync).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) else "nessun sync in background",
-            ) { onOpen("data") }
-            CategoryDivider()
-            CategoryRow(Color(0xFFE05C9B), "Aspetto", "${ThemeModes.all.firstOrNull { it.first == vm.themeMode }?.second ?: "Automatico"} · accento ${Accents.byKey(vm.accentKey).label.lowercase()}") { onOpen("look") }
+                Color(0xFF6C7A89), "Collegamenti e aspetto",
+                "Health Connect · " + (if (sync > 0L) "ultimo sync " + java.time.Instant.ofEpochMilli(sync).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) else "nessun sync in background") +
+                    " · tema ${(ThemeModes.all.firstOrNull { it.first == vm.themeMode }?.second ?: "Automatico").lowercase()}",
+            ) { onOpen("links") }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -208,32 +212,70 @@ private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
 }
 
 @Composable
-private fun ProfilePage(vm: MainViewModel, onDone: () -> Unit) {
+private fun ProfilePage(vm: MainViewModel, onOpen: (String?) -> Unit, onDone: () -> Unit) {
     val p = vm.prefs
+    val context = LocalContext.current
+    var sex by remember { mutableStateOf(p.sex) }
     var age by remember { mutableStateOf(p.age.toString()) }
+    var height by remember { mutableStateOf(if (p.heightCm > 0) p.heightCm.toString() else "") }
     var maxHr by remember { mutableStateOf(p.maxHrOverride?.toString().orEmpty()) }
+    var activity by remember { mutableStateOf(p.activityLevel) }
+    var sessions by remember { mutableStateOf(p.sessionsPerWeek) }
+    var bed by remember { mutableStateOf(p.bedtimeMinute) }
+    var wake by remember { mutableStateOf(p.wakeMinute) }
     var rev by remember { mutableStateOf(0) }
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+    fun saved() { vm.settingsChanged(); rev++ }
     PageColumn {
         SavedPill(rev)
-        GlassField(age, {
-            age = it.filter(Char::isDigit).take(3)
-            age.toIntOrNull()?.takeIf { v -> v in 10..100 }?.let { v -> p.age = v; vm.settingsChanged(); rev++ }
-        }, label = { Text("Età") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
-        GlassField(maxHr, {
-            maxHr = it.filter(Char::isDigit).take(3)
-            if (maxHr.isBlank()) { p.maxHrOverride = null; vm.settingsChanged(); rev++ }
-            else maxHr.toIntOrNull()?.takeIf { v -> v in 100..240 }?.let { v -> p.maxHrOverride = v; vm.settingsChanged(); rev++ }
-        }, label = { Text("FC massima manuale (bpm, facoltativa)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Automatica: ${p.maxHr}") })
-        Text("Per impostazione predefinita uso Tanaka (208 - 0,7 × età). Puoi lasciare vuoto o inserire un valore misurato.", color = C.dim, fontSize = 12.sp)
+        Text("SU DI TE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Sesso", color = C.dim, fontSize = 13.sp)
+            ChipRow(listOf("female" to "Donna", "male" to "Uomo", "unspecified" to "Preferisco non dirlo"), sex) { sex = it; p.sex = it; saved() }
+            GlassField(age, {
+                age = it.filter(Char::isDigit).take(3)
+                age.toIntOrNull()?.takeIf { v -> v in 10..100 }?.let { v -> p.age = v; saved() }
+            }, label = { Text("Età") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+            GlassField(height, {
+                height = it.filter(Char::isDigit).take(3)
+                height.toIntOrNull()?.takeIf { v -> v in 100..250 }?.let { v -> p.heightCm = v; saved() }
+            }, label = { Text("Altezza (cm)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+            GlassField(maxHr, {
+                maxHr = it.filter(Char::isDigit).take(3)
+                if (maxHr.isBlank()) { p.maxHrOverride = null; saved() }
+                else maxHr.toIntOrNull()?.takeIf { v -> v in 100..240 }?.let { v -> p.maxHrOverride = v; saved() }
+            }, label = { Text("FC massima manuale (bpm, facoltativa)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Automatica: ${p.maxHr}") })
+            Text("Per impostazione predefinita uso Tanaka (208 - 0,7 × età). Puoi lasciare vuoto o inserire un valore misurato.", color = C.dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("VITA DI TUTTI I GIORNI", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Quanto ti muovi fuori dagli allenamenti", color = C.dim, fontSize = 13.sp)
+            ChipRow(listOf("low" to "Poco: seduto", "mid" to "Medio: in piedi", "high" to "Tanto: lavoro fisico"), activity) { activity = it; p.activityLevel = it; saved() }
+            Text("Allenamenti a settimana", color = C.dim, fontSize = 13.sp)
+            ChipRow((0..7).map { it.toString() to it.toString() }, sessions.toString()) { sessions = it.toInt(); p.sessionsPerWeek = sessions; saved() }
+            Text("Sonno", color = C.dim, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { android.app.TimePickerDialog(context, { _, h, m -> bed = h * 60 + m; p.bedtimeMinute = bed; saved() }, bed / 60, bed % 60, true).show() }, modifier = Modifier.weight(1f)) {
+                    Text("A letto ${app.pulse.data.QuietHours.format(bed)}", color = C.text)
+                }
+                OutlinedButton(onClick = { android.app.TimePickerDialog(context, { _, h, m -> wake = h * 60 + m; p.wakeMinute = wake; saved() }, wake / 60, wake % 60, true).show() }, modifier = Modifier.weight(1f)) {
+                    Text("Sveglia ${app.pulse.data.QuietHours.format(wake)}", color = C.text)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            CategoryRow(Color(0xFFEF5DA8), "Chi sei", p.who.size.let { if (it == 0) "Sport, impegni, cosa vuoi migliorare" else "$it cose che il Coach sa di te" }) { onOpen("who") }
+        }
         OutlinedButton(onClick = { vm.restartOnboarding(); onDone() }) {
-            Text("Modifica profilo e rivedi la guida", color = C.text)
+            Text("Rivedi la guida iniziale", color = C.text)
         }
     }
 }
 
 @Composable
-private fun GoalsPage(vm: MainViewModel) {
+private fun GoalsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
     val p = vm.prefs
     var kcal by remember { mutableStateOf(p.kcalGoal.toString()) }
     var prot by remember { mutableStateOf(p.proteinGoal.toString()) }
@@ -249,6 +291,10 @@ private fun GoalsPage(vm: MainViewModel) {
     fun saved() { vm.settingsChanged(); rev++ }
     PageColumn {
         SavedPill(rev)
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            CategoryRow(Color(0xFF2BB673), "Calcola dalle mie risposte", "Calorie, peso e sonno ricalcolati con poche domande") { onOpen("setup") }
+        }
+        Spacer(Modifier.height(4.dp))
         Text("NUTRIZIONE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             GoalRow("Calorie", kcal, "kcal", num) { kcal = it.filter(Char::isDigit).take(5); kcal.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.kcalGoal = v; saved() } }
@@ -302,10 +348,9 @@ private fun GoalRow(label: String, value: String, unit: String, keyboard: Keyboa
 }
 
 @Composable
-private fun LoadPage(vm: MainViewModel) {
+private fun ColumnScope.LoadContent(vm: MainViewModel) {
     val p = vm.prefs
     val context = LocalContext.current
-    PageColumn {
         @Suppress("UNUSED_VARIABLE") val loadRev = vm.settingsRev
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(
@@ -321,53 +366,67 @@ private fun LoadPage(vm: MainViewModel) {
             color = C.dim, fontSize = 12.sp,
         )
 
+}
+
+@Composable
+private fun NotifSwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = C.text, fontSize = 15.sp)
+            Text(sub, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Riga con l'orario a destra: tutti gli orari hanno la stessa casella, così le righe sono allineate. */
+@Composable
+private fun NotifTimeRow(label: String, minute: Int, onPick: (Int) -> Unit) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Box(
+            Modifier.width(96.dp).height(38.dp).clip(RoundedCornerShape(10.dp)).background(C.dim.copy(alpha = 0.14f))
+                .clickable { android.app.TimePickerDialog(context, { _, h, m -> onPick(h * 60 + m) }, minute / 60, minute % 60, true).show() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(app.pulse.data.QuietHours.format(minute), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
 private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission: () -> Unit) {
     val p = vm.prefs
-    val context = LocalContext.current
     PageColumn {
         @Suppress("UNUSED_VARIABLE") val nrev = vm.notifRev
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Dopo ogni allenamento", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = p.notifyWorkout, onCheckedChange = { vm.setNotifications(workout = it); if (it) onRequestNotificationPermission() })
+        Text("COSA TI ARRIVA", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            NotifSwitchRow("Dopo ogni allenamento", "Circa 10 minuti dopo la fine ti chiede com'è andato", p.notifyWorkout) { vm.setNotifications(workout = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
+            NotifSwitchRow("Domanda del mattino", "Come ti senti, da 1 a 5", p.notifyMorning) { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
+            NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Domanda del mattino", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = p.notifyMorning, onCheckedChange = { vm.setNotifications(morning = it); if (it) onRequestNotificationPermission() })
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Spinta ad allenarti (Coach Duro o Spietato)", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = p.notifyNudge, onCheckedChange = { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() })
-        }
-        fun pick(current: Int, onPicked: (Int) -> Unit) {
-            android.app.TimePickerDialog(context, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pick(p.morningMinute) { vm.setNotifications(morningMin = it) } }, modifier = Modifier.weight(1f)) {
-                Text("Mattina ${app.pulse.data.QuietHours.format(p.morningMinute)}", color = C.text, fontSize = 13.sp)
-            }
-            OutlinedButton(onClick = { pick(p.quietStartMinute) { vm.setNotifications(quietStart = it) } }, modifier = Modifier.weight(1f)) {
-                Text("Silenzio da ${app.pulse.data.QuietHours.format(p.quietStartMinute)}", color = C.text, fontSize = 13.sp)
-            }
-            OutlinedButton(onClick = { pick(p.quietEndMinute) { vm.setNotifications(quietEnd = it) } }, modifier = Modifier.weight(1f)) {
-                Text("a ${app.pulse.data.QuietHours.format(p.quietEndMinute)}", color = C.text, fontSize = 13.sp)
-            }
+        Spacer(Modifier.height(4.dp))
+        Text("ORARI", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
+            NotifTimeRow("Domanda del mattino dalle", p.morningMinute) { vm.setNotifications(morningMin = it) }
+            CategoryDivider()
+            NotifTimeRow("Silenzio da", p.quietStartMinute) { vm.setNotifications(quietStart = it) }
+            CategoryDivider()
+            NotifTimeRow("Silenzio fino alle", p.quietEndMinute) { vm.setNotifications(quietEnd = it) }
         }
         Text(
-            "Pulse controlla in background ogni ~15 minuti: circa 10 minuti dopo la fine di un allenamento ti chiede com'è andato, con i tasti da 1 a 5 direttamente nella notifica. Nelle ore di silenzio non arriva nulla. Per gli allenamenti serve il permesso di lettura in background di Health Connect. La spinta arriva dalle 17:30 solo se oggi non ti sei allenato e il Recupero non è basso (due volte con il Coach Spietato).",
-            color = C.dim,
-            fontSize = 12.sp,
+            "Pulse controlla in background ogni ~15 minuti e nelle ore di silenzio non manda nulla. I voti si danno con i tasti da 1 a 5 direttamente nella notifica. " +
+                "Per gli allenamenti serve il permesso di lettura in background di Health Connect. La spinta arriva dalle 17:30 solo se oggi non ti sei allenato e il Recupero non è basso (due volte con il Coach Spietato).",
+            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
         )
-
     }
 }
 
 @Composable
-private fun CalibrationPage(vm: MainViewModel) {
-    PageColumn {
+private fun ColumnScope.CalibrationContent(vm: MainViewModel) {
         val cal = vm.calibration
         Text(
             "Voti sugli allenamenti: ${cal.workoutCount} · voti del mattino: ${cal.morningCount}. " +
@@ -389,7 +448,6 @@ private fun CalibrationPage(vm: MainViewModel) {
             )
         }
 
-    }
 }
 
 @Composable
@@ -444,13 +502,12 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
 }
 
 @Composable
-private fun DataPage(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit) {
+private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermission: () -> Unit, onRequestHistoryPermission: () -> Unit) {
     val context = LocalContext.current
     val syncPrefs = remember { context.getSharedPreferences("pulse_sync", android.content.Context.MODE_PRIVATE) }
     val lastSync = syncPrefs.getLong("last_success_ms", 0L)
     val lastError = syncPrefs.getString("last_error", null)
     val changedRecords = syncPrefs.getInt("last_change_count", 0)
-    PageColumn {
         SectionTitle("Sincronizzazione Health Connect")
         Text(
             "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
@@ -544,12 +601,10 @@ private fun DataPage(vm: MainViewModel, onRequestBackgroundPermission: () -> Uni
             }
         }
 
-    }
 }
 
 @Composable
-private fun LookPage(vm: MainViewModel) {
-    PageColumn {
+private fun ColumnScope.LookContent(vm: MainViewModel) {
         PCard {
             Text("Modo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
@@ -638,5 +693,4 @@ private fun LookPage(vm: MainViewModel) {
             )
         }
 
-    }
 }

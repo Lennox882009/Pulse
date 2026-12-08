@@ -113,6 +113,8 @@ private fun Big(label: String, value: String, color: androidx.compose.ui.graphic
     }
 }
 
+private val endFmt: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
+
 @Composable
 private fun WorkoutCard(w: WorkoutItem, onClick: () -> Unit) {
     Column(
@@ -126,7 +128,7 @@ private fun WorkoutCard(w: WorkoutItem, onClick: () -> Unit) {
             Text(w.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text("%.1f".format(w.strain), color = C.strain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        Text(fmt.format(w.start), color = C.dim, fontSize = 13.sp)
+        Text(fmt.format(w.start) + " – " + endFmt.format(w.end), color = C.dim, fontSize = 13.sp)
         androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
         AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "wk-bar-${w.id}", height = 5.dp)
         androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
