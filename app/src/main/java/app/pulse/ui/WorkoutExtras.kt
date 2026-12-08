@@ -40,12 +40,16 @@ fun WorkoutExtras(vm: MainViewModel, w: WorkoutItem) {
     Column(Modifier.fillMaxWidth()) {
         if (w.distanceM != null || w.elevGainM != null) {
             Spacer(Modifier.height(12.dp))
+            val rows = listOfNotNull(
+                w.distanceM?.let { "Distanza" to WorkoutStats.distanceText(it) },
+                pace?.let { "Passo medio" to WorkoutStats.paceText(it) },
+                w.elevGainM?.let { "Dislivello positivo" to "%.0f m".format(it) },
+            )
             DataList {
-                var first = true
-                fun sep() { if (!first) RowDivider(); first = false }
-                w.distanceM?.let { sep(); DataRow("Distanza", WorkoutStats.distanceText(it)) }
-                pace?.let { sep(); DataRow("Passo medio", WorkoutStats.paceText(it)) }
-                w.elevGainM?.let { sep(); DataRow("Dislivello positivo", "%.0f m".format(it)) }
+                rows.forEachIndexed { i, (label, value) ->
+                    if (i > 0) RowDivider()
+                    DataRow(label, value)
+                }
             }
         }
         w.zones?.takeIf { z -> z.sum() > 0 }?.let { z ->
