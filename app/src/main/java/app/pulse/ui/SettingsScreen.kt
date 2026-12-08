@@ -351,20 +351,20 @@ private fun GoalRow(label: String, value: String, unit: String, keyboard: Keyboa
 private fun ColumnScope.LoadContent(vm: MainViewModel) {
     val p = vm.prefs
     val context = LocalContext.current
-        @Suppress("UNUSED_VARIABLE") val loadRev = vm.settingsRev
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(
-                if (p.loadWarnPct == 0) "Avviso aumento rapido: disattivato" else "Avvisa se il carico sale oltre +${p.loadWarnPct} %",
-                color = C.text, modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct - 10).coerceAtLeast(0)) }) { Text("−", color = C.text) }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct + 10).coerceAtMost(200)) }) { Text("+", color = C.text) }
-        }
+    @Suppress("UNUSED_VARIABLE") val loadRev = vm.settingsRev
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(
-            "Il carico è la somma degli sforzi degli ultimi 7 giorni, confrontata con la media delle 3 settimane prima. 0 = nessun avviso.",
-            color = C.dim, fontSize = 12.sp,
+            if (p.loadWarnPct == 0) "Avviso aumento rapido: disattivato" else "Avvisa se il carico sale oltre +${p.loadWarnPct} %",
+            color = C.text, modifier = Modifier.weight(1f),
         )
+        OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct - 10).coerceAtLeast(0)) }) { Text("−", color = C.text) }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = { vm.setLoadWarn((p.loadWarnPct + 10).coerceAtMost(200)) }) { Text("+", color = C.text) }
+    }
+    Text(
+        "Il carico è la somma degli sforzi degli ultimi 7 giorni, confrontata con la media delle 3 settimane prima. 0 = nessun avviso.",
+        color = C.dim, fontSize = 12.sp,
+    )
 
 }
 
@@ -427,26 +427,26 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
 
 @Composable
 private fun ColumnScope.CalibrationContent(vm: MainViewModel) {
-        val cal = vm.calibration
-        Text(
-            "Voti sugli allenamenti: ${cal.workoutCount} · voti del mattino: ${cal.morningCount}. " +
-                "Sforzo ×${"%.2f".format(cal.strainFactor)} · recupero ${if (cal.recoveryShift >= 0) "+" else ""}${cal.recoveryShift}. " +
-                if (cal.isDefault) "Scala standard: più voti dai, più Pulse si adatta a te." else "I valori mostrati sono già adattati a te; il calcolo standard resta nel dettaglio.",
-            color = C.dim,
-            fontSize = 12.sp,
+    val cal = vm.calibration
+    Text(
+        "Voti sugli allenamenti: ${cal.workoutCount} · voti del mattino: ${cal.morningCount}. " +
+            "Sforzo ×${"%.2f".format(cal.strainFactor)} · recupero ${if (cal.recoveryShift >= 0) "+" else ""}${cal.recoveryShift}. " +
+            if (cal.isDefault) "Scala standard: più voti dai, più Pulse si adatta a te." else "I valori mostrati sono già adattati a te; il calcolo standard resta nel dettaglio.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    var confirmReset by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { confirmReset = true }, enabled = cal.workoutCount + cal.morningCount > 0) { Text("Azzera calibrazione", color = C.text) }
+    if (confirmReset) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            containerColor = C.sheet,
+            title = { Text("Azzerare la calibrazione?", color = C.text) },
+            text = { Text("Cancella tutti i voti e torna alla scala standard.", color = C.dim) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.resetCalibration(); confirmReset = false }) { Text("Azzera", color = C.warn) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Annulla", color = C.dim) } },
         )
-        var confirmReset by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { confirmReset = true }, enabled = cal.workoutCount + cal.morningCount > 0) { Text("Azzera calibrazione", color = C.text) }
-        if (confirmReset) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { confirmReset = false },
-                containerColor = C.sheet,
-                title = { Text("Azzerare la calibrazione?", color = C.text) },
-                text = { Text("Cancella tutti i voti e torna alla scala standard.", color = C.dim) },
-                confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.resetCalibration(); confirmReset = false }) { Text("Azzera", color = C.warn) } },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Annulla", color = C.dim) } },
-            )
-        }
+    }
 
 }
 
@@ -508,189 +508,189 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
     val lastSync = syncPrefs.getLong("last_success_ms", 0L)
     val lastError = syncPrefs.getString("last_error", null)
     val changedRecords = syncPrefs.getInt("last_change_count", 0)
-        SectionTitle("Sincronizzazione Health Connect")
-        Text(
-            "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-        Text(
-            if (lastSync > 0L) {
-                val time = java.time.Instant.ofEpochMilli(lastSync)
-                    .atZone(java.time.ZoneId.systemDefault())
-                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"))
-                "Ultimo aggiornamento in background: $time · modifiche Health Connect: $changedRecords"
-            } else {
-                "Nessun aggiornamento in background riuscito."
-            },
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-        lastError?.let {
-            Text("Ultimo errore tecnico: $it", color = C.warn, fontSize = 12.sp)
-        }
-        OutlinedButton(
-            onClick = onRequestBackgroundPermission,
-            enabled = vm.backgroundReadFeatureAvailable(),
-        ) {
-            Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
-        }
+    SectionTitle("Sincronizzazione Health Connect")
+    Text(
+        "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    Text(
+        if (lastSync > 0L) {
+            val time = java.time.Instant.ofEpochMilli(lastSync)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+            "Ultimo aggiornamento in background: $time · modifiche Health Connect: $changedRecords"
+        } else {
+            "Nessun aggiornamento in background riuscito."
+        },
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    lastError?.let {
+        Text("Ultimo errore tecnico: $it", color = C.warn, fontSize = 12.sp)
+    }
+    OutlinedButton(
+        onClick = onRequestBackgroundPermission,
+        enabled = vm.backgroundReadFeatureAvailable(),
+    ) {
+        Text(if (vm.backgroundReadFeatureAvailable()) "Consenti aggiornamenti in background" else "Funzione non disponibile su questo dispositivo", color = C.text)
+    }
 
-        SectionTitle("Diagnostica")
-        var diag by remember { mutableStateOf<String?>(null) }
-        var diagBusy by remember { mutableStateOf(false) }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-        Text(
-            "Un riepilogo tecnico (solo conteggi e stati, nessun dato personale) da incollare in chat se qualcosa non funziona.",
-            color = C.dim,
-            fontSize = 12.sp,
-        )
-        OutlinedButton(
-            onClick = {
-                diagBusy = true
-                scope.launch {
-                    diag = vm.diagnosticsText()
-                    diagBusy = false
-                }
-            },
-            enabled = !diagBusy,
-        ) { Text(if (diagBusy) "Raccolgo i dati…" else "Prepara diagnostica", color = C.text) }
-        diag?.let { text ->
-            PCard {
-                Text(text, color = C.text, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) }) {
-                    Text("Copia", color = C.text)
-                }
+    SectionTitle("Diagnostica")
+    var diag by remember { mutableStateOf<String?>(null) }
+    var diagBusy by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    Text(
+        "Un riepilogo tecnico (solo conteggi e stati, nessun dato personale) da incollare in chat se qualcosa non funziona.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    OutlinedButton(
+        onClick = {
+            diagBusy = true
+            scope.launch {
+                diag = vm.diagnosticsText()
+                diagBusy = false
+            }
+        },
+        enabled = !diagBusy,
+    ) { Text(if (diagBusy) "Raccolgo i dati…" else "Prepara diagnostica", color = C.text) }
+    diag?.let { text ->
+        PCard {
+            Text(text, color = C.text, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) }) {
+                Text("Copia", color = C.text)
             }
         }
+    }
 
-        SectionTitle("Storico")
+    SectionTitle("Storico")
+    Text(
+        "Pulse importa i giorni passati da Health Connect (dal più recente) per riempire grafici e medie. " +
+            "Per leggere oltre 30 giorni indietro serve un permesso dedicato.",
+        color = C.dim,
+        fontSize = 12.sp,
+    )
+    vm.importProgress?.let { pr ->
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { pr.fraction },
+            modifier = Modifier.fillMaxWidth(),
+        )
         Text(
-            "Pulse importa i giorni passati da Health Connect (dal più recente) per riempire grafici e medie. " +
-                "Per leggere oltre 30 giorni indietro serve un permesso dedicato.",
+            if (vm.importRunning) "Importazione: ${pr.doneDays} di ${pr.totalDays} giorni"
+            else if (pr.doneDays >= pr.totalDays) "Storico importato: ${pr.totalDays} giorni"
+            else "Importati ${pr.doneDays} di ${pr.totalDays} giorni",
             color = C.dim,
             fontSize = 12.sp,
         )
-        vm.importProgress?.let { pr ->
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { pr.fraction },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                if (vm.importRunning) "Importazione: ${pr.doneDays} di ${pr.totalDays} giorni"
-                else if (pr.doneDays >= pr.totalDays) "Storico importato: ${pr.totalDays} giorni"
-                else "Importati ${pr.doneDays} di ${pr.totalDays} giorni",
-                color = C.dim,
-                fontSize = 12.sp,
-            )
-        }
-        vm.importError?.let { Text("Importazione interrotta: $it", color = C.warn, fontSize = 12.sp) }
-        OutlinedButton(
-            onClick = onRequestHistoryPermission,
-            enabled = vm.historyReadFeatureAvailable(),
-        ) {
-            Text(if (vm.historyReadFeatureAvailable()) "Consenti lettura oltre 30 giorni" else "Non disponibile su questo dispositivo", color = C.text)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(30, 90, 180, 365).forEach { d ->
-                OutlinedButton(onClick = { vm.restartHistoryImport(d) }, enabled = !vm.importRunning) {
-                    Text("$d g", color = C.text)
-                }
+    }
+    vm.importError?.let { Text("Importazione interrotta: $it", color = C.warn, fontSize = 12.sp) }
+    OutlinedButton(
+        onClick = onRequestHistoryPermission,
+        enabled = vm.historyReadFeatureAvailable(),
+    ) {
+        Text(if (vm.historyReadFeatureAvailable()) "Consenti lettura oltre 30 giorni" else "Non disponibile su questo dispositivo", color = C.text)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(30, 90, 180, 365).forEach { d ->
+            OutlinedButton(onClick = { vm.restartHistoryImport(d) }, enabled = !vm.importRunning) {
+                Text("$d g", color = C.text)
             }
         }
+    }
 
 }
 
 @Composable
 private fun ColumnScope.LookContent(vm: MainViewModel) {
-        PCard {
-            Text("Modo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.Black.copy(alpha = if (C.isLight) 0.06f else 0.28f))
-                    .padding(4.dp),
-            ) {
-                ThemeModes.all.forEach { (key, label) ->
-                    val on = vm.themeMode == key
-                    val fill by androidx.compose.animation.animateColorAsState(
-                        if (on) C.accent else Color.Transparent,
-                        label = "modeFill",
+    PCard {
+        Text("Modo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.Black.copy(alpha = if (C.isLight) 0.06f else 0.28f))
+                .padding(4.dp),
+        ) {
+            ThemeModes.all.forEach { (key, label) ->
+                val on = vm.themeMode == key
+                val fill by androidx.compose.animation.animateColorAsState(
+                    if (on) C.accent else Color.Transparent,
+                    label = "modeFill",
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(fill)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { vm.changeTheme(key) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = if (on) C.onAccent else C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Nero AMOLED", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Solo nel modo scuro, per risparmiare batteria", color = C.dim, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
+        }
+    }
+    PCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Colore del tema", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(Accents.byKey(vm.accentKey).label, color = C.dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Accents.all.chunked(4).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                rowItems.forEach { acc ->
+                    val on = vm.accentKey == acc.key
+                    val fill = if (C.isLight) acc.lightFill else acc.darkFill
+                    val ring by androidx.compose.animation.core.animateFloatAsState(
+                        if (on) 1f else 0f,
+                        androidx.compose.animation.core.spring(dampingRatio = 0.6f),
+                        label = "swatch",
                     )
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(fill)
-                            .clickable(
-                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                indication = null,
-                            ) { vm.changeTheme(key) },
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        Modifier.weight(1f).pressScale { vm.changeAccent(acc.key) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(label, color = if (on) C.onAccent else C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Nero AMOLED", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Solo nel modo scuro, per risparmiare batteria", color = C.dim, fontSize = 12.sp)
-                }
-                androidx.compose.material3.Switch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
-            }
-        }
-        PCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Colore del tema", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(Accents.byKey(vm.accentKey).label, color = C.dim, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Accents.all.chunked(4).forEach { rowItems ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    rowItems.forEach { acc ->
-                        val on = vm.accentKey == acc.key
-                        val fill = if (C.isLight) acc.lightFill else acc.darkFill
-                        val ring by androidx.compose.animation.core.animateFloatAsState(
-                            if (on) 1f else 0f,
-                            androidx.compose.animation.core.spring(dampingRatio = 0.6f),
-                            label = "swatch",
-                        )
-                        Column(
-                            Modifier.weight(1f).pressScale { vm.changeAccent(acc.key) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .graphicsLayer {
+                                    scaleX = 1f + 0.08f * ring
+                                    scaleY = 1f + 0.08f * ring
+                                }
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(fill.copy(alpha = 0.75f), fill)))
+                                .then(if (on) Modifier.border(3.dp, C.text, CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                Modifier
-                                    .size(52.dp)
-                                    .graphicsLayer {
-                                        scaleX = 1f + 0.08f * ring
-                                        scaleY = 1f + 0.08f * ring
-                                    }
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(fill.copy(alpha = 0.75f), fill)))
-                                    .then(if (on) Modifier.border(3.dp, C.text, CircleShape) else Modifier),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (on) Text("✓", color = acc.onFill, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(acc.label, color = if (on) C.text else C.dim, fontSize = 11.sp)
+                            if (on) Text("✓", color = acc.onFill, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Text(acc.label, color = if (on) C.text else C.dim, fontSize = 11.sp)
                     }
                 }
             }
-            Text(
-                "Cambia lo sfondo a sfumature, la barra, i pulsanti e le evidenziazioni. I colori dei punteggi (verde, giallo, rosso) restano fissi, perché hanno un significato.",
-                color = C.dim,
-                fontSize = 12.sp,
-            )
         }
+        Text(
+            "Cambia lo sfondo a sfumature, la barra, i pulsanti e le evidenziazioni. I colori dei punteggi (verde, giallo, rosso) restano fissi, perché hanno un significato.",
+            color = C.dim,
+            fontSize = 12.sp,
+        )
+    }
 
 }
