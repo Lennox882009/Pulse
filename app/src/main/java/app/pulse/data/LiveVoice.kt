@@ -23,6 +23,7 @@ sealed class LiveEvent {
 object LiveProtocol {
     const val ACTION_TOOL = "proponi_azione"
     const val CALENDAR_TOOL = "leggi_calendario"
+    const val SLOT_TOOL = "leggi_fascia"
     const val IN_RATE = 16000
     const val OUT_RATE = 24000
 
@@ -68,12 +69,25 @@ object LiveProtocol {
                         .put("a", JSONObject().put("type", "STRING").put("description", "Ultimo giorno, formato AAAA-MM-GG, al massimo 120 giorni dopo")),
                 ),
             )
+        val slot = JSONObject()
+            .put("name", SLOT_TOOL)
+            .put("description", "Legge battito, calorie, zone e sforzo di una fascia oraria in cui l'utente si è allenato, e dice se esiste già un allenamento registrato in quell'intervallo.")
+            .put(
+                "parameters",
+                JSONObject().put("type", "OBJECT").put(
+                    "properties",
+                    JSONObject()
+                        .put("data", JSONObject().put("type", "STRING").put("description", "Giorno, formato AAAA-MM-GG (oggi se omesso)"))
+                        .put("da", JSONObject().put("type", "STRING").put("description", "Ora di inizio, formato HH:MM"))
+                        .put("a", JSONObject().put("type", "STRING").put("description", "Ora di fine, formato HH:MM")),
+                ).put("required", JSONArray().put("da").put("a")),
+            )
         val resume = JSONObject().also { if (!handle.isNullOrEmpty()) it.put("handle", handle) }
         val setup = JSONObject()
             .put("model", "models/" + model.removePrefix("models/"))
             .put("generationConfig", gen)
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(action).put(calendar))))
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(action).put(calendar).put(slot))))
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
             .put("sessionResumption", resume)

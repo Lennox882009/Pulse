@@ -63,11 +63,11 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.cascade(0), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(Modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", onBack)
             Text(metric.label, color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
         }
-        Row(Modifier.cascade(1).padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
             val shown = latest?.let { rememberSpringValue(it.toFloat(), "detail-num-${metric.name}") }
             Text(
                 shown?.let { metric.fmt(it.toDouble()) } ?: "--",
@@ -84,7 +84,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             listOf("7 g", "30 g", "90 g", "Tutto"),
             rangeDays.indexOf(picked).coerceAtLeast(0),
             { picked = rangeDays[it]; offset = 0 },
-            Modifier.cascade(2),
+            Modifier,
         )
         if (picked > 0) PeriodHeader(
             app.pulse.data.HistoryRange.label(end, days, today), canPrev = offset < maxOffset, canNext = offset > 0,
@@ -94,7 +94,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
         ) else androidx.compose.material3.TextButton(onClick = { explore = true }, modifier = Modifier.align(androidx.compose.ui.Alignment.End)) {
             Text("Tutto lo storico ⤢", color = C.accent, fontSize = 13.sp)
         }
-        PCard(Modifier.cascade(3).periodSwipe(onPrev = { if (picked > 0 && offset < maxOffset) offset++ }, onNext = { if (offset > 0) offset-- })) {
+        PCard(Modifier.periodSwipe(onPrev = { if (picked > 0 && offset < maxOffset) offset++ }, onNext = { if (offset > 0) offset-- })) {
             if (summary == null) {
                 Text(
                     "Nessun dato per questo periodo. L'importazione dello storico può richiedere qualche minuto.",
@@ -108,7 +108,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             }
         }
         summary?.let {
-            DataList(Modifier.cascade(4)) {
+            DataList(Modifier) {
                 DataRow("Media del periodo", metric.fmt(it.avg))
                 RowDivider()
                 DataRow("Più alto", metric.fmt(it.max), series.lastOrNull { p -> p.value == it.max }?.date?.format(shortDay))
@@ -118,7 +118,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
                 DataRow("Giorni con dati", "${series.count { p -> p.value != null }} su ${series.size}")
             }
         }
-        if (m != null) Box(Modifier.cascade(5)) { Explanation(metric, m) }
+        if (m != null) Box(Modifier) { Explanation(metric, m) }
         if (explore) {
             val full = remember(vm.history, calibration, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
             HistoryExplorer(metric.label, metric.color, full, metric.fmt, bars = metric.bars, sum = false, onDismiss = { explore = false })

@@ -46,6 +46,7 @@ fun InsightsCard(vm: MainViewModel) {
     // Aspetta che i dati smettano di arrivare, poi chiede (una volta) il commento al modello più veloce.
     LaunchedEffect(vm.history.size, vm.workoutDays.size) { kotlinx.coroutines.delay(2000); vm.refreshInsightComment() }
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.openInsights) { if (vm.openInsights) { open = true; vm.openInsights = false } }
     // Il calcolo si rifà solo quando cambiano i dati, non a ogni ridisegno della schermata.
     val r = remember(vm.history, vm.workoutDays, vm.weights, vm.intake, vm.settingsRev) { vm.insights() }
     if (r.week.isEmpty() && r.insights.isEmpty()) return

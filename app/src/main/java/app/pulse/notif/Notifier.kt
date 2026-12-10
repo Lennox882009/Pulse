@@ -205,7 +205,7 @@ object Notifier {
         val prefs = Prefs(context)
         if (!prefs.notifyWeekly || !canNotify(context) || quiet(prefs)) return
         val today = LocalDate.now()
-        if (today.dayOfWeek != java.time.DayOfWeek.SUNDAY || nowMinute() < 19 * 60) return
+        if (today.dayOfWeek != java.time.DayOfWeek.SUNDAY || nowMinute() < prefs.weeklyMinute) return
         val key = today.toString()
         val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
         if (sp.getString("weekly", null) == key) return
@@ -240,7 +240,7 @@ object Notifier {
             )
         }
         val open = PendingIntent.getActivity(
-            context, WEEKLY_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            context, WEEKLY_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_INSIGHTS, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(context, WEEKLY_CHANNEL)

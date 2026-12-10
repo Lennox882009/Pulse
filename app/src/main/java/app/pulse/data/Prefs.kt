@@ -298,6 +298,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("hiddenWorkouts", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("hiddenWorkouts", v.toSet()).apply()
 
+    /** Ora del riepilogo settimanale della domenica (minuti dalla mezzanotte). */
+    var weeklyMinute: Int
+        get() = sp.getInt("weeklyMinute", 19 * 60)
+        set(v) = sp.edit().putInt("weeklyMinute", v.coerceIn(0, 1439)).apply()
+
     /** Cosa scrivere su Health Connect quando lo registri in Pulse (gli allenamenti si scrivono quando confermi). */
     var hcWriteWeight: Boolean
         get() = sp.getBoolean("hcWriteWeight", false)

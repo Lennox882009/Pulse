@@ -1,6 +1,7 @@
 package app.pulse
 
 import android.Manifest
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.togetherWith
@@ -72,10 +73,22 @@ import app.pulse.ui.TrendMetric
 import app.pulse.ui.WorkoutsScreen
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** La notifica del riepilogo settimanale apre direttamente la pagina Insight. */
+        const val EXTRA_OPEN_INSIGHTS = "open_insights"
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false)) vm.openInsights = true
+    }
+
     private val vm: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false) == true) vm.openInsights = true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

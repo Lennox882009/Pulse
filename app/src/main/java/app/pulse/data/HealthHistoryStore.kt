@@ -21,6 +21,25 @@ data class DailyPoint(
     val steps: Long,
 )
 
+/** Da riga del database ad allenamento mostrabile. */
+fun WorkoutEntity.toItem(): WorkoutItem = WorkoutItem(
+    id = id,
+    title = title,
+    start = Instant.ofEpochMilli(startMs),
+    end = Instant.ofEpochMilli(endMs),
+    avgHr = avgHr,
+    maxHr = maxHr,
+    strain = strain,
+    kcal = kcal,
+    type = type,
+    source = source,
+    distanceM = distanceM,
+    elevGainM = elevGainM,
+    zones = WorkoutStats.decodeZones(zones),
+    route = WorkoutStats.decodeRoute(route),
+    routeNeedsConsent = routeNeedsConsent,
+)
+
 /** Un allenamento ridotto a ciò che serve per lo storico esteso. */
 data class WorkoutDay(val id: String, val date: LocalDate, val minutes: Int, val strain: Double, val startHour: Int = 12)
 
@@ -30,6 +49,9 @@ class HealthHistoryStore(context: Context) {
     private val dao = database.healthHistoryDao()
 
     /** [pruneWorkouts] = false per l'importazione storica: non deve cancellare allenamenti di altri giorni. */
+    /** Tutti gli allenamenti salvati, dal più recente: per l'elenco oltre gli ultimi 30 giorni. */
+    suspend fun allWorkoutItems(): List<WorkoutItem> = dao.allWorkouts().map { it.toItem() }
+
     suspend fun deleteWorkout(id: String) = dao.deleteWorkoutById(id)
 
     /** Tutti gli allenamenti mai salvati, per il grafico dello storico. */
@@ -191,25 +213,7 @@ class HealthHistoryStore(context: Context) {
         val workoutItems = workouts
             .sortedByDescending { it.startMs }
             .take(15)
-            .map { item ->
-                WorkoutItem(
-                    id = item.id,
-                    title = item.title,
-                    start = Instant.ofEpochMilli(item.startMs),
-                    end = Instant.ofEpochMilli(item.endMs),
-                    avgHr = item.avgHr,
-                    maxHr = item.maxHr,
-                    strain = item.strain,
-                    kcal = item.kcal,
-                    type = item.type,
-                    source = item.source,
-                    distanceM = item.distanceM,
-                    elevGainM = item.elevGainM,
-                    zones = WorkoutStats.decodeZones(item.zones),
-                    route = WorkoutStats.decodeRoute(item.route),
-                    routeNeedsConsent = item.routeNeedsConsent,
-                )
-            }
+            .map { it.toItem() }
         val sleep = row.asleepMin?.let { asleep ->
             val stageItems = stages.map { stage ->
                 SleepStageItem(
