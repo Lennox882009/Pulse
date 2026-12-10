@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.Hevy
+import app.pulse.data.HevyRepository
+import app.pulse.data.HevyTemplate
+import app.pulse.data.HevyWorkout
 import app.pulse.data.Attachment
 import app.pulse.data.WorkoutFormats
 import app.pulse.data.LiveState
@@ -80,6 +84,7 @@ enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
+    private val hevy by lazy { HevyRepository(app, prefs, repo) }
     private val writer = HealthWriter(app)
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
@@ -597,6 +602,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Tutti gli allenamenti salvati (per lo storico esteso), esclusi quelli nascosti come doppioni. */
+    /** Allenamenti da mostrare: quelli letti ora da Health Connect più i salvati (incluso Hevy), dal più recente. */
+    fun allWorkouts(live: List<WorkoutItem>): List<WorkoutItem> {
+        if (selectedDate != null) return live
+        val ids = live.map { it.id }.toSet()
+        return (live + workoutArchive.filter { it.id !in ids && it.id !in prefs.hiddenWorkouts }).sortedByDescending { it.start }
+    }
+
     var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
         private set
 
@@ -604,7 +616,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var workoutArchive by mutableStateOf<List<WorkoutItem>>(emptyList())
         private set
 
+    /** Allenamenti di Hevy con il dettaglio, e il catalogo degli esercizi (muscoli lavorati). */
+    var hevyWorkouts by mutableStateOf<List<HevyWorkout>>(emptyList())
+        private set
+    var hevyTemplates by mutableStateOf<Map<String, HevyTemplate>>(emptyMap())
+        private set
+    var hevyBusy by mutableStateOf(false)
+        private set
+    var hevyMessage by mutableStateOf<String?>(null)
+        private set
+
+    val hevyConnected: Boolean get() { @Suppress("UNUSED_VARIABLE") val rev = settingsRev; return prefs.hevyKey.isNotBlank() }
+    val hevyLastSync: Long get() { @Suppress("UNUSED_VARIABLE") val rev = settingsRev; return prefs.hevyLastSyncMs }
+
+    private fun loadHevy() {
+        viewModelScope.launch {
+            hevyWorkouts = runCatching { hevy.workouts() }.getOrDefault(emptyList())
+            hevyTemplates = runCatching { hevy.templates() }.getOrDefault(emptyMap())
+        }
+    }
+
+    /** Controlla la chiave e, se va bene, la salva e importa tutto lo storico. */
+    fun connectHevy(key: String) {
+        if (key.isBlank() || hevyBusy) return
+        hevyBusy = true; hevyMessage = "Controllo la chiave…"
+        viewModelScope.launch {
+            val err = hevy.testKey(key.trim())
+            if (err != null) { hevyMessage = err; hevyBusy = false; return@launch }
+            prefs.hevyKey = key.trim()
+            settingsRev++
+            hevyBusy = false
+            syncHevy(full = true)
+        }
+    }
+
+    fun syncHevy(full: Boolean = false, manual: Boolean = false) {
+        if (hevyBusy || prefs.hevyKey.isBlank()) return
+        // All'apertura dell'app non serve ricontrollare più di una volta ogni pochi minuti.
+        if (!full && !manual && System.currentTimeMillis() - prefs.hevyLastSyncMs < 3 * 60_000L) return
+        hevyBusy = true
+        hevyMessage = if (full) "Importo gli allenamenti di Hevy…" else "Aggiorno Hevy…"
+        viewModelScope.launch {
+            val r = hevy.sync(full)
+            hevyMessage = r.error ?: if (r.added > 0) "Hevy aggiornato: ${r.added} nuovi allenamenti." else "Hevy è già aggiornato."
+            settingsRev++
+            hevyBusy = false
+            loadHevy()
+            loadWorkoutDays()
+        }
+    }
+
+    fun disconnectHevy() {
+        viewModelScope.launch {
+            hevy.wipe()
+            prefs.hevyKey = ""
+            hevyWorkouts = emptyList(); hevyTemplates = emptyMap()
+            hevyMessage = "Hevy scollegato: gli allenamenti importati sono stati tolti da Pulse (su Hevy non cambia nulla)."
+            settingsRev++
+            loadWorkoutDays()
+        }
+    }
+
+    fun hevyDetail(entryId: String): HevyWorkout? =
+        if (entryId.startsWith(HevyRepository.PREFIX)) hevyWorkouts.firstOrNull { it.id == entryId.removePrefix(HevyRepository.PREFIX) } else null
+
     fun loadWorkoutDays() {
+        if (hevyWorkouts.isEmpty() && prefs.hevyKey.isNotBlank()) loadHevy()
         viewModelScope.launch {
             val hidden = prefs.hiddenWorkouts
             workoutDays = runCatching { healthHistoryStore.allWorkoutDays() }.getOrDefault(emptyList()).filter { it.id !in hidden }
@@ -1165,6 +1242,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("INSIGHT (calcolati dall'app sui dati dell'utente; puoi commentarli, non inventarne altri):")
                 r.week.forEach { appendLine("- Settimana, ${it.label}: ${it.value}" + (it.delta?.let { d -> " ($d rispetto alla precedente)" } ?: "")) }
                 r.insights.forEach { appendLine("- ${it.title}: ${it.text}") }
+                appendLine()
+            }
+            if (hevyWorkouts.isNotEmpty()) {
+                appendLine("ALLENAMENTI CON I PESI (da Hevy, ultimi ${minOf(6, hevyWorkouts.size)}):")
+                val zone = ZoneId.systemDefault()
+                hevyWorkouts.take(6).forEach { w ->
+                    val ex = w.exercises.joinToString("; ") { e ->
+                        e.title + " " + e.sets.filter { it.counts }.joinToString(",") { s -> Hevy.describe(s) }
+                    }
+                    appendLine("- ${java.time.Instant.ofEpochMilli(w.startMs).atZone(zone).toLocalDate()} ${w.title}: volume ${Hevy.fmtKg(w.volumeKg)} kg, ${w.workingSets} serie. $ex")
+                }
+                appendLine("Per sincronizzare subito Hevy usa [[HEVY_SINCRONIZZA {}]] (card di conferma).")
                 appendLine()
             }
             appendLine("DATI DI OGGI:")
@@ -1740,6 +1829,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val id = text("id"); val title = text("titolo")
                 if (id == null || title == null) { error = "Mi servono l'allenamento e il nuovo nome."; false } else renameWorkout(id, title)
             }
+            "HEVY_SINCRONIZZA" -> if (prefs.hevyKey.isBlank()) { error = "Prima collega Hevy in Impostazioni → Collegamenti."; false } else { syncHevy(manual = true); true }
             "COPIA_STORICO_HC" -> { copyHistoryToHc(); true }
             "ALLENAMENTO_ELIMINA" -> text("id")?.let { deleteOwnWorkout(it) } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }

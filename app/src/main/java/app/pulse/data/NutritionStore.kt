@@ -117,6 +117,51 @@ data class WorkoutEntity(
     val routeNeedsConsent: Boolean = false,
 )
 
+/** Un allenamento di Hevy per intero (esercizi e serie in JSON); la riga "workouts" con id "hevy-<id>" è la sua voce nell'elenco. */
+@Entity(tableName = "hevy_workouts")
+data class HevyWorkoutRow(@PrimaryKey val id: String, val json: String, val updatedMs: Long, val startMs: Long)
+
+@Entity(tableName = "hevy_templates")
+data class HevyTemplateRow(
+    @PrimaryKey val id: String, val title: String, val type: String, val primaryMuscle: String, val secondary: String, val equipment: String,
+)
+
+@Dao
+interface HevyDao {
+    @Query("SELECT * FROM hevy_workouts ORDER BY startMs DESC")
+    suspend fun workouts(): List<HevyWorkoutRow>
+
+    @Query("SELECT * FROM hevy_workouts WHERE id = :id")
+    suspend fun workout(id: String): HevyWorkoutRow?
+
+    @Query("SELECT id FROM hevy_workouts")
+    suspend fun workoutIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkouts(rows: List<HevyWorkoutRow>)
+
+    @Query("DELETE FROM hevy_workouts WHERE id = :id")
+    suspend fun deleteWorkout(id: String)
+
+    @Query("DELETE FROM workouts WHERE id = :id")
+    suspend fun deleteWorkoutEntry(id: String)
+
+    @Query("SELECT * FROM hevy_templates")
+    suspend fun templates(): List<HevyTemplateRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTemplates(rows: List<HevyTemplateRow>)
+
+    @Query("DELETE FROM hevy_workouts")
+    suspend fun clearWorkouts()
+
+    @Query("DELETE FROM hevy_templates")
+    suspend fun clearTemplates()
+
+    @Query("DELETE FROM workouts WHERE source = 'hevy'")
+    suspend fun clearWorkoutEntries()
+}
+
 @Entity(tableName = "sleep_stages", indices = [Index(value = ["date", "startMs"])])
 data class SleepStageEntity(
     @PrimaryKey val id: String,
@@ -174,7 +219,7 @@ interface HealthHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSleepStages(entries: List<SleepStageEntity>)
 
-    @Query("DELETE FROM workouts WHERE startMs >= :fromMs AND id NOT IN (:keepIds)")
+    @Query("DELETE FROM workouts WHERE startMs >= :fromMs AND source != 'hevy' AND id NOT IN (:keepIds)")
     suspend fun deleteWorkoutsFromExcept(fromMs: Long, keepIds: List<String>)
 }
 
@@ -276,8 +321,10 @@ interface WeightDao {
         SleepStageEntity::class,
         ChatThread::class,
         ChatMessageRow::class,
+        HevyWorkoutRow::class,
+        HevyTemplateRow::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -288,6 +335,7 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun weightDao(): WeightDao
     abstract fun ratingDao(): RatingDao
     abstract fun chatDao(): ChatDao
+    abstract fun hevyDao(): HevyDao
 }
 
 internal object PulseDatabaseProvider {
@@ -295,7 +343,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
             .build()
             .also { instance = it }
     }
@@ -307,6 +355,13 @@ internal object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    private val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS hevy_workouts (id TEXT NOT NULL PRIMARY KEY, json TEXT NOT NULL, updatedMs INTEGER NOT NULL, startMs INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS hevy_templates (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL, primaryMuscle TEXT NOT NULL, secondary TEXT NOT NULL, equipment TEXT NOT NULL)")
         }
     }
 

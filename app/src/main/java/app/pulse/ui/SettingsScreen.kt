@@ -106,7 +106,7 @@ fun SettingsScreen(
         "usage" -> UsagePage(vm, onOpen)
         "limits" -> LimitsPage(vm)
         "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
-        "links" -> PageColumn { SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions, onRequestWritePermissions) }
+        "links" -> PageColumn { HevySettings(vm); SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions, onRequestWritePermissions) }
         else -> SettingsHome(vm, onOpen)
     }
 }

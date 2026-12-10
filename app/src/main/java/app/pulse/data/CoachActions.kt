@@ -135,6 +135,13 @@ object CoachActions {
             doneText = "Allenamento registrato su Health Connect ✓",
         ),
         ActionSpec(
+            "HEVY_SINCRONIZZA", "Aggiorna Hevy", "Aggiorna",
+            emptyList(),
+            onlyPresent = false,
+            summary = { _ -> "Scarica gli ultimi allenamenti di pesi da Hevy" },
+            doneText = "Aggiornamento di Hevy avviato ✓",
+        ),
+        ActionSpec(
             "COPIA_STORICO_HC", "Copia lo storico su Health Connect", "Copia",
             emptyList(),
             onlyPresent = false,

@@ -19,6 +19,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.pulse.data.HealthRepository
+import app.pulse.data.HevyRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.SleepHistoryStore
@@ -46,7 +47,7 @@ object HealthSyncScheduler {
 
     suspend fun ensureScheduled(context: Context) {
         val prefs = Prefs(context)
-        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning
+        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning || prefs.hevyKey.isNotBlank()
         val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
         val hcBackground = client != null && runCatching {
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
@@ -71,6 +72,10 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         return try {
         runCatching { app.pulse.notif.Notifier.checkMorning(applicationContext) }
         runCatching { app.pulse.notif.Notifier.checkWeekly(applicationContext) }
+        runCatching {
+            val p = Prefs(applicationContext)
+            if (p.hevyKey.isNotBlank()) HevyRepository(applicationContext, p, HealthRepository(applicationContext)).sync()
+        }
         val client = HealthConnectClient.getOrCreate(applicationContext)
         val repo = HealthRepository(applicationContext)
         val granted = client.permissionController.getGrantedPermissions()
