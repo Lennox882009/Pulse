@@ -46,7 +46,8 @@ fun InsightsCard(vm: MainViewModel) {
     // Aspetta che i dati smettano di arrivare, poi chiede (una volta) il commento al modello più veloce.
     LaunchedEffect(vm.history.size, vm.workoutDays.size) { kotlinx.coroutines.delay(2000); vm.refreshInsightComment() }
     var open by remember { mutableStateOf(false) }
-    val r = vm.insights()
+    // Il calcolo si rifà solo quando cambiano i dati, non a ogni ridisegno della schermata.
+    val r = remember(vm.history, vm.workoutDays, vm.weights, vm.intake, vm.settingsRev) { vm.insights() }
     if (r.week.isEmpty() && r.insights.isEmpty()) return
     val top = r.alerts.firstOrNull { it.mood == Mood.WARN } ?: r.alerts.firstOrNull()
     Column(
@@ -74,7 +75,7 @@ fun InsightsCard(vm: MainViewModel) {
 fun InsightsPage(vm: MainViewModel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { vm.loadWorkoutDays() }
     LaunchedEffect(Unit) { vm.refreshInsightComment() }
-    val r = vm.insights()
+    val r = remember(vm.history, vm.workoutDays, vm.weights, vm.intake, vm.settingsRev) { vm.insights() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {

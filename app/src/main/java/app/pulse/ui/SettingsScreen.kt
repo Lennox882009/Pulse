@@ -514,7 +514,7 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
     val changedRecords = syncPrefs.getInt("last_change_count", 0)
     SectionTitle("Sincronizzazione Health Connect")
     Text(
-        "Pulse aggiorna i dati quando apri l’app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
+        "Pulse aggiorna i dati quando apri l'app. Se il dispositivo supporta la lettura in background, puoi autorizzare anche un aggiornamento periodico; Health Connect mostrerà il permesso separato.",
         color = C.dim,
         fontSize = 12.sp,
     )

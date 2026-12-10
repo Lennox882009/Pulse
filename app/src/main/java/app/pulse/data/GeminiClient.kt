@@ -46,8 +46,10 @@ object GeminiClient {
                 check(code in 200..299) { "HTTP $code: ${text.take(160)}" }
                 val arr = JSONObject(text).optJSONArray("models") ?: JSONArray()
                 (0 until arr.length()).map { arr.getJSONObject(it) }
-                    .filter { m -> (0 until (m.optJSONArray("supportedGenerationMethods")?.length() ?: 0))
-                        .any { m.optJSONArray("supportedGenerationMethods")!!.getString(it) == "generateContent" } }
+                    .filter { m ->
+                        val methods = m.optJSONArray("supportedGenerationMethods")
+                        methods != null && (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+                    }
                     .map { it.getString("name").removePrefix("models/") }
             } finally {
                 conn.disconnect()

@@ -325,7 +325,7 @@ object CoachActions {
                 }
                 CoachAction(tag, map)
             }.getOrNull()
-            if (parsed != null && (parsed.fields.isNotEmpty() || !spec!!.onlyPresent)) {
+            if (parsed != null && (parsed.fields.isNotEmpty() || spec?.onlyPresent != true)) {
                 actions += parsed
                 ""
             } else {

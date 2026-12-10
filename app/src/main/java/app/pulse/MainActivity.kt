@@ -89,7 +89,16 @@ class MainActivity : ComponentActivity() {
             PulseTheme(vm.themeMode, vm.amoled, vm.accentKey) {
                 if (vm.onboardingDone && vm.setupDone) {
                     Box(Modifier.fillMaxSize()) {
-                        PulseApp(vm, tabState, settingsState, detailState, settingsPageState)
+                        androidx.compose.runtime.LaunchedEffect(vm.error) {
+                            // Un messaggio di errore resta qualche secondo e poi se ne va da solo.
+                            if (vm.error != null) { kotlinx.coroutines.delay(7000); vm.dismissError() }
+                        }
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            app.pulse.ui.LocalErrorText provides vm.error,
+                            app.pulse.ui.LocalErrorDismiss provides { vm.dismissError() },
+                        ) {
+                            PulseApp(vm, tabState, settingsState, detailState, settingsPageState)
+                        }
                         app.pulse.ui.VoiceOverlay(vm)
                     }
                 } else {
@@ -291,13 +300,9 @@ fun PulseApp(
             }
             }
             if (err != null) {
-                Text(
-                    err,
-                    color = C.bad,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(8.dp),
+                app.pulse.ui.ErrorNote(
+                    err, vm::dismissError,
+                    Modifier.align(Alignment.BottomCenter).padding(12.dp),
                 )
             }
         }
