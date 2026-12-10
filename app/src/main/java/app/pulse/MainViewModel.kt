@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.Hevy
+import app.pulse.data.HevyRepository
+import app.pulse.data.HevyTemplate
+import app.pulse.data.HevyWorkout
 import app.pulse.data.Attachment
 import app.pulse.data.WorkoutFormats
 import app.pulse.data.LiveState
@@ -80,7 +84,7 @@ enum class HcStatus { CHECKING, UNAVAILABLE, NEEDS_PERMISSION, READY, DEMO }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val repo = HealthRepository(app)
-    private val hevy by lazy { app.pulse.data.HevyRepository(app, prefs, repo) }
+    private val hevy by lazy { HevyRepository(app, prefs, repo) }
     private val writer = HealthWriter(app)
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
@@ -613,9 +617,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Allenamenti di Hevy con il dettaglio, e il catalogo degli esercizi (muscoli lavorati). */
-    var hevyWorkouts by mutableStateOf<List<app.pulse.data.HevyWorkout>>(emptyList())
+    var hevyWorkouts by mutableStateOf<List<HevyWorkout>>(emptyList())
         private set
-    var hevyTemplates by mutableStateOf<Map<String, app.pulse.data.HevyTemplate>>(emptyMap())
+    var hevyTemplates by mutableStateOf<Map<String, HevyTemplate>>(emptyMap())
         private set
     var hevyBusy by mutableStateOf(false)
         private set
@@ -673,8 +677,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun hevyDetail(entryId: String): app.pulse.data.HevyWorkout? =
-        if (entryId.startsWith(app.pulse.data.HevyRepository.PREFIX)) hevyWorkouts.firstOrNull { it.id == entryId.removePrefix(app.pulse.data.HevyRepository.PREFIX) } else null
+    fun hevyDetail(entryId: String): HevyWorkout? =
+        if (entryId.startsWith(HevyRepository.PREFIX)) hevyWorkouts.firstOrNull { it.id == entryId.removePrefix(HevyRepository.PREFIX) } else null
 
     fun loadWorkoutDays() {
         if (hevyWorkouts.isEmpty() && prefs.hevyKey.isNotBlank()) loadHevy()
@@ -1245,9 +1249,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val zone = ZoneId.systemDefault()
                 hevyWorkouts.take(6).forEach { w ->
                     val ex = w.exercises.joinToString("; ") { e ->
-                        e.title + " " + e.sets.filter { it.counts }.joinToString(",") { s -> app.pulse.data.Hevy.describe(s) }
+                        e.title + " " + e.sets.filter { it.counts }.joinToString(",") { s -> Hevy.describe(s) }
                     }
-                    appendLine("- ${java.time.Instant.ofEpochMilli(w.startMs).atZone(zone).toLocalDate()} ${w.title}: volume ${app.pulse.data.Hevy.fmtKg(w.volumeKg)} kg, ${w.workingSets} serie. $ex")
+                    appendLine("- ${java.time.Instant.ofEpochMilli(w.startMs).atZone(zone).toLocalDate()} ${w.title}: volume ${Hevy.fmtKg(w.volumeKg)} kg, ${w.workingSets} serie. $ex")
                 }
                 appendLine("Per sincronizzare subito Hevy usa [[HEVY_SINCRONIZZA {}]] (card di conferma).")
                 appendLine()

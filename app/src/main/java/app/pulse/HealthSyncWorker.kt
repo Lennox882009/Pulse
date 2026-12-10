@@ -19,6 +19,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.pulse.data.HealthRepository
+import app.pulse.data.HevyRepository
 import app.pulse.data.HealthHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.SleepHistoryStore
