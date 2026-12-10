@@ -81,30 +81,6 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier = composed {
         }
 }
 
-/** Entrata a cascata: ogni elemento sale e appare con 45 ms di ritardo rispetto al precedente. */
-fun Modifier.cascade(index: Int): Modifier = composed {
-    val motion = rememberMotionEnabled()
-    var shown by remember { mutableStateOf(!motion) }
-    LaunchedEffect(Unit) {
-        if (!shown) {
-            delay(index * 70L)
-            shown = true
-        }
-    }
-    val progress by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessVeryLow),
-        label = "cascade",
-    )
-    this.graphicsLayer {
-        alpha = progress
-        translationY = (1f - progress) * 56.dp.toPx()
-        val sc = 0.94f + 0.06f * progress
-        scaleX = sc
-        scaleY = sc
-    }
-}
-
 /** Pulsante tondo di vetro, per le azioni della barra in alto. */
 @Composable
 fun GlassIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {

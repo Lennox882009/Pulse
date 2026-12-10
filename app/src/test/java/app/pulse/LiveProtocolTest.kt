@@ -43,6 +43,13 @@ class LiveProtocolTest {
         assertEquals(LiveProtocol.ACTION_TOOL, o.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations").getJSONObject(0).getString("name"))
     }
 
+    @Test fun setupDeclaresTheWorkoutSlotTool() {
+        val o = JSONObject(LiveProtocol.setup("gemini-4-live", "Ciao", null, null)).getJSONObject("setup")
+        val names = o.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations")
+        val all = (0 until names.length()).map { names.getJSONObject(it).getString("name") }
+        assertTrue(LiveProtocol.SLOT_TOOL in all)
+    }
+
     @Test fun setupWithoutLanguageOrHandle() {
         val o = JSONObject(LiveProtocol.setup("models/x", "s", null, null)).getJSONObject("setup")
         assertEquals("models/x", o.getString("model"))

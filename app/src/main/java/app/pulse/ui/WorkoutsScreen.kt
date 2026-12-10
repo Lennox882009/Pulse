@@ -38,13 +38,13 @@ private fun minutesOf(w: WorkoutItem) = Duration.between(w.start, w.end).toMinut
 @Composable
 fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () -> Unit = {}) {
     HealthGate(vm, onRequest) { m ->
-        if (m.workouts.isEmpty()) {
+        if (m.workouts.isEmpty() && vm.workoutArchive.isEmpty()) {
             var addEmpty by remember { mutableStateOf(false) }
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     CenterMessage(
                         "Nessun allenamento",
-                        "Non ci sono sessioni di allenamento negli ultimi 30 giorni su Health Connect.",
+                        "Non ci sono sessioni di allenamento su Health Connect. Puoi registrarne una a mano qui sotto.",
                     )
                 }
                 androidx.compose.material3.TextButton(onClick = { addEmpty = true }, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) {
@@ -56,6 +56,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
             var open by remember { mutableStateOf<WorkoutItem?>(null) }
             var explore by remember { mutableStateOf(false) }
             var add by remember { mutableStateOf(false) }
+            var olderShown by remember { mutableStateOf(20) }
             androidx.compose.runtime.LaunchedEffect(vm.hiddenWorkoutCount(), m.workouts.size) { vm.loadWorkoutDays() }
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -69,7 +70,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                     ) {
                         Big("Sessioni", m.workouts.size.toString())
                         Big("Tempo totale", fmtMin(m.workouts.sumOf { minutesOf(it) }))
-                        Big("Sforzo medio", "%.1f".format(m.workouts.map { it.strain }.average()), C.strain)
+                        Big("Sforzo medio", if (m.workouts.isEmpty()) "—" else "%.1f".format(m.workouts.map { it.strain }.average()), C.strain)
                     }
                 }
                 item { LoadCard(vm) }
@@ -83,6 +84,17 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
                 itemsIndexed(m.workouts) { i, w ->
                     WorkoutCard(w) { open = w }
+                }
+                val shownIds = m.workouts.map { it.id }.toSet()
+                val older = vm.workoutArchive.filter { it.id !in shownIds }
+                if (older.isNotEmpty()) {
+                    item { Text("Più vecchi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
+                    items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w) { open = w } }
+                    if (older.size > olderShown) item {
+                        androidx.compose.material3.TextButton(onClick = { olderShown += 20 }) {
+                            Text("Mostra altri (${older.size - olderShown})", color = C.accent, fontSize = 13.sp)
+                        }
+                    }
                 }
                 if (vm.hiddenWorkoutCount() > 0) item {
                     androidx.compose.material3.TextButton(onClick = { vm.restoreHiddenWorkouts() }) {

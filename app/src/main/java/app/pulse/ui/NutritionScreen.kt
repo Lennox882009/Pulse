@@ -61,7 +61,6 @@ fun NutritionScreen(vm: MainViewModel) {
     ) {
         Column(
             Modifier
-                .cascade(0)
                 .fillMaxWidth()
                 .pressScale { showMacros = true }
                 .glass(RoundedCornerShape(24.dp))
@@ -80,7 +79,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 Macro("Grassi", f, vm.prefs.fatGoal, C.sleep, Modifier.weight(1f))
             }
         }
-        Column(Modifier.cascade(1), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(
                 onClick = { showSearch = true },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -95,7 +94,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 Text("Inserisci a mano", color = C.accent, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        Box(Modifier.cascade(2)) {
+        Box(Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader("Pasti di oggi", if (today.isNotEmpty()) "tocca per i dettagli" else null)
                 if (today.isEmpty()) {
@@ -110,7 +109,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 }
             }
         }
-        Box(Modifier.cascade(3)) {
+        Box(Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader("Storico")
                 DataList {
@@ -118,7 +117,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 }
             }
         }
-        Box(Modifier.cascade(4)) { BodySection(vm) }
+        Box(Modifier) { BodySection(vm) }
         Spacer(Modifier.height(12.dp))
     }
 

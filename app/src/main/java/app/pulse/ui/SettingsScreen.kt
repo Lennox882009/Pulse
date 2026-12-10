@@ -417,6 +417,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
             NotifTimeRow("Domanda del mattino dalle", p.morningMinute) { vm.setNotifications(morningMin = it) }
             CategoryDivider()
+            NotifTimeRow("Riepilogo della domenica alle", p.weeklyMinute) { vm.setNotifications(weeklyMin = it) }
+            CategoryDivider()
             NotifTimeRow("Silenzio da", p.quietStartMinute) { vm.setNotifications(quietStart = it) }
             CategoryDivider()
             NotifTimeRow("Silenzio fino alle", p.quietEndMinute) { vm.setNotifications(quietEnd = it) }
@@ -559,6 +561,8 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
     NotifSwitchRow("Peso", "Ogni peso salvato in Pulse va anche su Health Connect", hcState.first) { vm.setHcWrite(weight = it); hcState = vm.hcWriteState() }
     NotifSwitchRow("Acqua", "I bicchieri d'acqua (la caffeina non si scrive)", hcState.second) { vm.setHcWrite(water = it); hcState = vm.hcWriteState() }
     NotifSwitchRow("Pasti", "Calorie e macro di ogni pasto", hcState.third) { vm.setHcWrite(food = it); hcState = vm.hcWriteState() }
+    OutlinedButton(onClick = { vm.copyHistoryToHc() }) { Text("Copia lo storico già salvato", color = C.text) }
+    vm.hcCopyState?.let { Text(it, color = C.dim, fontSize = 12.sp) }
     var confirmWipe by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { confirmWipe = true }) { Text("Cancella da Health Connect ciò che ha scritto Pulse", color = C.bad) }
     if (confirmWipe) androidx.compose.material3.AlertDialog(

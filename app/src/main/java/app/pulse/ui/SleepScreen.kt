@@ -52,7 +52,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (sl == null) {
-                PCard(Modifier.cascade(0)) {
+                PCard(Modifier) {
                     Text("Nessun dato di sonno per stanotte", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -64,7 +64,6 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
             } else {
                 Row(
                     Modifier
-                        .cascade(0)
                         .fillMaxWidth()
                         .pressScale { onOpenDetail(TrendMetric.SLEEP) }
                         .glass(RoundedCornerShape(24.dp))
@@ -86,7 +85,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     }
                 }
                 if (sl.hasStages && sl.stages.isNotEmpty()) {
-                    PCard(Modifier.cascade(1)) {
+                    PCard(Modifier) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Ipnogramma", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text("${clock.format(sl.start)} – ${clock.format(sl.end)}", color = C.dim, fontSize = 12.sp)
@@ -95,13 +94,13 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         Hypnogram(sl.stages, sl.start, sl.end)
                     }
                 } else if (!sl.hasStages) {
-                    PCard(Modifier.cascade(1)) {
+                    PCard(Modifier) {
                         Text("Il dispositivo non ha fornito le fasi del sonno: vedi solo la durata complessiva.", color = C.dim, fontSize = 13.sp)
                     }
                 }
                 if (sl.hasStages) {
                     val phases = phasesOf(sl)
-                    Box(Modifier.cascade(2)) {
+                    Box(Modifier) {
                         DataList {
                             phases.forEachIndexed { i, p ->
                                 if (i > 0) RowDivider()
@@ -122,7 +121,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
             val maxOffset = HistoryRange.maxOffset(today, oldest, 7)
             val end = HistoryRange.windowEnd(today, offset, 7)
             val hist = (6 downTo 0).map { back -> end.minusDays(back.toLong()).let { it to (minutes[it] ?: 0) } }
-            Box(Modifier.cascade(3)) {
+            Box(Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val sel = picked?.let { hist.getOrNull(it) }
                     SectionHeader(

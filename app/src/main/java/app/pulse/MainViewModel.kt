@@ -65,6 +65,7 @@ import app.pulse.data.ImportProgress
 import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -100,8 +101,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
-    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null) {
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null) {
         weekly?.let { prefs.notifyWeekly = it }
+        weeklyMin?.let { prefs.weeklyMinute = it }
         nudge?.let { prefs.notifyNudge = it }
         workout?.let { prefs.notifyWorkout = it }
         morning?.let { prefs.notifyMorning = it }
@@ -558,6 +560,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var insightComment by mutableStateOf(prefs.insightComment.takeIf { it.isNotBlank() })
         private set
+    /** La notifica del riepilogo settimanale chiede di aprire la pagina Insight. */
+    var openInsights by mutableStateOf(false)
+
     var insightCommentBusy by mutableStateOf(false)
         private set
     private var insightTried = ""
@@ -595,10 +600,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
         private set
 
+    /** Allenamenti salvati più vecchi di quelli che Health Connect mostra ora, per l'elenco completo. */
+    var workoutArchive by mutableStateOf<List<WorkoutItem>>(emptyList())
+        private set
+
     fun loadWorkoutDays() {
         viewModelScope.launch {
             val hidden = prefs.hiddenWorkouts
             workoutDays = runCatching { healthHistoryStore.allWorkoutDays() }.getOrDefault(emptyList()).filter { it.id !in hidden }
+            workoutArchive = runCatching { healthHistoryStore.allWorkoutItems() }.getOrDefault(emptyList())
+                .filter { it.id !in hidden }
+                .map { w -> if (calibration.isDefault) w else w.copy(strain = Calibration.personalStrain(w.standardStrain, calibration.strainFactor)) }
         }
     }
 
@@ -685,6 +697,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() { error = null }
 
+    var hcCopyState by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * Copia su Health Connect peso, acqua e pasti già salvati in Pulse (solo i tipi con l'interruttore acceso). Si può ripetere:
+     * ogni voce ha un identificatore fisso, quindi si aggiorna invece di duplicarsi.
+     */
+    fun copyHistoryToHc() {
+        if (hcCopyState?.startsWith("Copio") == true) return
+        val wantWeight = prefs.hcWriteWeight; val wantWater = prefs.hcWriteWater; val wantFood = prefs.hcWriteFood
+        if (!wantWeight && !wantWater && !wantFood) { hcCopyState = "Accendi prima almeno un interruttore (peso, acqua o pasti)."; return }
+        hcCopyState = "Copio i dati su Health Connect…"
+        viewModelScope.launch {
+            hcCopyState = try {
+                var n = 0
+                val missing = mutableListOf<String>()
+                if (wantWeight) if (writer.hasPermission(app.pulse.data.HcKind.WEIGHT)) {
+                    bodyStore.observeWeights().first().forEach { writer.writeWeight(it.date, it.kg); n++ }
+                } else missing += "peso"
+                if (wantWater) if (writer.hasPermission(app.pulse.data.HcKind.WATER)) {
+                    bodyStore.observeIntakeFrom(0).first().filter { it.kind == "acqua" }.forEach { writer.writeWater(it.id, it.amount, it.time); n++ }
+                } else missing += "acqua"
+                if (wantFood) if (writer.hasPermission(app.pulse.data.HcKind.FOOD)) {
+                    food.forEach { writer.writeFood(it); n++ }
+                } else missing += "pasti"
+                "Copiate $n voci." + if (missing.isNotEmpty()) " Manca il permesso di scrittura per: ${missing.joinToString(", ")}." else ""
+            } catch (_: Exception) {
+                "Non sono riuscito a copiare tutto: controlla il permesso di scrittura e riprova."
+            }
+        }
+    }
+
     fun isOwnWorkout(w: WorkoutItem): Boolean = w.source == appContext.packageName
 
     /** Registra un allenamento a mano su Health Connect; torna true se i dati sono validi e la scrittura è partita. */
@@ -717,7 +761,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun findWorkout(id: String): WorkoutItem? = (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).firstOrNull { it.id == id }
+    private fun findWorkout(id: String): WorkoutItem? = (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty() + workoutArchive).firstOrNull { it.id == id }
 
     fun renameWorkout(id: String, title: String): Boolean {
         val w = findWorkout(id)
@@ -1111,7 +1155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
             appendLine("""- Se l'utente dice di essersi allenato in una fascia oraria (o la vedi nel calendario) scrivi alla fine del messaggio [[LEGGI_FASCIA {"data":"2026-12-05","da":"18:30","a":"20:00"}]] (massimo ${app.pulse.data.WorkoutSlot.MAX_HOURS} ore): l'app legge battito e calorie di quella fascia e ti richiama; poi racconta com'è andato e proponi REGISTRA_ALLENAMENTO con quegli orari, senza parlare di questo passaggio.""")
-            appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati.""")
+            appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati; per copiare anche quelli già salvati usa [[COPIA_STORICO_HC {}]] (card di conferma).""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
@@ -1499,6 +1543,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     viewModelScope.launch { live?.sendToolResponse(e.id, e.name, calendarResult(from, to)) }
                     return
                 }
+                if (e.name == LiveProtocol.SLOT_TOOL) {
+                    val slot = app.pulse.data.WorkoutSlot.parse(e.args.optString("data"), e.args.optString("da"), e.args.optString("a"), java.time.LocalDate.now())
+                    if (slot == null) {
+                        live?.sendToolResponse(e.id, e.name, "Fascia non valida: servono ora di inizio e di fine (HH:MM), al massimo ${app.pulse.data.WorkoutSlot.MAX_HOURS} ore.")
+                    } else {
+                        viewModelScope.launch { live?.sendToolResponse(e.id, e.name, slotResult(app.pulse.data.SlotRequest(slot.first, slot.second, ""))) }
+                    }
+                    return
+                }
                 if (e.name == LiveProtocol.ACTION_TOOL) {
                     val tag = e.args.optString("tag").trim().uppercase()
                     val marker = LiveProtocol.markerFor(tag, e.args.optString("campi"))
@@ -1543,6 +1596,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("ORA STAI PARLANDO A VOCE:")
         appendLine("- Rispondi come in una telefonata: frasi brevi e naturali, niente elenchi, titoli, simboli o markdown, numeri letti in modo semplice.")
         appendLine("- Non scrivere mai i marcatori [[...]]: per proporre o salvare un'azione chiama la funzione ${LiveProtocol.ACTION_TOOL} con tag e campi (un oggetto JSON con gli stessi campi dei marcatori descritti sopra).")
+        appendLine("- Per leggere battito e calorie di una fascia oraria in cui l'utente dice di essersi allenato chiama la funzione ${LiveProtocol.SLOT_TOOL} (data AAAA-MM-GG, da e a in HH:MM) invece del marcatore LEGGI_FASCIA; poi racconta com'è andato e, se serve, proponi REGISTRA_ALLENAMENTO con ${LiveProtocol.ACTION_TOOL}.")
         appendLine("- Per vedere altri giorni del calendario chiama la funzione ${LiveProtocol.CALENDAR_TOOL} con da e a (AAAA-MM-GG) invece del marcatore LEGGI_CALENDARIO.")
         appendLine("- Dopo aver proposto una card dillo con una frase (per esempio: te l'ho messa sullo schermo, confermala con un tocco). Se l'azione si salva da sola, dì solo cosa hai segnato.")
     }
@@ -1686,6 +1740,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val id = text("id"); val title = text("titolo")
                 if (id == null || title == null) { error = "Mi servono l'allenamento e il nuovo nome."; false } else renameWorkout(id, title)
             }
+            "COPIA_STORICO_HC" -> { copyHistoryToHc(); true }
             "ALLENAMENTO_ELIMINA" -> text("id")?.let { deleteOwnWorkout(it) } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
             "NOTIFICHE" -> {
@@ -1694,7 +1749,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     workout = yes("allenamenti"), morning = yes("mattina"),
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
-                    nudge = yes("sprono"), weekly = yes("riepilogo"),
+                    nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")),
                 )
                 true
             }

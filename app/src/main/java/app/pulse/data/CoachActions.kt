@@ -135,6 +135,13 @@ object CoachActions {
             doneText = "Allenamento registrato su Health Connect ✓",
         ),
         ActionSpec(
+            "COPIA_STORICO_HC", "Copia lo storico su Health Connect", "Copia",
+            emptyList(),
+            onlyPresent = false,
+            summary = { _ -> "Peso, acqua e pasti già salvati in Pulse (solo i tipi con l'interruttore acceso)" },
+            doneText = "Copia avviata ✓",
+        ),
+        ActionSpec(
             "ALLENAMENTO_RINOMINA", "Rinomina allenamento", "Rinomina",
             listOf(ActionField("id", "id", hidden = true), ActionField("titolo", "Nuovo nome", numeric = false)),
             onlyPresent = true,
@@ -162,6 +169,7 @@ object CoachActions {
                 ActionField("silenzio_da", "Silenzio da (HH:MM)", numeric = false), ActionField("silenzio_a", "Silenzio fino a (HH:MM)", numeric = false),
                 ActionField("sprono", "Spinta ad allenarti (si/no)", numeric = false),
                 ActionField("riepilogo", "Riepilogo settimanale della domenica (si/no)", numeric = false),
+                ActionField("ora_riepilogo", "Ora del riepilogo (HH:MM)", numeric = false),
             ),
             onlyPresent = true,
             summary = { f ->
@@ -170,6 +178,7 @@ object CoachActions {
                     num(f["ora_mattina"])?.let { "domanda alle $it" },
                     num(f["sprono"])?.let { "spinta ad allenarti: $it" },
                     num(f["riepilogo"])?.let { "riepilogo settimanale: $it" },
+                    num(f["ora_riepilogo"])?.let { "riepilogo alle $it" },
                     if (num(f["silenzio_da"]) != null || num(f["silenzio_a"]) != null) "silenzio ${f["silenzio_da"] ?: "…"}–${f["silenzio_a"] ?: "…"}" else null,
                 ).joinToString(" · ")
             },

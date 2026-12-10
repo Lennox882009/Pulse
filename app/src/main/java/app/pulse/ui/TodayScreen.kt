@@ -55,8 +55,8 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.cascade(0)) { Hero(m) { onOpenDetail(TrendMetric.RECOVERY) } }
-                Row(Modifier.cascade(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier) { Hero(m) { onOpenDetail(TrendMetric.RECOVERY) } }
+                Row(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val g = Scores.strainGoal(m.recovery)
                     ScoreCard(
                         "Sforzo", C.strain, m.strain.toFloat(), "%.1f".format(m.strain), " / 21",
@@ -75,7 +75,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 MorningCard(vm)
                 if (vm.selectedDate == null) InsightsCard(vm)
                 if (vm.selectedDate == null) LoadCard(vm, compact = true)
-                Box(Modifier.cascade(2)) {
+                Box(Modifier) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader("Dati di oggi", "tocca per i dettagli")
                         DataList {
