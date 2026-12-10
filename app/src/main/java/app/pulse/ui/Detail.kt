@@ -3,6 +3,7 @@ package app.pulse.ui
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,7 +82,7 @@ fun DataRow(
         val noteBelow = note != null && note.length > 14
         Column(Modifier.weight(1f)) {
             Text(label, color = C.text.copy(alpha = 0.85f), fontSize = 14.sp)
-            if (noteBelow) Text(note!!, color = noteColor, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+            if (noteBelow && note != null) Text(note, color = noteColor, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
         if (note != null && !noteBelow) {
@@ -124,6 +125,25 @@ fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
 }
 
 /** Foglio dal basso, opaco, per i dettagli di un dato. */
+/** Messaggio di errore corrente dell'app, così anche i fogli (che coprono lo schermo) possono mostrarlo. */
+val LocalErrorText = androidx.compose.runtime.compositionLocalOf<String?> { null }
+val LocalErrorDismiss = androidx.compose.runtime.compositionLocalOf<() -> Unit> { {} }
+
+/** Riquadro d'errore leggibile per intero; un tocco lo chiude. */
+@Composable
+fun ErrorNote(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text, color = C.bad, fontSize = 13.sp,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(C.sheet)
+            .border(1.dp, C.bad.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onDismiss)
+            .padding(12.dp),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -142,8 +162,10 @@ fun DetailSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Un
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            content = content,
-        )
+        ) {
+            LocalErrorText.current?.let { ErrorNote(it, LocalErrorDismiss.current, Modifier.padding(bottom = 12.dp)) }
+            content()
+        }
     }
 }
 

@@ -130,7 +130,7 @@ object Notifier {
         val prefs = Prefs(context)
         if (!prefs.notifyWorkout || !canNotify(context) || quiet(prefs)) return
         val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
-        val done = sp.getStringSet("workouts", emptySet())!!.toMutableSet()
+        val done = (sp.getStringSet("workouts", null) ?: emptySet()).toMutableSet()
         val rated = RatingStore(context).observeWorkout().first().map { it.workoutId }.toSet()
         val now = Instant.now()
         var changed = false

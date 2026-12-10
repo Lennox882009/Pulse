@@ -683,26 +683,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reportError(msg: String) { error = msg }
 
+    fun dismissError() { error = null }
+
     fun isOwnWorkout(w: WorkoutItem): Boolean = w.source == appContext.packageName
 
     /** Registra un allenamento a mano su Health Connect; torna true se i dati sono validi e la scrittura è partita. */
-    fun registerWorkout(title: String, sport: String?, start: java.time.Instant, minutes: Int, notes: String? = null): Boolean {
+    /**
+     * Registra un allenamento. [onDone] riceve null se è andata bene, altrimenti il motivo: la scheda lo mostra al suo interno
+     * e resta aperta, invece di chiudersi senza spiegazioni.
+     */
+    fun registerWorkout(title: String, sport: String?, start: java.time.Instant, minutes: Int, notes: String? = null, onDone: (String?) -> Unit = {}): Boolean {
         if (minutes !in 5..720 || start.isAfter(java.time.Instant.now().plusSeconds(60))) {
-            error = "Controlla ora e durata dell'allenamento."
+            val msg = "Controlla ora e durata: l'allenamento deve essere già iniziato e durare da 5 minuti a 12 ore."
+            error = msg; onDone(msg)
             return false
         }
         viewModelScope.launch {
-            try {
+            val failure: String? = try {
                 if (!writer.hasPermission(app.pulse.data.HcKind.WORKOUT)) {
-                    error = "Manca il permesso di scrittura su Health Connect (Impostazioni → Dati)."
-                    return@launch
+                    "Manca il permesso di scrittura su Health Connect: toccane il pulsante qui sotto o concedilo in Impostazioni → Dati."
+                } else {
+                    val name = title.ifBlank { sport?.replaceFirstChar { it.uppercase() } ?: "Allenamento" }
+                    writer.writeWorkout(name, app.pulse.data.HealthWriter.typeFor(sport), start, start.plusSeconds(minutes * 60L), notes)
+                    refresh(true)
+                    null
                 }
-                val name = title.ifBlank { sport?.replaceFirstChar { it.uppercase() } ?: "Allenamento" }
-                writer.writeWorkout(name, app.pulse.data.HealthWriter.typeFor(sport), start, start.plusSeconds(minutes * 60L), notes)
-                refresh(true)
             } catch (_: Exception) {
-                error = "Non riesco a scrivere l'allenamento su Health Connect."
+                "Non riesco a scrivere l'allenamento su Health Connect."
             }
+            if (failure != null) error = failure
+            onDone(failure)
         }
         return true
     }

@@ -254,9 +254,12 @@ private fun AddWorkoutSheet(vm: MainViewModel, onRequestWrite: () -> Unit, onDis
     val zone = ZoneId.systemDefault()
     var sport by remember { mutableStateOf(0) }
     var title by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
-    var time by remember { mutableStateOf(java.time.LocalTime.now().minusHours(1).withSecond(0).withNano(0).toString().take(5)) }
+    // Un'ora fa: data e ora vanno calcolate insieme, altrimenti dopo mezzanotte l'inizio finirebbe nel futuro.
+    val defaultStart = remember { java.time.LocalDateTime.now().minusHours(1).withSecond(0).withNano(0) }
+    var date by remember { mutableStateOf(defaultStart.toLocalDate().toString()) }
+    var time by remember { mutableStateOf(defaultStart.toLocalTime().toString().take(5)) }
     var minutes by remember { mutableStateOf("60") }
+    var saving by remember { mutableStateOf(false) }
     DetailSheet(onDismiss) {
         Text("Registra allenamento", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("Si scrive su Health Connect e puoi rinominarlo o eliminarlo.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
@@ -271,10 +274,14 @@ private fun AddWorkoutSheet(vm: MainViewModel, onRequestWrite: () -> Unit, onDis
         GlassField(minutes, { minutes = it.filter(Char::isDigit) }, Modifier.padding(top = 8.dp), label = { Text("Durata (minuti)") }, singleLine = true)
         androidx.compose.foundation.layout.Row {
             androidx.compose.material3.TextButton(onClick = onRequestWrite) { Text("Consenti la scrittura", color = C.dim) }
-            androidx.compose.material3.TextButton(onClick = {
+            androidx.compose.material3.TextButton(enabled = !saving, onClick = {
                 val start = runCatching { java.time.LocalDate.parse(date).atTime(java.time.LocalTime.parse(time)).atZone(zone).toInstant() }.getOrNull()
-                val ok = start != null && vm.registerWorkout(title, app.pulse.data.HealthWriter.sportTypes[sport].first, start, minutes.toIntOrNull() ?: 0)
-                if (ok) onDismiss() else if (start == null) vm.reportError("Data o ora non valide.")
+                if (start == null) { vm.reportError("Data o ora non valide: usa AAAA-MM-GG e HH:MM."); return@TextButton }
+                saving = true
+                vm.registerWorkout(title, app.pulse.data.HealthWriter.sportTypes[sport].first, start, minutes.toIntOrNull() ?: 0) { failure ->
+                    saving = false
+                    if (failure == null) onDismiss()
+                }
             }) { Text("Registra", color = C.accent, fontWeight = FontWeight.SemiBold) }
         }
     }

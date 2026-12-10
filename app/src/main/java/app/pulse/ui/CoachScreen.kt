@@ -173,7 +173,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (vm.sending) item(key = "typing") { Text("Il coach sta scrivendo...", color = C.dim, fontSize = 13.sp) }
+                if (vm.sending) item(key = "typing") { Text("Il coach sta scrivendo…", color = C.dim, fontSize = 13.sp) }
                 val shown = vm.chat.toList().asReversed()
                 itemsIndexed(shown, key = { i, _ -> shown.size - 1 - i }) { revIndex, msg ->
                     val msgIndex = shown.size - 1 - revIndex
