@@ -298,6 +298,19 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("hiddenWorkouts", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("hiddenWorkouts", v.toSet()).apply()
 
+    /** Chiave API di Hevy, cifrata come quelle di Gemini. */
+    var hevyKey: String
+        get() = secureSp.getString("hevyKeyEnc", null)?.let { runCatching { apiKeyCipher.decrypt(it) }.getOrNull() }.orEmpty()
+        set(v) {
+            if (v.isBlank()) secureSp.edit().remove("hevyKeyEnc").commit()
+            else runCatching { apiKeyCipher.encrypt(v.trim()) }.getOrNull()?.let { secureSp.edit().putString("hevyKeyEnc", it).commit() }
+        }
+
+    /** Quando Hevy è stato sincronizzato l'ultima volta (millisecondi); 0 = mai. */
+    var hevyLastSyncMs: Long
+        get() = sp.getLong("hevyLastSyncMs", 0L)
+        set(v) = sp.edit().putLong("hevyLastSyncMs", v).apply()
+
     /** Ora del riepilogo settimanale della domenica (minuti dalla mezzanotte). */
     var weeklyMinute: Int
         get() = sp.getInt("weeklyMinute", 19 * 60)

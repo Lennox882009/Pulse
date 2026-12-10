@@ -86,6 +86,11 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
 
+    override fun onStart() {
+        super.onStart()
+        vm.syncHevy() // niente se Hevy non è collegato o è stato aggiornato da poco
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false) == true) vm.openInsights = true

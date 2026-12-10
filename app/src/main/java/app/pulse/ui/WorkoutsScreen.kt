@@ -38,7 +38,11 @@ private fun minutesOf(w: WorkoutItem) = Duration.between(w.start, w.end).toMinut
 @Composable
 fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () -> Unit = {}) {
     HealthGate(vm, onRequest) { m ->
-        if (m.workouts.isEmpty() && vm.workoutArchive.isEmpty()) {
+        val everything = vm.allWorkouts(m.workouts)
+        val cutoff = java.time.Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS)
+        val recent = if (vm.selectedDate == null) everything.filter { it.start >= cutoff } else everything
+        val older = if (vm.selectedDate == null) everything.filter { it.start < cutoff } else emptyList()
+        if (everything.isEmpty()) {
             var addEmpty by remember { mutableStateOf(false) }
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -68,9 +72,9 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                         Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Big("Sessioni", m.workouts.size.toString())
-                        Big("Tempo totale", fmtMin(m.workouts.sumOf { minutesOf(it) }))
-                        Big("Sforzo medio", if (m.workouts.isEmpty()) "—" else "%.1f".format(m.workouts.map { it.strain }.average()), C.strain)
+                        Big("Sessioni", recent.size.toString())
+                        Big("Tempo totale", fmtMin(recent.sumOf { minutesOf(it) }))
+                        Big("Sforzo medio", if (recent.isEmpty()) "—" else "%.1f".format(recent.map { it.strain }.average()), C.strain)
                     }
                 }
                 item { LoadCard(vm) }
@@ -82,11 +86,9 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 }
                 val dupes = vm.duplicateCandidates()
                 items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
-                itemsIndexed(m.workouts) { i, w ->
+                itemsIndexed(recent, key = { _, w -> w.id }) { _, w ->
                     WorkoutCard(w) { open = w }
                 }
-                val shownIds = m.workouts.map { it.id }.toSet()
-                val older = vm.workoutArchive.filter { it.id !in shownIds }
                 if (older.isNotEmpty()) {
                     item { Text("Più vecchi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
                     items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w) { open = w } }
@@ -122,6 +124,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                         RowDivider()
                         DataRow("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
                     }
+                    if (w.id.startsWith("hevy-")) HevyWorkoutDetail(vm, w)
                     WorkoutExtras(vm, w)
                     if (vm.isOwnWorkout(w)) OwnWorkoutTools(vm, w) { open = null }
                     var note by remember(w.id) { mutableStateOf(vm.workoutRating(w.id)?.note.orEmpty()) }
