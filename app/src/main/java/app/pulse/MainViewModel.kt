@@ -65,6 +65,7 @@ import app.pulse.data.ImportProgress
 import app.pulse.data.SleepHistoryStore
 import app.pulse.data.Prefs
 import app.pulse.data.Scores
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.time.LocalDate
