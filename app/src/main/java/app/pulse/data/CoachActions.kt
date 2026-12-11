@@ -169,6 +169,13 @@ object CoachActions {
             doneText = "Voto salvato ✓",
         ),
         ActionSpec(
+            "MUSCOLI_ALLENAMENTO", "Muscoli affaticati", "Salva",
+            listOf(ActionField("id", "Allenamento (id)", numeric = false), ActionField("gruppi", "Gruppi (Gambe, Petto, Schiena, Spalle, Braccia, Addominali, Glutei, Tutto il corpo, Nessuno)", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> "Muscoli: " + (num(f["gruppi"]) ?: "?") },
+            doneText = "Salvato ✓",
+        ),
+        ActionSpec(
             "NOTIFICHE", "Notifiche", "Applica",
             listOf(
                 ActionField("allenamenti", "Dopo l'allenamento (si/no)", numeric = false), ActionField("mattina", "Domanda del mattino (si/no)", numeric = false),

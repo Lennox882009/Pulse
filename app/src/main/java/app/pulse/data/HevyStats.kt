@@ -101,6 +101,8 @@ object HevyStats {
         return out
     }
 
+    fun workoutMuscles(w: HevyWorkout, templates: Map<String, HevyTemplate>): Map<String, Double> = HashMap<String, Double>().also { addMuscles(w, templates, it) }
+
     private fun addMuscles(w: HevyWorkout, templates: Map<String, HevyTemplate>, into: MutableMap<String, Double>) {
         w.exercises.forEach { e ->
             val t = templates[e.templateId] ?: return@forEach
