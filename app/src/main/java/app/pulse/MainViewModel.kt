@@ -9,6 +9,9 @@ import app.pulse.data.HealthWriter
 import app.pulse.data.Hevy
 import app.pulse.data.HevyRepository
 import app.pulse.data.HevyStats
+import app.pulse.data.BodyReport
+import app.pulse.data.MuscleLoad
+import app.pulse.data.MuscleRecovery
 import app.pulse.data.HevyTemplate
 import app.pulse.data.HevyWorkout
 import app.pulse.data.Attachment
@@ -433,6 +436,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun hiddenWorkoutCount(): Int = prefs.hiddenWorkouts.size
+
+    /** Muscoli scelti dall'utente per allenamenti senza pesi. */
+    var muscleOverrides by mutableStateOf(MuscleRecovery.overridesFromJson(prefs.muscleOverrides))
+        private set
+
+    fun setWorkoutMuscles(id: String, groups: List<String>) {
+        val known = groups.filter { it in MuscleRecovery.groups.keys }
+        if (known.isEmpty()) return
+        val g = if ("Nessuno" in known) emptyList() else known
+        muscleOverrides = muscleOverrides + (id to g)
+        prefs.muscleOverrides = MuscleRecovery.overridesToJson(muscleOverrides)
+    }
+
+    /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
+    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis()): Pair<BodyReport, List<WorkoutItem>> {
+        val from = now - 8 * 24 * 3_600_000L
+        val loads = ArrayList<MuscleLoad>()
+        hevyWorkouts.filter { it.startMs >= from }.forEach { w ->
+            loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, hevyTemplates))
+        }
+        val pending = ArrayList<WorkoutItem>()
+        allWorkouts(live).filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in prefs.hiddenWorkouts && it.start.toEpochMilli() >= from }.forEach { w ->
+            val l = MuscleRecovery.loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, muscleOverrides[w.id])
+            if (l != null) loads += l
+            else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
+        }
+        return MuscleRecovery.compute(loads, now, metrics?.recovery) to pending
+    }
 
     fun restoreHiddenWorkouts() {
         prefs.hiddenWorkouts = emptySet()
@@ -1262,6 +1293,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("Per sincronizzare subito Hevy usa [[HEVY_SINCRONIZZA {}]] (card di conferma).")
                 appendLine()
             }
+            run {
+                val (br, pend) = bodyData(metrics?.workouts.orEmpty())
+                appendLine("CORPO (recupero muscolare stimato dall'app):")
+                if (br.ready.isNotEmpty()) appendLine("- Pronti e sotto le 10 serie settimanali: " + br.ready.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + Hevy.fmtKg(it.weeklySets) + " serie)" })
+                if (br.resting.isNotEmpty()) appendLine("- Ancora in recupero: " + br.resting.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (~" + it.hoursLeft + " h)" })
+                pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
+                appendLine()
+            }
             appendLine("DATI DI OGGI:")
             if (m == null) {
                 appendLine("- Dati di salute non disponibili.")
@@ -1839,6 +1878,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "COPIA_STORICO_HC" -> { copyHistoryToHc(); true }
             "ALLENAMENTO_ELIMINA" -> text("id")?.let { deleteOwnWorkout(it) } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
+            "MUSCOLI_ALLENAMENTO" -> {
+                val id = text("id").orEmpty(); val g = MuscleRecovery.parseGroups(text("gruppi").orEmpty())
+                if (id.isBlank() || g.isEmpty()) false else { setWorkoutMuscles(id, g); true }
+            }
             "NOTIFICHE" -> {
                 fun yes(k: String) = text(k)?.lowercase()?.let { it == "si" || it == "sì" || it == "true" }
                 setNotifications(

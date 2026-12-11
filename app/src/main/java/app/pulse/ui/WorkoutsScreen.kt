@@ -79,6 +79,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 }
                 item { LoadCard(vm) }
                 item { HevyOverviewCard(vm) }
+                item { BodyCard(vm, m.workouts) }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         androidx.compose.material3.TextButton(onClick = { explore = true }) { Text("Storico ⤢", color = C.accent, fontSize = 13.sp) }

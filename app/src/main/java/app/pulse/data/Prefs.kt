@@ -298,6 +298,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("hiddenWorkouts", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("hiddenWorkouts", v.toSet()).apply()
 
+    /** Muscoli scelti dall'utente per gli allenamenti senza pesi (id allenamento → gruppi). */
+    var muscleOverrides: String
+        get() = sp.getString("muscleOverrides", "").orEmpty()
+        set(v) = sp.edit().putString("muscleOverrides", v).apply()
+
     /** Chiave API di Hevy, cifrata come quelle di Gemini. */
     var hevyKey: String
         get() = secureSp.getString("hevyKeyEnc", null)?.let { runCatching { apiKeyCipher.decrypt(it) }.getOrNull() }.orEmpty()
