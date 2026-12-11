@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.SleepPlanner
+import app.pulse.data.SleepPlan
 import app.pulse.data.TodayAdvice
 import app.pulse.data.LimitsImportResult
 import app.pulse.data.LimitsImport
@@ -115,7 +117,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
-    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null) {
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null, bedtime: Boolean? = null) {
+        bedtime?.let { prefs.notifyBedtime = it }
         advice?.let { prefs.notifyAdvice = it }
         weekly?.let { prefs.notifyWeekly = it }
         weeklyMin?.let { prefs.weeklyMinute = it }
@@ -458,6 +461,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
     fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis()): Pair<BodyReport, List<WorkoutItem>> =
         MuscleRecovery.build(hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery)
+
+    /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
+    var tomorrowFirstEventMin by mutableStateOf<Int?>(null)
+        private set
+
+    fun loadSleepPlan() {
+        viewModelScope.launch {
+            tomorrowFirstEventMin = runCatching {
+                if (!prefs.calendarEnabled || !calendarRepository.hasReadPermission()) null
+                else SleepPlanner.firstEventMinute(calendarRepository.events(startOfTomorrowMs(), startOfTomorrowMs() + 14L * 3_600_000, prefs.calendarReadIds, 20))
+            }.getOrNull()
+        }
+    }
+
+    private fun startOfTomorrowMs(): Long = LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** Debito di sonno e ora consigliata per andare a letto stanotte; null senza dati. */
+    fun sleepPlan(): SleepPlan? {
+        val target = (prefs.sleepTargetH * 60).toInt()
+        val (debt, nights) = SleepPlanner.debt(sleepMinutes(), LocalDate.now(), target)
+        if (nights == 0) return null
+        val wake = metrics?.sleep?.end?.atZone(java.time.ZoneId.systemDefault())?.toLocalTime()?.let { it.hour * 60 + it.minute }
+        return SleepPlanner.plan(debt, nights, target, wake, tomorrowFirstEventMin)
+    }
 
     /** Consiglio per oggi: cosa conviene fare in base a recupero, sonno e muscoli riposati. */
     fun todayAdvice(): TodayAdvice.Advice? {
@@ -1373,6 +1400,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
                 appendLine()
             }
+            sleepPlan()?.let { p -> appendLine("SONNO: debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
             modelCheck?.let { c -> appendLine("ULTIMA VERIFICA DEI MODELLI: " + c.joinToString(", ") { it.label + if (it.available) " ok" else " NON disponibile" }); appendLine() }
             appendLine("DATI DI OGGI:")
             if (m == null) {
@@ -1961,7 +1989,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     workout = yes("allenamenti"), morning = yes("mattina"),
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
-                    nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"),
+                    nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"), bedtime = yes("letto"),
                 )
                 true
             }

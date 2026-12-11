@@ -55,6 +55,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("notifyAdvice", true)
         set(v) = sp.edit().putBoolean("notifyAdvice", v).apply()
 
+    var notifyBedtime: Boolean
+        get() = sp.getBoolean("notifyBedtime", true)
+        set(v) = sp.edit().putBoolean("notifyBedtime", v).apply()
+
     var notifyMorning: Boolean
         get() = sp.getBoolean("notifyMorning", true)
         set(v) = sp.edit().putBoolean("notifyMorning", v).apply()

@@ -197,6 +197,60 @@ object Notifier {
         runCatching { nm.notify(NUDGE_ID, n) }
     }
 
+    private const val BEDTIME_ID = 7005
+    private const val BEDTIME_CHANNEL = "pulse-bedtime"
+
+    /** Un'ora prima dell'ora consigliata per andare a letto (una volta a sera, fuori dalle ore di silenzio). */
+    suspend fun checkBedtime(context: Context, lastWake: Instant?) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyBedtime || !canNotify(context) || quiet(prefs)) return
+        val today = LocalDate.now()
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        if (sp.getString("bedtime", null) == today.toString()) return
+        val minute = nowMinute()
+        if (minute < 17 * 60) return
+        val zone = java.time.ZoneId.systemDefault()
+        val points = runCatching { app.pulse.data.HealthHistoryStore(context).observeDaily(14).first() }.getOrDefault(emptyList())
+        val minutes = points.mapNotNull { p -> p.asleepMin?.takeIf { it > 0 }?.let { p.date to it } }.toMap()
+        val target = (prefs.sleepTargetH * 60).toInt()
+        val (debt, nights) = app.pulse.data.SleepPlanner.debt(minutes, today, target)
+        if (nights == 0) return
+        val first = runCatching {
+            val cal = app.pulse.data.CalendarRepository(context)
+            if (!prefs.calendarEnabled || !cal.hasReadPermission()) null
+            else {
+                val from = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                app.pulse.data.SleepPlanner.firstEventMinute(cal.events(from, from + 14L * 3_600_000, prefs.calendarReadIds, 20), zone)
+            }
+        }.getOrNull()
+        val wake = lastWake?.atZone(zone)?.toLocalTime()?.let { it.hour * 60 + it.minute }
+        val plan = app.pulse.data.SleepPlanner.plan(debt, nights, target, wake, first)
+        // Si avvisa un'ora prima, ma mai prima delle 17 e solo entro mezzanotte.
+        val bed = if (plan.bedtimeMin < 12 * 60) plan.bedtimeMin + 1440 else plan.bedtimeMin
+        val at = (bed - 60).coerceAtLeast(17 * 60)
+        if (minute < at || minute >= minOf(at + 120, 1439)) return
+        sp.edit().putString("bedtime", today.toString()).apply()
+        val title = "A letto entro le ${app.pulse.data.SleepPlanner.fmt(plan.bedtimeMin)}"
+        val text = "Sveglia alle ${app.pulse.data.SleepPlanner.fmt(plan.wakeMin)} (${plan.wakeReason}), dormi ${app.pulse.data.SleepPlanner.debtText(plan.needMin)}" +
+            (if (plan.debtMin > 0) ". Debito di sonno: ${app.pulse.data.SleepPlanner.debtText(plan.debtMin)}." else ".")
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(BEDTIME_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(BEDTIME_CHANNEL, "Ora di andare a letto", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "La sera, a che ora andare a letto per dormire quanto ti serve"
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, BEDTIME_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, BEDTIME_CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build()
+        runCatching { nm.notify(BEDTIME_ID, n) }
+    }
+
     private const val ADVICE_ID = 7004
     private const val ADVICE_CHANNEL = "pulse-advice"
 
