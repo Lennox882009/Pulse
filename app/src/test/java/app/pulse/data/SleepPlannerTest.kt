@@ -24,7 +24,7 @@ class SleepPlannerTest {
     @Test fun noDebtMeansTargetPlusFallingAsleep() {
         val p = SleepPlanner.plan(0, 5, target, 7 * 60, null)
         assertEquals(7 * 60, p.wakeMin)
-        assertEquals(23 * 60 + 45, p.bedtimeMin) // 7:00 - 8 h - 15 min
+        assertEquals(22 * 60 + 45, p.bedtimeMin) // 7:00 - 8 h - 15 min
         assertEquals(0, p.extraMin)
     }
 
