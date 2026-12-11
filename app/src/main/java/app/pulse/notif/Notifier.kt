@@ -197,6 +197,55 @@ object Notifier {
         runCatching { nm.notify(NUDGE_ID, n) }
     }
 
+    private const val ADVICE_ID = 7004
+    private const val ADVICE_CHANNEL = "pulse-advice"
+
+    /** Consiglio per oggi: una volta al giorno dopo l'ora del mattino, se oggi non ti sei ancora allenato. */
+    suspend fun checkAdvice(context: Context, workouts: List<WorkoutItem>, recovery: Int?, sleepMin: Int?) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyAdvice || recovery == null || !canNotify(context) || quiet(prefs)) return
+        val minute = nowMinute()
+        if (minute < prefs.morningMinute || minute >= MORNING_LATEST_HOUR * 60) return
+        val today = LocalDate.now().toString()
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        if (sp.getString("advice", null) == today) return
+        val zone = java.time.ZoneId.systemDefault()
+        val health = app.pulse.data.HealthRepository(context)
+        val hevy = app.pulse.data.HevyRepository(context, prefs, health)
+        val now = System.currentTimeMillis()
+        val archive = runCatching { app.pulse.data.HealthHistoryStore(context).allWorkoutItems() }.getOrDefault(emptyList())
+        val all = (workouts + archive.filter { a -> workouts.none { it.id == a.id } })
+        val overrides = app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides)
+        val report = runCatching {
+            app.pulse.data.MuscleRecovery.build(hevy.workouts(), hevy.templates(), all, overrides, prefs.hiddenWorkouts, now, recovery).first
+        }.getOrNull()
+        val trained = all.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == LocalDate.now() }
+        val advice = app.pulse.data.TodayAdvice.compute(recovery, sleepMin, report, trained)
+        sp.edit().putString("advice", today).apply()
+        if (advice == null) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(ADVICE_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(ADVICE_CHANNEL, "Consiglio per oggi", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Al mattino, cosa conviene fare in base a recupero, sonno e muscoli"
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, ADVICE_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, ADVICE_CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(advice.title)
+            .setContentText(advice.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(advice.text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(ADVICE_ID, n) }
+    }
+
     private const val WEEKLY_ID = 7003
     private const val WEEKLY_CHANNEL = "pulse-weekly"
 
@@ -215,11 +264,15 @@ object Notifier {
         val zone = java.time.ZoneId.systemDefault()
         val caffeine = body.observeIntakeFrom(System.currentTimeMillis() - 120L * 24 * 3600 * 1000).first().filter { it.kind == "caffeina" }
             .groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.mapValues { (_, l) -> l.sumOf { it.amount } }
+        val hevyRepo = app.pulse.data.HevyRepository(context, prefs, app.pulse.data.HealthRepository(context))
+        val hevyWorkouts = runCatching { hevyRepo.workouts() }.getOrDefault(emptyList())
+        val hevyTemplates = runCatching { hevyRepo.templates() }.getOrDefault(emptyMap())
         val input = app.pulse.data.InsightInput(
                 today = today, points = history.observeDaily(120).first(), workouts = history.allWorkoutDays(),
                 weights = body.observeWeights().first().mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() },
                 caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
                 weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg, loadWarnPct = prefs.loadWarnPct,
+                hevy = hevyWorkouts, templates = hevyTemplates,
             )
         val headline = app.pulse.data.Insights.headline(input)
         // Commento breve del modello più veloce; se non risponde resta il riepilogo semplice.

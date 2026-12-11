@@ -249,3 +249,14 @@ private fun PendingQuestion(vm: MainViewModel, w: WorkoutItem) {
         TextButton(onClick = { vm.setWorkoutMuscles(w.id, chosen.toList()) }, enabled = chosen.isNotEmpty()) { Text("Conferma", color = C.accent) }
     }
 }
+
+/** "Consiglio per oggi" nello Sport: stessa regola della notifica del mattino. */
+@Composable
+fun AdviceCard(vm: MainViewModel) {
+    val a = vm.todayAdvice() ?: return
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Oggi", color = C.dim, fontSize = 12.sp)
+        Text(a.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(a.text, color = C.dim, fontSize = 14.sp)
+    }
+}

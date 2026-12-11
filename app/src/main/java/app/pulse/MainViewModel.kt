@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.TodayAdvice
 import app.pulse.data.LimitsImportResult
 import app.pulse.data.LimitsImport
 import app.pulse.data.ModelChecker
@@ -114,7 +115,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
-    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null) {
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null) {
+        advice?.let { prefs.notifyAdvice = it }
         weekly?.let { prefs.notifyWeekly = it }
         weeklyMin?.let { prefs.weeklyMinute = it }
         nudge?.let { prefs.notifyNudge = it }
@@ -454,19 +456,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
-    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis()): Pair<BodyReport, List<WorkoutItem>> {
-        val from = now - 8 * 24 * 3_600_000L
-        val loads = ArrayList<MuscleLoad>()
-        hevyWorkouts.filter { it.startMs >= from }.forEach { w ->
-            loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, hevyTemplates))
-        }
-        val pending = ArrayList<WorkoutItem>()
-        allWorkouts(live).filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in prefs.hiddenWorkouts && it.start.toEpochMilli() >= from }.forEach { w ->
-            val l = MuscleRecovery.loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, muscleOverrides[w.id])
-            if (l != null) loads += l
-            else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
-        }
-        return MuscleRecovery.compute(loads, now, metrics?.recovery) to pending
+    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis()): Pair<BodyReport, List<WorkoutItem>> =
+        MuscleRecovery.build(hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery)
+
+    /** Consiglio per oggi: cosa conviene fare in base a recupero, sonno e muscoli riposati. */
+    fun todayAdvice(): TodayAdvice.Advice? {
+        val m = metrics ?: return null
+        val live = m.workouts
+        val (report, _) = bodyData(live)
+        val zone = java.time.ZoneId.systemDefault(); val today = LocalDate.now()
+        val trained = allWorkouts(live).any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == today }
+        return TodayAdvice.compute(m.recovery, m.sleep?.asleepMin, report, trained)
     }
 
     fun restoreHiddenWorkouts() {
@@ -1961,7 +1961,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     workout = yes("allenamenti"), morning = yes("mattina"),
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
-                    nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")),
+                    nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"),
                 )
                 true
             }

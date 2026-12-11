@@ -79,6 +79,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 }
                 item { LoadCard(vm) }
                 item { HevyOverviewCard(vm) }
+                item { AdviceCard(vm) }
                 item { BodyCard(vm, m.workouts) }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

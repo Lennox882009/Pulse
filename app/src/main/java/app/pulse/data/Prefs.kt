@@ -51,6 +51,10 @@ class Prefs(context: Context) {
         get() = sp.getString("insightCommentKey", "") ?: ""
         set(v) = sp.edit().putString("insightCommentKey", v).apply()
 
+    var notifyAdvice: Boolean
+        get() = sp.getBoolean("notifyAdvice", true)
+        set(v) = sp.edit().putBoolean("notifyAdvice", v).apply()
+
     var notifyMorning: Boolean
         get() = sp.getBoolean("notifyMorning", true)
         set(v) = sp.edit().putBoolean("notifyMorning", v).apply()
