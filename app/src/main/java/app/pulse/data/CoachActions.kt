@@ -268,6 +268,13 @@ object CoachActions {
             doneText = "Fatto ✓",
         ),
         ActionSpec(
+            "BACKUP", "Backup dei dati", "Continua",
+            listOf(ActionField("azione", "Azione (esporta, ripristina)", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> if (f["azione"]?.lowercase() == "ripristina") "Ripristina i dati da un file di backup (sostituisce quelli attuali)" else "Salva tutti i dati in un file di backup (senza chiavi API)" },
+            doneText = "Scegli il file ✓",
+        ),
+        ActionSpec(
             "VERIFICA_MODELLI", "Verifica modelli", "Verifica",
             emptyList(), onlyPresent = false,
             summary = { "Controlla che i modelli dell'elenco siano ancora disponibili (nessuna quota usata)" },
