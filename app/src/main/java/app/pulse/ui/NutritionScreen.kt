@@ -50,7 +50,8 @@ fun NutritionScreen(vm: MainViewModel) {
     var openMeal by remember { mutableStateOf<app.pulse.data.FoodEntry?>(null) }
     var showMacros by remember { mutableStateOf(false) }
     var showKcalHistory by remember { mutableStateOf(false) }
-    val goal = vm.prefs.kcalGoal.coerceAtLeast(1)
+    val dg = vm.dayGoals()
+    val goal = dg.kcal.coerceAtLeast(1)
 
     Column(
         Modifier
@@ -70,13 +71,13 @@ fun NutritionScreen(vm: MainViewModel) {
                 val left = rememberSpringValue((goal - kcal).coerceAtLeast(0).toFloat(), "food-left")
                 Text("${left.toInt()}", color = C.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                 Text(" kcal rimaste", color = C.dim, fontSize = 15.sp, modifier = Modifier.padding(bottom = 5.dp).weight(1f))
-                Text("su $goal", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
+                Text("su $goal" + if (dg.bonusKcal > 0) " (+${dg.bonusKcal})" else "", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
             }
             AnimatedBar(kcal.toFloat() / goal, C.accent, "food-kcal-bar", Modifier.padding(top = 10.dp), height = 6.dp)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Macro("Proteine", p, vm.prefs.proteinGoal, C.recovery, Modifier.weight(1f))
-                Macro("Carboidrati", c, vm.prefs.carbsGoal, C.strain, Modifier.weight(1f))
-                Macro("Grassi", f, vm.prefs.fatGoal, C.sleep, Modifier.weight(1f))
+                Macro("Proteine", p, dg.protein, C.recovery, Modifier.weight(1f))
+                Macro("Carboidrati", c, dg.carbs, C.strain, Modifier.weight(1f))
+                Macro("Grassi", f, dg.fat, C.sleep, Modifier.weight(1f))
             }
         }
         Column(Modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -155,9 +156,10 @@ fun NutritionScreen(vm: MainViewModel) {
     if (showMacros) {
         DetailSheet({ showMacros = false }) {
             SheetHeader("Oggi", "$kcal kcal", C.accent, "obiettivo $goal kcal")
-            LabeledBar("Proteine", p, vm.prefs.proteinGoal, C.recovery, "g")
-            LabeledBar("Carboidrati", c, vm.prefs.carbsGoal, C.strain, "g")
-            LabeledBar("Grassi", f, vm.prefs.fatGoal, C.sleep, "g")
+            LabeledBar("Proteine", p, dg.protein, C.recovery, "g")
+            LabeledBar("Carboidrati", c, dg.carbs, C.strain, "g")
+            LabeledBar("Grassi", f, dg.fat, C.sleep, "g")
+            dg.note?.let { SheetNote(it) }
             SheetNote("Gli obiettivi si cambiano in Impostazioni.")
         }
     }
