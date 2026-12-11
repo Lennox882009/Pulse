@@ -170,6 +170,14 @@ fun PulseApp(
     androidx.compose.runtime.LaunchedEffect(vm.restoreRequest) {
         if (vm.restoreRequest) { vm.restoreRequest = false; backupOpen.launch(arrayOf("application/zip", "application/octet-stream")) }
     }
+    val reportContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(vm.shareFile) {
+        vm.shareFile?.let { uri ->
+            vm.shareFile = null
+            val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            reportContext.startActivity(Intent.createChooser(send, "Condividi il report"))
+        }
+    }
     vm.pendingRestore?.let { uri ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { vm.pendingRestore = null },

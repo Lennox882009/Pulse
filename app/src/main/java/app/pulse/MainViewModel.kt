@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.MonthlyReport
+import app.pulse.data.ReportPdf
+import app.pulse.data.PulseDatabaseProviderAccess
 import app.pulse.data.Backup
 import app.pulse.data.DayGoals
 import app.pulse.data.GoalAdjust
@@ -1068,6 +1071,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
     }
 
+    /** Report del mese: si costruisce il PDF e la finestra principale apre la condivisione. */
+    var reportBusy by mutableStateOf(false)
+        private set
+    var reportMessage by mutableStateOf<String?>(null)
+    var shareFile by mutableStateOf<android.net.Uri?>(null)
+
+    fun makeMonthlyReport(month: java.time.YearMonth) {
+        if (reportBusy) return
+        reportBusy = true; reportMessage = "Preparo il report…"
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            reportMessage = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val points = healthHistoryStore.observeDaily(HISTORY_DAYS).first()
+                    val food = PulseDatabaseProviderAccess.foods(ctx)
+                    val r = MonthlyReport.compute(points, weights, food, healthHistoryStore.allWorkoutItems(), hevy.workouts(), month)
+                    if (r.daysWithData == 0 && r.workouts == 0 && r.hevy == null) return@withContext "Non ho dati per ${month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ITALIAN)} ${month.year}."
+                    val file = ReportPdf.render(ctx, r)
+                    shareFile = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", file)
+                    null
+                }
+            }.getOrElse { "Report non riuscito: ${it.message}" }
+            reportBusy = false
+        }
+    }
+
     /** Backup: i selettori di file stanno nella finestra principale, qui si chiede di aprirli. */
     var backupRequest by mutableStateOf(false)
     var restoreRequest by mutableStateOf(false)
@@ -1455,6 +1484,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine()
             }
             sleepPlan()?.let { p -> appendLine("SONNO: debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
+            appendLine("REPORT MENSILE: crea un PDF da condividere con trend, record e confronti col mese prima: [[REPORT_MESE {\"mese\":\"scorso\"}]] oppure \"corrente\".")
             appendLine("BACKUP: puoi esportare tutti i dati in un file o ripristinarli da uno con [[BACKUP {\"azione\":\"esporta\"}]] o [[BACKUP {\"azione\":\"ripristina\"}]] (la scelta del file e la conferma finale le fa l'utente; le chiavi API non sono incluse).")
             modelCheck?.let { c -> appendLine("ULTIMA VERIFICA DEI MODELLI: " + c.joinToString(", ") { it.label + if (it.available) " ok" else " NON disponibile" }); appendLine() }
             appendLine("DATI DI OGGI:")
@@ -2081,6 +2111,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 true
             }
             "VERIFICA_MODELLI" -> { checkModels(); true }
+            "REPORT_MESE" -> {
+                val now = java.time.YearMonth.now()
+                makeMonthlyReport(if (text("mese")?.lowercase()?.startsWith("corr") == true) now else now.minusMonths(1))
+                true
+            }
             "BACKUP" -> {
                 when (text("azione")?.lowercase()) {
                     "ripristina" -> restoreRequest = true
