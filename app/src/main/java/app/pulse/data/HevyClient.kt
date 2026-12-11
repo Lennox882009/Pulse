@@ -18,7 +18,9 @@ class HevyException(message: String) : Exception(message)
 object HevyClient {
     private const val BASE = "https://api.hevyapp.com/v1"
 
-    private suspend fun get(key: String, path: String): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun get(key: String, path: String): JSONObject = request(key, "GET", path, null)
+
+    private suspend fun request(key: String, method: String, path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
         require(key.isNotBlank()) { "nessuna chiave inserita" }
         val conn = try {
             URL(BASE + path).openConnection() as HttpURLConnection
@@ -30,10 +32,17 @@ object HevyClient {
             conn.readTimeout = 30000
             conn.setRequestProperty("api-key", key.trim())
             conn.setRequestProperty("Accept", "application/json")
+            conn.requestMethod = method
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
             val code = try { conn.responseCode } catch (e: Exception) { throw HevyException("Rete assente") }
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             when {
-                code in 200..299 -> JSONObject(text)
+                code in 200..299 -> runCatching { JSONObject(text) }.getOrElse { if (text.trim().startsWith("[")) JSONObject().put("items", org.json.JSONArray(text)) else JSONObject() }
+                code == 400 || code == 422 -> throw HevyException("Hevy non ha accettato la routine ($code): " + text.take(160))
                 code == 401 || code == 403 -> throw HevyException("Chiave Hevy non valida o senza Hevy Pro.")
                 code == 429 -> throw HevyException("Troppe richieste a Hevy: riprova tra poco.")
                 else -> throw HevyException("Hevy ha risposto con un errore ($code).")
@@ -42,6 +51,9 @@ object HevyClient {
             conn.disconnect()
         }
     }
+
+    /** Crea una routine (cartella nessuna). */
+    suspend fun createRoutine(key: String, body: JSONObject) { request(key, "POST", "/routines", body) }
 
     data class Page<T>(val page: Int, val pageCount: Int, val items: List<T>)
 

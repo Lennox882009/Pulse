@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.HevyRoutine
 import app.pulse.data.MonthlyReport
 import app.pulse.data.ReportPdf
 import app.pulse.data.PulseDatabaseProviderAccess
@@ -1473,6 +1474,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val top = HevyStats.histories(hevyWorkouts).take(8).mapNotNull { h -> h.bestE1rm?.let { h.title + " " + Hevy.fmtKg(Math.round(it.value * 2) / 2.0) + " kg" } }
                 if (top.isNotEmpty()) appendLine("1RM stimati migliori degli esercizi usati di recente: " + top.joinToString("; "))
                 appendLine("Per sincronizzare subito Hevy usa [[HEVY_SINCRONIZZA {}]] (card di conferma).")
+                val names = HevyStats.histories(hevyWorkouts).take(30).joinToString("; ") { it.title }
+                appendLine("Scheda del giorno: puoi creare una routine in Hevy con [[ROUTINE_HEVY {\"titolo\":\"Gambe e glutei\",\"esercizi\":\"Squat 4x8 @ 60 kg; Stacco rumeno 3x10 @ 50 kg; Leg press 3x12\"}]] (formato \"Nome serie×ripetizioni @ kg\", separati da punto e virgola; usa i nomi esatti di Hevy, ad esempio questi usati di recente: $names). Scegli i muscoli pronti dalla sezione CORPO e proponi 4-6 esercizi con pesi ragionevoli dai massimali.")
                 appendLine()
             }
             run {
@@ -2111,6 +2114,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 true
             }
             "VERIFICA_MODELLI" -> { checkModels(); true }
+            "ROUTINE_HEVY" -> {
+                val title = text("titolo")?.ifBlank { null } ?: "Routine di Pulse"
+                val planned = HevyRoutine.parse(text("esercizi").orEmpty())
+                if (prefs.hevyKey.isBlank()) { error = "Prima collega Hevy in Impostazioni → Collegamenti."; false }
+                else if (planned.isEmpty()) { error = "Non ho capito gli esercizi: scrivi \"Nome serie×ripetizioni @ kg\", separati da punto e virgola."; false }
+                else {
+                    viewModelScope.launch {
+                        hevyBusy = true
+                        val problem = hevy.createRoutine(title, text("note").orEmpty(), planned)
+                        hevyBusy = false
+                        if (problem != null) error = problem else hevyMessage = "Routine «$title» creata in Hevy: la trovi nella sezione Routine dell'app."
+                    }
+                    true
+                }
+            }
             "REPORT_MESE" -> {
                 val now = java.time.YearMonth.now()
                 makeMonthlyReport(if (text("mese")?.lowercase()?.startsWith("corr") == true) now else now.minusMonths(1))

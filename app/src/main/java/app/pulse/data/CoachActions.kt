@@ -268,6 +268,17 @@ object CoachActions {
             doneText = "Fatto ✓",
         ),
         ActionSpec(
+            "ROUTINE_HEVY", "Routine in Hevy", "Crea in Hevy",
+            listOf(
+                ActionField("titolo", "Nome della routine", numeric = false),
+                ActionField("esercizi", "Esercizi: \"Nome serie×ripetizioni @ kg\" separati da punto e virgola", numeric = false),
+                ActionField("note", "Note (facoltative)", numeric = false),
+            ),
+            onlyPresent = false,
+            summary = { f -> (f["titolo"] ?: "Routine") + ": " + HevyRoutine.parse(f["esercizi"].orEmpty()).joinToString("; ") { it.text() } },
+            doneText = "Routine creata ✓",
+        ),
+        ActionSpec(
             "REPORT_MESE", "Report mensile", "Crea",
             listOf(ActionField("mese", "Mese (scorso, corrente)", numeric = false)),
             onlyPresent = false,
