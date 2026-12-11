@@ -124,6 +124,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         runCatching { PulseWidget().updateAll(applicationContext) }
         runCatching { app.pulse.notif.Notifier.checkWorkouts(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkAdvice(applicationContext, metrics.workouts, metrics.recovery, metrics.sleep?.asleepMin) }
+        runCatching { app.pulse.notif.Notifier.checkBedtime(applicationContext, metrics.sleep?.end) }
         runCatching { app.pulse.notif.Notifier.checkNudge(applicationContext, metrics.workouts, metrics.recovery) }
 
         val editor = syncPrefs.edit()

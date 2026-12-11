@@ -111,6 +111,24 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 }
             }
 
+            androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadSleepPlan() }
+            vm.sleepPlan()?.let { p ->
+                PCard(Modifier) {
+                    Text("Stanotte", color = C.dim, fontSize = 12.sp)
+                    Text("A letto entro le ${app.pulse.data.SleepPlanner.fmt(p.bedtimeMin)}", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Sveglia alle ${app.pulse.data.SleepPlanner.fmt(p.wakeMin)} (${p.wakeReason}) · dormi ${fmtMin(p.needMin)}" +
+                            if (p.extraMin > 0) ", ${p.extraMin} min in più per recuperare" else "",
+                        color = C.dim, fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (p.debtMin == 0) "Nessun debito di sonno negli ultimi ${p.nights} giorni con dati."
+                        else "Debito di sonno: ${app.pulse.data.SleepPlanner.debtText(p.debtMin)} rispetto all'obiettivo negli ultimi ${p.nights} giorni con dati.",
+                        color = if (p.debtMin >= 120) C.warn else C.dim, fontSize = 13.sp,
+                    )
+                }
+            }
             val target = (vm.prefs.sleepTargetH * 60).toInt()
             var picked by remember { mutableStateOf<Int?>(null) }
             var offset by remember { mutableStateOf(0) }

@@ -410,6 +410,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             CategoryDivider()
             NotifSwitchRow("Consiglio per oggi", "Al mattino: cosa allenare in base a recupero, sonno e muscoli", p.notifyAdvice) { vm.setNotifications(advice = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
+            NotifSwitchRow("Ora di andare a letto", "La sera: a che ora spegnere per dormire quanto ti serve", p.notifyBedtime) { vm.setNotifications(bedtime = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
             NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Riepilogo della settimana", "La domenica sera: sonno, recupero, allenamenti e un avviso se serve", p.notifyWeekly) { vm.setNotifications(weekly = it); if (it) onRequestNotificationPermission() }
