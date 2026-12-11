@@ -61,6 +61,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notif.CalendarUndoReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.PulseWidgetReceiver"
             android:exported="true"
             android:label="Pulse">

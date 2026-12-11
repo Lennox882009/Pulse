@@ -508,6 +508,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
             }
             Text("Se non ne spunti nessuno, il Coach non vede il calendario.", color = C.dim, fontSize = 12.sp)
             CalendarWriteSection(vm, onRequestCalendarPermission)
+            CalendarAutoSection(vm)
         } else if (on && vm.hasCalendarPermission()) {
             Text("Non trovo calendari sincronizzati su questo telefono.", color = C.dim, fontSize = 13.sp)
         }
