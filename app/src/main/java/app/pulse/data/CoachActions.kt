@@ -268,6 +268,13 @@ object CoachActions {
             doneText = "Fatto ✓",
         ),
         ActionSpec(
+            "REPORT_MESE", "Report mensile", "Crea",
+            listOf(ActionField("mese", "Mese (scorso, corrente)", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> "Crea il PDF del mese " + (if (f["mese"]?.lowercase()?.startsWith("corr") == true) "corrente" else "scorso") },
+            doneText = "Report in preparazione ✓",
+        ),
+        ActionSpec(
             "BACKUP", "Backup dei dati", "Continua",
             listOf(ActionField("azione", "Azione (esporta, ripristina)", numeric = false)),
             onlyPresent = false,

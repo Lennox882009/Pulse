@@ -338,6 +338,11 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun hevyDao(): HevyDao
 }
 
+/** Accesso di sola lettura ai pasti per il report (senza passare dal repository dell'interfaccia). */
+internal object PulseDatabaseProviderAccess {
+    suspend fun foods(context: Context): List<FoodEntry> = PulseDatabaseProvider.get(context).foodEntryDao().all()
+}
+
 internal object PulseDatabaseProvider {
     @Volatile private var instance: PulseDatabase? = null
 
