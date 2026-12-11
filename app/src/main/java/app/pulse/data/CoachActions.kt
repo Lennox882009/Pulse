@@ -257,10 +257,16 @@ object CoachActions {
         ),
         ActionSpec(
             "CHAT", "Conversazione", "Applica",
-            listOf(ActionField("azione", "Azione (nuova, rinomina)", numeric = false), ActionField("titolo", "Titolo", numeric = false)),
+            listOf(ActionField("azione", "Azione (nuova, rinomina, apri)", numeric = false), ActionField("titolo", "Titolo", numeric = false)),
             onlyPresent = true,
-            summary = { f -> if (f["azione"]?.lowercase() == "rinomina") "Rinomina: ${f["titolo"] ?: "?"}" else "Nuova chat" },
+            summary = { f -> when (f["azione"]?.lowercase()) { "rinomina" -> "Rinomina: ${f["titolo"] ?: "?"}"; "apri" -> "Apri la cronologia delle chat"; else -> "Nuova chat" } },
             doneText = "Fatto ✓",
+        ),
+        ActionSpec(
+            "VERIFICA_MODELLI", "Verifica modelli", "Verifica",
+            emptyList(), onlyPresent = false,
+            summary = { "Controlla che i modelli dell'elenco siano ancora disponibili (nessuna quota usata)" },
+            doneText = "Verifica avviata ✓",
         ),
         ActionSpec(
             "CALENDARI", "Calendari da leggere", "Applica",

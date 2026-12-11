@@ -46,6 +46,9 @@ object ImageUtil {
         Attachment(toBase64(big, 80), toBase64(small, 70))
     }.getOrNull()
 
+    /** Come [prepare] ma più grande (testo piccolo, ad esempio una tabella): solo la versione per l'AI. */
+    fun prepareLarge(context: Context, uri: Uri, max: Int = 1800): String? = runCatching { toBase64(decode(context, uri, max), 85) }.getOrNull()
+
     fun decodeThumb(b64: String): Bitmap? = runCatching {
         val bytes = Base64.decode(b64, Base64.NO_WRAP)
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

@@ -159,8 +159,12 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             CategoryDivider()
             LinkRow("Utilizzo e limiti", "oggi $usedToday richieste") { onOpen("usage") }
             CategoryDivider()
+            LinkRow("Cronologia chat", "Apri le conversazioni salvate") { vm.goToChatHistory = true }
+            CategoryDivider()
             LinkRow("Calendario del Coach", if (p.calendarEnabled) "Attivo" else "Disattivato") { onOpen("calendar") }
         }
+        Spacer(Modifier.height(4.dp))
+        ModelCheckCard(vm)
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
             Text("Cancella la conversazione attuale", color = C.bad, fontWeight = FontWeight.SemiBold)
@@ -510,5 +514,59 @@ internal fun LimitsPage(vm: MainViewModel) {
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
         )
         TextButton(onClick = { vm.resetModelLimits(); rev2++ }, modifier = Modifier.fillMaxWidth()) { Text("Ripristina i valori predefiniti", color = C.dim) }
+        ImportLimitsCard(vm)
+    }
+}
+
+
+/** Controlla quali modelli dell'elenco la tua chiave può ancora usare (non consuma richieste). */
+@Composable
+private fun ModelCheckCard(vm: MainViewModel) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Verifica modelli", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Chiede a Google quali modelli la tua chiave può usare e segnala quelli dell'elenco che non esistono più o non sono disponibili. Non usa richieste della quota.",
+            color = C.dim, fontSize = 12.sp,
+        )
+        OutlinedButton(onClick = { vm.checkModels() }, enabled = !vm.modelCheckBusy) { Text(if (vm.modelCheckBusy) "Controllo…" else "Verifica ora", color = C.text) }
+        vm.modelCheckMessage?.let { Text(it, color = C.dim, fontSize = 12.sp) }
+        vm.modelCheck?.forEach { c ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(c.label, color = C.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(if (c.available) "Disponibile" else "Non disponibile", color = if (c.available) C.recovery else C.bad, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+/** Importa i limiti da uno screenshot della pagina "Limiti di frequenza" di AI Studio. */
+@Composable
+private fun ImportLimitsCard(vm: MainViewModel) {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.importLimits(it) } }
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Importa da screenshot", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Scegli lo screenshot della pagina Limiti di frequenza di AI Studio: un modello che legge le foto estrae i valori e te li mostra prima di applicarli. Usa una richiesta della quota.",
+            color = C.dim, fontSize = 12.sp,
+        )
+        OutlinedButton(
+            onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            enabled = !vm.limitsImportBusy,
+        ) { Text(if (vm.limitsImportBusy) "Leggo…" else "Scegli screenshot", color = C.text) }
+        vm.limitsImportMessage?.let { Text(it, color = C.dim, fontSize = 12.sp) }
+        vm.limitsImport?.takeIf { it.changes.isNotEmpty() }?.let { r ->
+            r.changes.forEach { c ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(c.label, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("Ora: ${limitsText(c.old)}", color = C.dim, fontSize = 12.sp)
+                    Text("Nuovi: ${limitsText(c.new)}", color = C.accent, fontSize = 12.sp)
+                }
+            }
+            if (r.unknown.isNotEmpty()) Text("Non nel tuo elenco (ignorati): ${r.unknown.joinToString(", ")}", color = C.dim, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.applyLimitsImport() }) { Text("Applica", color = C.accent) }
+                TextButton(onClick = { vm.dismissLimitsImport() }) { Text("Annulla", color = C.dim) }
+            }
+        }
     }
 }

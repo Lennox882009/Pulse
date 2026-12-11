@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.LimitsImportResult
+import app.pulse.data.LimitsImport
+import app.pulse.data.ModelChecker
+import app.pulse.data.ModelCheck
 import app.pulse.data.Hevy
 import app.pulse.data.HevyRepository
 import app.pulse.data.HevyStats
@@ -1022,6 +1026,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
     }
 
+    /** Dalle impostazioni si apre il cassetto della cronologia nella scheda Coach. */
+    var goToChatHistory by mutableStateOf(false)
+
+    var modelCheck by mutableStateOf<List<ModelCheck>?>(null)
+        private set
+    var modelCheckMessage by mutableStateOf<String?>(null)
+        private set
+    var modelCheckBusy by mutableStateOf(false)
+        private set
+
+    /** Chiede a Google quali modelli la chiave può usare e li confronta con l'elenco del Coach (non consuma richieste). */
+    fun checkModels() {
+        if (modelCheckBusy) return
+        val key = prefs.geminiKey
+        if (key.isBlank()) { modelCheckMessage = "Inserisci prima una chiave API."; return }
+        modelCheckBusy = true; modelCheckMessage = "Controllo…"
+        viewModelScope.launch {
+            GeminiClient.listModels(key)
+                .onSuccess { offered ->
+                    modelCheck = ModelChecker.compare(prefs.models, offered)
+                    val bad = modelCheck.orEmpty().count { !it.available }
+                    modelCheckMessage = if (bad == 0) "Tutti i modelli dell'elenco sono disponibili." else "$bad modell${if (bad == 1) "o non è" else "i non sono"} più disponibil${if (bad == 1) "e" else "i"} con la tua chiave."
+                }
+                .onFailure { modelCheckMessage = "Controllo non riuscito: ${it.message}" }
+            modelCheckBusy = false
+        }
+    }
+
+    var limitsImport by mutableStateOf<LimitsImportResult?>(null)
+        private set
+    var limitsImportMessage by mutableStateOf<String?>(null)
+        private set
+    var limitsImportBusy by mutableStateOf(false)
+        private set
+
+    /** Legge i limiti da uno screenshot della pagina di AI Studio (con un modello che legge le foto) e li propone per la conferma. */
+    fun importLimits(uri: android.net.Uri) {
+        if (limitsImportBusy) return
+        limitsImportBusy = true; limitsImport = null; limitsImportMessage = "Leggo lo screenshot…"
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val b64 = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageUtil.prepareLarge(ctx, uri) }
+            if (b64 == null) { limitsImportMessage = "Non riesco a leggere quell'immagine."; limitsImportBusy = false; return@launch }
+            val out = engine.ask("Leggi con precisione le tabelle negli screenshot.", listOf(ChatMessage("user", LimitsImport.PROMPT, images = listOf(b64))), Tier.FAST) { usageRev++ }
+            when (out) {
+                is CoachOutcome.Failure -> limitsImportMessage = out.message
+                is CoachOutcome.Success -> {
+                    val r = LimitsImport.parse(out.text, prefs.models)
+                    limitsImport = r
+                    limitsImportMessage = when {
+                        r.changes.isNotEmpty() -> null
+                        r.unknown.isNotEmpty() -> "Ho letto dei modelli, ma nessuno è nel tuo elenco: ${r.unknown.take(3).joinToString(", ")}."
+                        else -> "Non ho trovato cambiamenti da applicare (limiti già uguali o screenshot non leggibile)."
+                    }
+                }
+            }
+            limitsImportBusy = false
+        }
+    }
+
+    fun applyLimitsImport() {
+        limitsImport?.changes?.forEach { setModelLimits(it.modelId, it.new) }
+        limitsImport = null
+        limitsImportMessage = "Limiti aggiornati."
+    }
+
+    fun dismissLimitsImport() { limitsImport = null; limitsImportMessage = null }
+
     fun addModel(entry: ModelEntry) {
         val l = prefs.models
         if (l.any { it.id == entry.id }) return
@@ -1301,6 +1373,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
                 appendLine()
             }
+            modelCheck?.let { c -> appendLine("ULTIMA VERIFICA DEI MODELLI: " + c.joinToString(", ") { it.label + if (it.available) " ok" else " NON disponibile" }); appendLine() }
             appendLine("DATI DI OGGI:")
             if (m == null) {
                 appendLine("- Dati di salute non disponibili.")
@@ -1916,10 +1989,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "CHAT" -> {
                 when (text("azione")?.lowercase()) {
                     "rinomina" -> text("titolo")?.let { t -> currentThreadId?.let { renameThread(it, t) } }
+                    "apri" -> goToChatHistory = true
                     else -> if (!sending) { persistChat(); newChat() }
                 }
                 true
             }
+            "VERIFICA_MODELLI" -> { checkModels(); true }
             "LIMITI_MODELLO" -> {
                 val id = text("modello")?.removePrefix("models/")
                 val m = prefs.models.firstOrNull { it.id == id }

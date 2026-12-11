@@ -162,6 +162,7 @@ fun PulseApp(
     var tab by tabState
     var showSettings by settingsState
     var detailName by detailState
+    androidx.compose.runtime.LaunchedEffect(vm.goToChatHistory) { if (vm.goToChatHistory) { showSettings = false; settingsPageState.value = null; tab = tabs.lastIndex } }
     val detail = detailName?.let { n -> TrendMetric.entries.firstOrNull { it.name == n } }
 
     val launcher = rememberLauncherForActivityResult(

@@ -78,6 +78,7 @@ private val suggestions = listOf(
 fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     var drawer by remember { mutableStateOf(false) }
     var styleSheet by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(vm.goToChatHistory) { if (vm.goToChatHistory) { drawer = true; vm.goToChatHistory = false } }
     @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
