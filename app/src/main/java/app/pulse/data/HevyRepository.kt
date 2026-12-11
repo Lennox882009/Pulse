@@ -86,9 +86,9 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
         }
     }
 
-    private suspend fun ensureTemplates(key: String, needed: Set<String>) {
+    private suspend fun ensureTemplates(key: String, needed: Set<String>, force: Boolean = false) {
         val have = dao.templates().map { it.id }.toSet()
-        if (have.isNotEmpty() && needed.all { it.isBlank() || it in have }) return
+        if (!force && have.isNotEmpty() && needed.all { it.isBlank() || it in have }) return
         val rows = ArrayList<HevyTemplateRow>()
         var page = 1
         while (page <= 60) {
@@ -142,6 +142,29 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
         }
         if (hidden != prefs.hiddenWorkouts) prefs.hiddenWorkouts = hidden
         if (updates.isNotEmpty()) hh.upsertWorkouts(updates)
+    }
+
+    /** Crea in Hevy una routine con gli esercizi indicati; restituisce il motivo se non ci riesce. */
+    suspend fun createRoutine(title: String, notes: String, planned: List<PlannedExercise>): String? {
+        val key = prefs.hevyKey
+        if (key.isBlank()) return "Prima collega Hevy in Impostazioni → Collegamenti."
+        return try {
+            var all = templates().values
+            var matched = planned.map { it to HevyRoutine.match(it.name, all) }
+            if (matched.any { it.second == null }) {
+                ensureTemplates(key, emptySet(), force = true) // l'elenco completo degli esercizi di Hevy
+                all = templates().values
+                matched = planned.map { it to HevyRoutine.match(it.name, all) }
+            }
+            val missing = matched.filter { it.second == null }.map { it.first.name }
+            if (missing.isNotEmpty()) return "Non trovo in Hevy: ${missing.joinToString(", ")}. Usa i nomi esatti degli esercizi di Hevy."
+            HevyClient.createRoutine(key, HevyRoutine.body(title, notes, matched.map { it.first to it.second!! }))
+            null
+        } catch (e: HevyException) {
+            e.message ?: "Hevy non ha risposto."
+        } catch (e: Exception) {
+            "Non sono riuscito a creare la routine: ${e.message}"
+        }
     }
 
     suspend fun workouts(): List<HevyWorkout> = dao.workouts().mapNotNull { fromJson(it.json) }
