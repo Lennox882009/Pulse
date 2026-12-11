@@ -38,11 +38,13 @@ private fun minutesOf(w: WorkoutItem) = Duration.between(w.start, w.end).toMinut
 @Composable
 fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () -> Unit = {}) {
     HealthGate(vm, onRequest) { m ->
-        val everything = vm.allWorkouts(m.workouts)
+        val all = vm.allWorkouts(m.workouts)
+        var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+        val everything = if (section == 2) all else all.filter { (section == 1) == it.id.startsWith("hevy-") }
         val cutoff = java.time.Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS)
         val recent = if (vm.selectedDate == null) everything.filter { it.start >= cutoff } else everything
         val older = if (vm.selectedDate == null) everything.filter { it.start < cutoff } else emptyList()
-        if (everything.isEmpty()) {
+        if (all.isEmpty() && section != 2) {
             var addEmpty by remember { mutableStateOf(false) }
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -62,8 +64,11 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
             var add by remember { mutableStateOf(false) }
             var olderShown by remember { mutableStateOf(20) }
             androidx.compose.runtime.LaunchedEffect(vm.hiddenWorkoutCount(), m.workouts.size) { vm.loadWorkoutDays() }
+            Column(Modifier.fillMaxSize()) {
+            PillSelector(listOf("Allenamenti", "Pesi", "Corpo"), section, { section = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (section == 2) BodySection(vm, m.workouts) else
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -77,10 +82,17 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                         Big("Sforzo medio", if (recent.isEmpty()) "—" else "%.1f".format(recent.map { it.strain }.average()), C.strain)
                     }
                 }
-                item { LoadCard(vm) }
-                item { HevyOverviewCard(vm) }
-                item { AdviceCard(vm) }
-                item { BodyCard(vm, m.workouts) }
+                if (section == 0) {
+                    item { LoadCard(vm) }
+                    item { AdviceCard(vm) }
+                } else item { HevyOverviewCard(vm) }
+                if (everything.isEmpty()) item {
+                    Text(
+                        if (section == 1) "Nessun allenamento con i pesi ancora: collega Hevy nelle impostazioni e comparirà qui."
+                        else "Nessun allenamento di questo tipo ancora.",
+                        color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(8.dp),
+                    )
+                }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         androidx.compose.material3.TextButton(onClick = { explore = true }) { Text("Storico ⤢", color = C.accent, fontSize = 13.sp) }
@@ -106,6 +118,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                         Text("Ripristina i ${vm.hiddenWorkoutCount()} allenamenti nascosti", color = C.accent, fontSize = 13.sp)
                     }
                 }
+            }
             }
             if (explore) WorkoutHistory(vm) { explore = false }
             if (add) AddWorkoutSheet(vm, onRequestWrite) { add = false }

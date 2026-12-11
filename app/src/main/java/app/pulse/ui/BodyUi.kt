@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,7 +34,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,28 +138,6 @@ private fun BodyCanvas(back: Boolean, report: BodyReport, selected: String?, mod
 
 private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ITALIAN)
 
-/** Scheda "Corpo" nello Sport: sagoma colorata per recupero e consiglio su cosa allenare. */
-@Composable
-fun BodyCard(vm: MainViewModel, live: List<WorkoutItem>) {
-    val data = vm.bodyData(live)
-    var open by remember { mutableStateOf(false) }
-    val r = data.first
-    Row(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).clickable { open = true }.padding(20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BodyCanvas(false, r, null, Modifier.width(54.dp))
-        BodyCanvas(true, r, null, Modifier.width(54.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Corpo", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(summaryLine(r), color = C.dim, fontSize = 13.sp)
-            if (data.second.isNotEmpty()) Text("${data.second.size} allenament${if (data.second.size == 1) "o" else "i"}: dimmi quali muscoli hai affaticato", color = C.accent, fontSize = 12.sp)
-            Text("Tocca per i dettagli", color = C.dim.copy(alpha = 0.8f), fontSize = 11.sp)
-        }
-    }
-    if (open) BodySheet(vm, live) { open = false }
-}
-
 private fun names(l: List<MuscleState>) = l.joinToString(", ") { Hevy.muscleName(it.muscle) }
 
 private fun summaryLine(r: BodyReport): String {
@@ -170,54 +151,114 @@ private fun summaryLine(r: BodyReport): String {
     }
 }
 
+/**
+ * Sezione "Corpo" dello Sport: due sagome grandi (davanti e dietro) che scorrendo verso il basso
+ * si rimpiccioliscono; sotto, legenda, dettaglio del muscolo toccato e consigli.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BodySheet(vm: MainViewModel, live: List<WorkoutItem>, onDismiss: () -> Unit) {
+fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
     val (report, pending) = vm.bodyData(live)
-    var back by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf<String?>(null) }
-    DetailSheet(onDismiss) {
-        SheetHeader("Corpo", "", C.strain, "recupero muscolare stimato")
-        PillSelector(listOf("Davanti", "Dietro"), if (back) 1 else 0, { back = it == 1 }, Modifier.padding(vertical = 8.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            BodyCanvas(back, report, sel, Modifier.height(340.dp)) { sel = it }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
-        }
-        sel?.let { m ->
-            val s = report.states[m]
-            if (s != null) {
-                SectionTitle(Hevy.muscleName(m))
-                DataList {
-                    DataRow("Stato", MuscleRecovery.statusText(s))
-                    RowDivider()
-                    DataRow("Ultimo lavoro", s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--")
-                    RowDivider()
-                    DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val maxH = (maxWidth - 32.dp - 12.dp).coerceIn(200.dp, 380.dp)
+        val minH = 96.dp
+        val maxPx = with(density) { maxH.toPx() }
+        val minPx = with(density) { minH.toPx() }
+        var hPx by remember(maxPx) { mutableStateOf(maxPx) }
+        val conn = remember(maxPx, minPx) {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                    if (available.y < 0f && hPx > minPx) {
+                        val n = (hPx + available.y).coerceAtLeast(minPx)
+                        val used = n - hPx
+                        hPx = n
+                        return Offset(0f, used)
+                    }
+                    return Offset.Zero
+                }
+                override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                    if (available.y > 0f && hPx < maxPx) {
+                        val n = (hPx + available.y).coerceAtMost(maxPx)
+                        val used = n - hPx
+                        hPx = n
+                        return Offset(0f, used)
+                    }
+                    return Offset.Zero
                 }
             }
-        } ?: SheetNote("Tocca un muscolo per vedere quando l'hai allenato e quanto manca al recupero.")
-        SectionTitle("Cosa allenare")
-        Text(
-            if (report.ready.isEmpty() && report.resting.isEmpty()) "Ancora nessun dato."
-            else (if (report.ready.isNotEmpty()) "Pronti e sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie settimanali: ${names(report.ready)}.\n" else "") +
-                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) + " (~${it.hoursLeft} h)" } + "." else ""),
-            color = C.text, fontSize = 14.sp,
-        )
-        if (report.readiness != null) Text(
-            "Recupero di oggi ${report.readiness}/100: " + when {
-                report.readinessFactor > 1.0 -> "i tempi di recupero dei muscoli sono allungati di circa il 25 %."
-                report.readinessFactor < 1.0 -> "i tempi di recupero sono accorciati di circa il 10 %."
-                else -> "i tempi di recupero restano quelli normali."
-            },
-            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
-        )
-        if (pending.isNotEmpty()) {
-            SectionTitle("Quali muscoli hai affaticato?")
-            pending.forEach { w -> PendingQuestion(vm, w) }
         }
-        SheetNote("Pesi: i muscoli vengono dalle serie di Hevy (principale per intero, secondari per metà). Gli altri sport usano regole (basket e corsa → gambe, nuoto → spalle e schiena…) o la tua risposta. Il recupero del Fitbit allunga o accorcia i tempi.")
+        val figH = with(density) { hPx.toDp() }
+        Column(Modifier.fillMaxSize().nestedScroll(conn)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(figH),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BodyCanvas(false, report, sel, Modifier.height(figH)) { sel = it }
+                BodyCanvas(true, report, sel, Modifier.height(figH)) { sel = it }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
+                    }
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val s = sel?.let { report.states[it] }
+                        if (sel != null && s != null) {
+                            Text(Hevy.muscleName(sel!!), color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            DataList {
+                                DataRow("Stato", MuscleRecovery.statusText(s))
+                                RowDivider()
+                                DataRow("Ultimo lavoro", s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--")
+                                RowDivider()
+                                DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
+                            }
+                        } else {
+                            Text("Tocca un muscolo per vedere quando l'hai allenato e quanto manca al recupero.", color = C.dim, fontSize = 13.sp)
+                        }
+                    }
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Cosa allenare", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (report.ready.isEmpty() && report.resting.isEmpty()) "Ancora nessun dato: registra un allenamento e comparirà qui."
+                            else (if (report.ready.isNotEmpty()) "Pronti e sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie settimanali: ${names(report.ready)}.\n" else "") +
+                                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) + " (~${it.hoursLeft} h)" } + "." else ""),
+                            color = C.text, fontSize = 14.sp,
+                        )
+                        if (report.readiness != null) Text(
+                            "Recupero di oggi ${report.readiness}/100: " + when {
+                                report.readinessFactor > 1.0 -> "i tempi di recupero dei muscoli sono allungati di circa il 25 %."
+                                report.readinessFactor < 1.0 -> "i tempi di recupero sono accorciati di circa il 10 %."
+                                else -> "i tempi di recupero restano quelli normali."
+                            },
+                            color = C.dim, fontSize = 12.sp,
+                        )
+                    }
+                }
+                if (pending.isNotEmpty()) {
+                    item { Text("Quali muscoli hai affaticato?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)) }
+                    items(pending.size) { i -> PendingQuestion(vm, pending[i]) }
+                }
+                item {
+                    Text(
+                        "Pesi: i muscoli vengono dalle serie di Hevy (principale per intero, secondari per metà). Gli altri sport usano regole (basket e corsa → gambe, nuoto → spalle e schiena…) o la tua risposta. Il recupero del Fitbit allunga o accorcia i tempi.",
+                        color = C.dim, fontSize = 12.sp,
+                    )
+                }
+                // spazio finale: permette alle sagome di rimpicciolirsi anche con poco contenuto
+                item { androidx.compose.foundation.layout.Spacer(Modifier.height(260.dp)) }
+            }
+        }
     }
 }
 
