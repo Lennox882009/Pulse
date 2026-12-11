@@ -162,6 +162,23 @@ fun PulseApp(
     var tab by tabState
     var showSettings by settingsState
     var detailName by detailState
+    val backupCreate = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let { vm.exportBackup(it) } }
+    val backupOpen = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.pendingRestore = it } }
+    androidx.compose.runtime.LaunchedEffect(vm.backupRequest) {
+        if (vm.backupRequest) { vm.backupRequest = false; backupCreate.launch("pulse-backup-${java.time.LocalDate.now()}.zip") }
+    }
+    androidx.compose.runtime.LaunchedEffect(vm.restoreRequest) {
+        if (vm.restoreRequest) { vm.restoreRequest = false; backupOpen.launch(arrayOf("application/zip", "application/octet-stream")) }
+    }
+    vm.pendingRestore?.let { uri ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.pendingRestore = null },
+            title = { androidx.compose.material3.Text("Ripristinare questo backup?") },
+            text = { androidx.compose.material3.Text("Tutti i dati attuali di Pulse (cibo, storico, allenamenti, chat, impostazioni) vengono sostituiti da quelli del file. Le chiavi API restano quelle che hai ora. Non si può annullare.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.pendingRestore = null; vm.restoreBackup(uri) }) { androidx.compose.material3.Text("Ripristina") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.pendingRestore = null }) { androidx.compose.material3.Text("Annulla") } },
+        )
+    }
     androidx.compose.runtime.LaunchedEffect(vm.goToChatHistory) { if (vm.goToChatHistory) { showSettings = false; settingsPageState.value = null; tab = tabs.lastIndex } }
     val detail = detailName?.let { n -> TrendMetric.entries.firstOrNull { it.name == n } }
 

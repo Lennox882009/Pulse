@@ -341,6 +341,8 @@ abstract class PulseDatabase : RoomDatabase() {
 internal object PulseDatabaseProvider {
     @Volatile private var instance: PulseDatabase? = null
 
+    fun close() = synchronized(this) { instance?.close(); instance = null }
+
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)

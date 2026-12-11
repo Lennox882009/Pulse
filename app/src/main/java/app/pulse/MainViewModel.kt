@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
+import app.pulse.data.Backup
 import app.pulse.data.DayGoals
 import app.pulse.data.GoalAdjust
 import app.pulse.data.SleepPlanner
@@ -1067,6 +1068,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
     }
 
+    /** Backup: i selettori di file stanno nella finestra principale, qui si chiede di aprirli. */
+    var backupRequest by mutableStateOf(false)
+    var restoreRequest by mutableStateOf(false)
+    var pendingRestore by mutableStateOf<android.net.Uri?>(null)
+    var backupBusy by mutableStateOf(false)
+        private set
+    var backupMessage by mutableStateOf<String?>(null)
+
+    fun exportBackup(uri: android.net.Uri) {
+        if (backupBusy) return
+        backupBusy = true; backupMessage = "Creo il backup…"
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            backupMessage = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri)?.use { Backup.export(ctx, it) } ?: error("file non scrivibile")
+                }
+                "Backup salvato. Contiene tutti i tuoi dati di salute: conservalo in un posto sicuro. Le chiavi API non ci sono."
+            }.getOrElse { "Backup non riuscito: ${it.message}" }
+            backupBusy = false
+        }
+    }
+
+    fun restoreBackup(uri: android.net.Uri) {
+        if (backupBusy) return
+        backupBusy = true; backupMessage = "Ripristino…"
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val problem = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)?.use { Backup.import(ctx, it) } ?: "file non leggibile"
+                }
+            }.getOrElse { "Ripristino non riuscito: ${it.message}" }
+            backupBusy = false
+            if (problem != null) backupMessage = problem
+            else { backupMessage = "Ripristinato. Riapro Pulse…"; kotlinx.coroutines.delay(600); Backup.restart(ctx) }
+        }
+    }
+
     /** Dalle impostazioni si apre il cassetto della cronologia nella scheda Coach. */
     var goToChatHistory by mutableStateOf(false)
 
@@ -1415,6 +1455,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine()
             }
             sleepPlan()?.let { p -> appendLine("SONNO: debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
+            appendLine("BACKUP: puoi esportare tutti i dati in un file o ripristinarli da uno con [[BACKUP {\"azione\":\"esporta\"}]] o [[BACKUP {\"azione\":\"ripristina\"}]] (la scelta del file e la conferma finale le fa l'utente; le chiavi API non sono incluse).")
             modelCheck?.let { c -> appendLine("ULTIMA VERIFICA DEI MODELLI: " + c.joinToString(", ") { it.label + if (it.available) " ok" else " NON disponibile" }); appendLine() }
             appendLine("DATI DI OGGI:")
             if (m == null) {
@@ -2040,6 +2081,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 true
             }
             "VERIFICA_MODELLI" -> { checkModels(); true }
+            "BACKUP" -> {
+                when (text("azione")?.lowercase()) {
+                    "ripristina" -> restoreRequest = true
+                    else -> backupRequest = true
+                }
+                true
+            }
             "LIMITI_MODELLO" -> {
                 val id = text("modello")?.removePrefix("models/")
                 val m = prefs.models.firstOrNull { it.id == id }
