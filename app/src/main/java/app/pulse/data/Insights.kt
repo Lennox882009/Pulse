@@ -23,6 +23,9 @@ data class InsightInput(
     val weightGoalKg: Double? = null,
     val caffeineLimitMg: Int = 400,
     val loadWarnPct: Int = 50,
+    /** Allenamenti con i pesi da Hevy e catalogo degli esercizi (per i muscoli). */
+    val hevy: List<HevyWorkout> = emptyList(),
+    val templates: Map<String, HevyTemplate> = emptyMap(),
 )
 
 data class InsightResult(val week: List<WeekLine>, val insights: List<Insight>) {
@@ -39,7 +42,7 @@ object Insights {
     private fun List<DailyPoint>.between(a: LocalDate, b: LocalDate) = filter { it.date in a..b }
     private fun avg(v: List<Double>): Double? = v.takeIf { it.isNotEmpty() }?.average()
 
-    fun compute(i: InsightInput): InsightResult = InsightResult(week(i), alerts(i) + correlations(i) + trends(i))
+    fun compute(i: InsightInput): InsightResult = InsightResult(week(i), alerts(i) + correlations(i) + trends(i) + hevyTrends(i))
 
     // ---- Riepilogo settimanale ----
 
@@ -69,6 +72,51 @@ object Insights {
             "Allenamenti", "${wc.size} · ${hm(wc.sumOf { it.minutes }.toDouble())}",
             (wc.size - wp.size).takeIf { it != 0 }?.let { signed(it, "") }, Mood.NEUTRAL,
         )
+        hevyWeeks(i)?.let { (c, p) ->
+            val dv = c.first - p.first
+            out += WeekLine(
+                "Volume pesi", kgText(c.first), if (p.first > 0 && abs(dv) >= 100) (if (dv > 0) "+" else "−") + kgText(abs(dv)) else null, Mood.NEUTRAL,
+            )
+        }
+        return out
+    }
+
+    private fun kgText(v: Double): String = if (v >= 10_000) "%.1f t".format(v / 1000) else "%,.0f kg".format(v)
+
+    private fun hevyIn(i: InsightInput, from: LocalDate, to: LocalDate, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) =
+        i.hevy.filter { java.time.Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() in from..to }
+
+    /** Volume (kg) e serie di questa settimana e della precedente; null se non ci sono dati di Hevy. */
+    private fun hevyWeeks(i: InsightInput): Pair<Pair<Double, Int>, Pair<Double, Int>>? {
+        if (i.hevy.isEmpty()) return null
+        val c = hevyIn(i, i.today.minusDays(6), i.today); val p = hevyIn(i, i.today.minusDays(13), i.today.minusDays(7))
+        if (c.isEmpty() && p.isEmpty()) return null
+        return (c.sumOf { it.volumeKg } to c.sumOf { it.workingSets }) to (p.sumOf { it.volumeKg } to p.sumOf { it.workingSets })
+    }
+
+    private fun hevyLoad(i: InsightInput): Insight? {
+        if (i.loadWarnPct <= 0 || i.hevy.isEmpty()) return null
+        fun vol(back: Int) = i.today.minusDays(back * 7L).let { end -> hevyIn(i, end.minusDays(6), end).sumOf { it.volumeKg } }
+        val cur = vol(0); val base = (1..3).map { vol(it) }.average()
+        if (base <= 0 || cur < 1000.0 || cur / base <= 1 + i.loadWarnPct / 100.0) return null
+        return Insight("hevy-load", InsightKind.ALERT, "Volume dei pesi in forte aumento",
+            "Questa settimana ${kgText(cur)}, +${((cur / base - 1) * 100).roundToInt()}% rispetto alla media delle ultime tre: dai ai muscoli il tempo di recuperare.", Mood.WARN)
+    }
+
+    /** Record personali recenti e muscoli lasciati indietro. */
+    fun hevyTrends(i: InsightInput): List<Insight> {
+        if (i.hevy.isEmpty()) return emptyList()
+        val out = ArrayList<Insight>()
+        val recent = hevyIn(i, i.today.minusDays(13), i.today)
+        val prs = LinkedHashSet<String>()
+        recent.forEach { w -> HevyStats.recordsIn(w, i.hevy).forEach { k -> w.exercises.firstOrNull { HevyStats.key(it) == k }?.title?.let { prs += it } } }
+        if (prs.isNotEmpty()) out += Insight("hevy-pr", InsightKind.TREND, "Nuovi record personali",
+            "Negli ultimi 14 giorni: ${prs.take(3).joinToString(", ")}" + if (prs.size > 3) " e altri ${prs.size - 3}." else ".", Mood.GOOD)
+        val before = HevyStats.muscleSets(hevyIn(i, i.today.minusDays(55), i.today.minusDays(14)), i.templates, i.today.minusDays(55), i.today.minusDays(14))
+        val now = HevyStats.muscleSets(recent, i.templates, i.today.minusDays(13), i.today)
+        val skipped = before.filter { it.value >= 4.0 && (now[it.key] ?: 0.0) < 1.0 && it.key in MuscleRecovery.all }.keys
+        if (recent.isNotEmpty() && skipped.isNotEmpty()) out += Insight("hevy-skipped", InsightKind.TREND, "Muscoli lasciati indietro",
+            skipped.take(3).joinToString(", ") { Hevy.muscleName(it) } + " non vengono allenati da 2 settimane, ma prima li lavoravi con regolarità.", Mood.NEUTRAL)
         return out
     }
 
@@ -110,6 +158,7 @@ object Insights {
             "Frequenza a riposo +${(rhrN - rhrB).roundToInt()} bpm e HRV −${((1 - hrvN / hrvB) * 100).roundToInt()}% rispetto al solito: può essere stanchezza, stress o inizio di malattia.", Mood.WARN)
 
         load(i)?.let { out += it }
+        hevyLoad(i)?.let { out += it }
 
         val wk = i.workouts.filter { it.date in i.today.minusDays(6)..i.today }
         val before = i.workouts.filter { it.date in i.today.minusDays(27)..i.today.minusDays(7) }
