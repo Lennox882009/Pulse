@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.HealthWriter
 import app.pulse.data.Hevy
 import app.pulse.data.HevyRepository
+import app.pulse.data.HevyStats
 import app.pulse.data.HevyTemplate
 import app.pulse.data.HevyWorkout
 import app.pulse.data.Attachment
@@ -1253,6 +1254,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     appendLine("- ${java.time.Instant.ofEpochMilli(w.startMs).atZone(zone).toLocalDate()} ${w.title}: volume ${Hevy.fmtKg(w.volumeKg)} kg, ${w.workingSets} serie. $ex")
                 }
+                val today = java.time.LocalDate.now()
+                val wk = HevyStats.muscleSets(hevyWorkouts, hevyTemplates, today.minusDays(6), today)
+                if (wk.isNotEmpty()) appendLine("Serie per muscolo negli ultimi 7 giorni (secondari a metà): " + wk.entries.sortedByDescending { it.value }.joinToString(", ") { Hevy.muscleName(it.key) + " " + Hevy.fmtKg(it.value) })
+                val top = HevyStats.histories(hevyWorkouts).take(8).mapNotNull { h -> h.bestE1rm?.let { h.title + " " + Hevy.fmtKg(Math.round(it.value * 2) / 2.0) + " kg" } }
+                if (top.isNotEmpty()) appendLine("1RM stimati migliori degli esercizi usati di recente: " + top.joinToString("; "))
                 appendLine("Per sincronizzare subito Hevy usa [[HEVY_SINCRONIZZA {}]] (card di conferma).")
                 appendLine()
             }
