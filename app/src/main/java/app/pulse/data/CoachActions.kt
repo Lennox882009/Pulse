@@ -87,6 +87,7 @@ object CoachActions {
         ActionSpec(
             "OBIETTIVI", "Obiettivi", "Applica",
             listOf(
+                ActionField("adattivi", "Obiettivi di cibo che salgono nei giorni di allenamento (si/no)", numeric = false),
                 ActionField("kcal", "Calorie al giorno"), ActionField("proteine", "Proteine (g)"), ActionField("carboidrati", "Carboidrati (g)"),
                 ActionField("grassi", "Grassi (g)"), ActionField("sonno_ore", "Sonno (ore)"), ActionField("acqua_ml", "Acqua (ml)"),
                 ActionField("caffeina_max_mg", "Caffeina massima (mg)"), ActionField("peso_kg", "Peso obiettivo (kg)"),
@@ -95,7 +96,7 @@ object CoachActions {
             onlyPresent = true,
             summary = { f ->
                 listOfNotNull(
-                    num(f["kcal"])?.let { "$it kcal" }, num(f["proteine"])?.let { "P $it g" }, num(f["carboidrati"])?.let { "C $it g" },
+                    num(f["adattivi"])?.let { "obiettivi adattivi: $it" }, num(f["kcal"])?.let { "$it kcal" }, num(f["proteine"])?.let { "P $it g" }, num(f["carboidrati"])?.let { "C $it g" },
                     num(f["grassi"])?.let { "G $it g" }, num(f["sonno_ore"])?.let { "sonno $it h" }, num(f["acqua_ml"])?.let { "acqua $it ml" },
                     num(f["caffeina_max_mg"])?.let { "caffeina max $it mg" }, num(f["peso_kg"])?.let { "peso $it kg" },
                     num(f["carico_max_aumento_pct"])?.let { "avviso carico +$it%" },

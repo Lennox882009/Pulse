@@ -124,6 +124,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("proteinGoal", 150)
         set(v) = sp.edit().putInt("proteinGoal", v).apply()
 
+    /** Nei giorni di allenamento gli obiettivi di cibo salgono (calorie, carboidrati, proteine). */
+    var adaptiveGoals: Boolean
+        get() = sp.getBoolean("adaptiveGoals", true)
+        set(v) = sp.edit().putBoolean("adaptiveGoals", v).apply()
+
     var carbsGoal: Int
         get() = sp.getInt("carbsGoal", 250)
         set(v) = sp.edit().putInt("carbsGoal", v).apply()

@@ -306,6 +306,9 @@ private fun GoalsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             GoalRow("Carboidrati", carb, "g", num) { carb = it.filter(Char::isDigit).take(4); carb.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.carbsGoal = v; saved() } }
             CategoryDivider()
             GoalRow("Grassi", fat, "g", num) { fat = it.filter(Char::isDigit).take(4); fat.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.fatGoal = v; saved() } }
+            CategoryDivider()
+            var adaptive by remember { mutableStateOf(p.adaptiveGoals) }
+            NotifSwitchRow("Seguono l'allenamento", "Nei giorni in cui ti alleni calorie, carboidrati e proteine salgono (60 % delle calorie bruciate, +15 g di proteine con i pesi)", adaptive) { adaptive = it; p.adaptiveGoals = it; saved() }
         }
         Spacer(Modifier.height(4.dp))
         Text("SALUTE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
