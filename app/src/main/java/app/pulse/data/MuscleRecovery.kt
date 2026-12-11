@@ -104,6 +104,23 @@ object MuscleRecovery {
         return MuscleLoad(startMs, endMs, label, weights.mapValues { it.value * eff })
     }
 
+    /** Unisce pesi di Hevy e altri sport negli ultimi 8 giorni; restituisce anche gli allenamenti a cui chiedere i muscoli. */
+    fun build(
+        hevy: List<HevyWorkout>, templates: Map<String, HevyTemplate>, others: List<WorkoutItem>,
+        overrides: Map<String, List<String>>, hidden: Set<String>, now: Long, recovery: Int?,
+    ): Pair<BodyReport, List<WorkoutItem>> {
+        val from = now - 8 * 24 * 3_600_000L
+        val loads = ArrayList<MuscleLoad>()
+        hevy.filter { it.startMs >= from }.forEach { w -> loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates)) }
+        val pending = ArrayList<WorkoutItem>()
+        others.filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in hidden && it.start.toEpochMilli() >= from }.forEach { w ->
+            val l = loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, overrides[w.id])
+            if (l != null) loads += l
+            else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
+        }
+        return compute(loads, now, recovery) to pending
+    }
+
     fun compute(loads: List<MuscleLoad>, nowMs: Long, recovery: Int?): BodyReport {
         val factor = readinessFactor(recovery)
         val weekAgo = nowMs - 7 * 24 * 3_600_000L
