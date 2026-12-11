@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.Hevy
 import app.pulse.data.HevyExercise
+import app.pulse.data.HevyStats
 import app.pulse.data.HevyWorkout
 import app.pulse.data.WorkoutItem
 import java.time.Instant
@@ -94,7 +95,8 @@ fun HevyWorkoutDetail(vm: MainViewModel, w: WorkoutItem) {
         }
         if (h.description.isNotBlank()) Text(h.description, color = C.dim, fontSize = 13.sp)
         MuscleBars(h, vm)
-        h.exercises.forEach { e -> ExerciseCard(e, vm.hevyTemplates[e.templateId]?.let { t -> (listOf(t.primary) + t.secondary).filter { it.isNotBlank() }.joinToString(" · ") { Hevy.muscleName(it) } }.orEmpty()) }
+        val records = HevyStats.recordsIn(h, vm.hevyWorkouts)
+        h.exercises.forEach { e -> ExerciseCard(e, HevyStats.key(e) in records, vm.hevyTemplates[e.templateId]?.let { t -> (listOf(t.primary) + t.secondary).filter { it.isNotBlank() }.joinToString(" · ") { Hevy.muscleName(it) } }.orEmpty()) }
     }
 }
 
@@ -133,9 +135,10 @@ private fun MuscleBars(h: HevyWorkout, vm: MainViewModel) {
 }
 
 @Composable
-private fun ExerciseCard(e: HevyExercise, muscles: String) {
+private fun ExerciseCard(e: HevyExercise, record: Boolean, muscles: String) {
     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(e.title, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (record) Text("Nuovo record personale", color = C.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         if (muscles.isNotBlank()) Text(muscles, color = C.dim, fontSize = 12.sp)
         if (e.supersetId != null) Text("Superset ${e.supersetId + 1}", color = C.accent, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
