@@ -590,7 +590,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 weights = weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() },
                 caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
                 weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg,
-                loadWarnPct = prefs.loadWarnPct,
+                loadWarnPct = prefs.loadWarnPct, hevy = hevyWorkouts, templates = hevyTemplates,
             ),
         )
     }
