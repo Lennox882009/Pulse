@@ -47,7 +47,7 @@ object HealthSyncScheduler {
 
     suspend fun ensureScheduled(context: Context) {
         val prefs = Prefs(context)
-        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning || prefs.hevyKey.isNotBlank()
+        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning || (prefs.calendarAuto && prefs.calendarEnabled) || prefs.hevyKey.isNotBlank()
         val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
         val hcBackground = client != null && runCatching {
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
@@ -122,6 +122,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         }
 
         runCatching { PulseWidget().updateAll(applicationContext) }
+        runCatching { app.pulse.notif.CalendarAuto.run(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkWorkouts(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkAdvice(applicationContext, metrics.workouts, metrics.recovery, metrics.sleep?.asleepMin) }
         runCatching { app.pulse.notif.Notifier.checkBedtime(applicationContext, metrics.sleep?.end) }

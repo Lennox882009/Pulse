@@ -279,6 +279,21 @@ object CoachActions {
             doneText = "Routine creata ✓",
         ),
         ActionSpec(
+            "CALENDARIO_ALLENAMENTI", "Allenamenti dal calendario", "Applica",
+            listOf(
+                ActionField("auto", "Registra da solo gli allenamenti del calendario (si/no)", numeric = false),
+                ActionField("parole", "Parole chiave nel titolo, separate da virgola (vuoto = elenco di base)", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f ->
+                listOfNotNull(
+                    num(f["auto"])?.let { "registrazione automatica: $it" },
+                    num(f["parole"])?.let { "parole: $it" },
+                ).joinToString(" · ")
+            },
+            doneText = "Impostazioni del calendario aggiornate ✓",
+        ),
+        ActionSpec(
             "REPORT_MESE", "Report mensile", "Crea",
             listOf(ActionField("mese", "Mese (scorso, corrente)", numeric = false)),
             onlyPresent = false,

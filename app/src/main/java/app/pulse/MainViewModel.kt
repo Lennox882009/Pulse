@@ -1035,6 +1035,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
     }
 
+    fun setCalendarAuto(auto: Boolean? = null, keywords: String? = null) {
+        auto?.let { prefs.calendarAuto = it }
+        keywords?.let { prefs.calendarKeywords = it }
+        settingsRev++
+        viewModelScope.launch { runCatching { HealthSyncScheduler.ensureScheduled(appContext) } }
+    }
+
     fun setCalendar(enabled: Boolean) {
         prefs.calendarEnabled = enabled
         settingsRev++
@@ -1487,6 +1494,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine()
             }
             sleepPlan()?.let { p -> appendLine("SONNO: debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
+            appendLine("ALLENAMENTI DAL CALENDARIO: Pulse registra da solo gli eventi del calendario con una parola chiave nel titolo (palestra, basket, corsa…) quando finiscono e avvisa con Annulla. Per accendere/spegnere o cambiare le parole: [[CALENDARIO_ALLENAMENTI {\"auto\":\"si\",\"parole\":\"palestra, basket, corsa\"}]]. La pagina Calendario si apre dall'icona in alto a sinistra.")
             appendLine("REPORT MENSILE: crea un PDF da condividere con trend, record e confronti col mese prima: [[REPORT_MESE {\"mese\":\"scorso\"}]] oppure \"corrente\".")
             appendLine("BACKUP: puoi esportare tutti i dati in un file o ripristinarli da uno con [[BACKUP {\"azione\":\"esporta\"}]] o [[BACKUP {\"azione\":\"ripristina\"}]] (la scelta del file e la conferma finale le fa l'utente; le chiavi API non sono incluse).")
             modelCheck?.let { c -> appendLine("ULTIMA VERIFICA DEI MODELLI: " + c.joinToString(", ") { it.label + if (it.available) " ok" else " NON disponibile" }); appendLine() }
@@ -2128,6 +2136,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     true
                 }
+            }
+            "CALENDARIO_ALLENAMENTI" -> {
+                val a = text("auto")?.lowercase()?.let { it == "si" || it == "sì" || it == "true" }
+                val w = text("parole")
+                if (a == null && w == null) false else { setCalendarAuto(a, w); true }
             }
             "REPORT_MESE" -> {
                 val now = java.time.YearMonth.now()

@@ -228,6 +228,16 @@ class Prefs(context: Context) {
         get() = sp.getString("accentKey", "indigo") ?: "indigo"
         set(v) = sp.edit().putString("accentKey", v).apply()
 
+    /** Registra da solo gli allenamenti trovati nel calendario quando finiscono. */
+    var calendarAuto: Boolean
+        get() = sp.getBoolean("calendarAuto", true)
+        set(v) = sp.edit().putBoolean("calendarAuto", v).apply()
+
+    /** Parole che nel titolo di un evento lo fanno riconoscere come allenamento (vuoto = elenco di base). */
+    var calendarKeywords: String
+        get() = sp.getString("calendarKeywords", "") ?: ""
+        set(v) = sp.edit().putString("calendarKeywords", v).apply()
+
     var calendarEnabled: Boolean
         get() = sp.getBoolean("calendarEnabled", false)
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()

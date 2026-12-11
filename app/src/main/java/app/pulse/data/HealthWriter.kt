@@ -119,6 +119,11 @@ class HealthWriter(private val context: Context) {
         return true
     }
 
+    /** Toglie un allenamento scritto da Pulse partendo dall'identificatore che ha restituito [writeWorkout]. */
+    suspend fun deleteWorkoutByClientId(clientId: String) {
+        client.deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(clientId))
+    }
+
     /** Toglie da Health Connect tutto ciò che Pulse ha scritto (Health Connect cancella solo i dati della stessa app). */
     suspend fun deleteEverything() {
         val all = androidx.health.connect.client.time.TimeRangeFilter.before(Instant.now().plusSeconds(86_400L * 366))

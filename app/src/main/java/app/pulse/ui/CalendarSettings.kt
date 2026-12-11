@@ -154,3 +154,26 @@ private fun FormatSheet(vm: MainViewModel, original: WorkoutFormat?, onDismiss: 
         }
     }
 }
+
+/** Registrazione automatica degli allenamenti trovati nel calendario. */
+@Composable
+fun CalendarAutoSection(vm: MainViewModel) {
+    val p = vm.prefs
+    var on by remember { mutableStateOf(p.calendarAuto) }
+    var words by remember { mutableStateOf(p.calendarKeywords) }
+    SectionTitle("Allenamenti dal calendario")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("Registrali da soli quando finiscono", color = C.text, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; vm.setCalendarAuto(auto = it) })
+    }
+    Text(
+        "Un evento con una di queste parole nel titolo diventa un allenamento (tipo, ora e durata dall'evento; battito e calorie dal Fitbit se ci sono) e ti arriva una notifica con Annulla. Se il Fitbit ha già registrato la sessione, non la duplico.",
+        color = C.dim, fontSize = 12.sp,
+    )
+    GlassField(
+        words, { words = it; vm.setCalendarAuto(keywords = it) }, Modifier.fillMaxWidth().padding(top = 8.dp),
+        label = { Text("Parole chiave (separate da virgola)") },
+        placeholder = { Text(app.pulse.data.CalendarWorkouts.defaultKeywords.joinToString(", ")) },
+    )
+    Text("Lascia vuoto per usare l'elenco di base qui sopra.", color = C.dim, fontSize = 12.sp)
+}
