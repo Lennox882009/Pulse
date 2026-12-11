@@ -39,9 +39,11 @@ object LimitsImport {
         val changes = LinkedHashMap<String, LimitChange>(); val unknown = ArrayList<String>()
         for (i in 0 until arr.length()) {
             val o: JSONObject = arr.optJSONObject(i) ?: continue
-            val name = o.optString("modello").trim().ifBlank { continue }
+            val name = o.optString("modello").trim()
+            if (name.isBlank()) continue
             val n = norm(name)
-            val m = models.firstOrNull { norm(it.id) == n || norm(it.label) == n } ?: run { unknown += name; null } ?: continue
+            val m = models.firstOrNull { norm(it.id) == n || norm(it.label) == n }
+            if (m == null) { unknown += name; continue }
             val limits = ModelLimits(count(o.opt("rpm")), count(o.opt("tpm")), count(o.opt("rpd")))
             if (limits.rpm == 0 && limits.tpm == 0 && limits.rpd == 0) continue
             if (limits != m.limits) changes[m.id] = LimitChange(m.id, m.label, m.limits, limits)
