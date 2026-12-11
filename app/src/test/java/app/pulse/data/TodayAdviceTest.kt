@@ -28,10 +28,11 @@ class TodayAdviceTest {
         assertTrue(a.text.contains("Muscoli pronti"))
     }
 
-    @Test fun tiredMusclesAndShortSleepAreMentioned() {
+    @Test fun tiredMusclesAreSkippedAndShortSleepIsMentioned() {
         val r = report(MuscleLoad(now - 2 * h, now - h, "Gambe", MuscleRecovery.groups.getValue("Gambe").associateWith { 8.0 }))
         val a = TodayAdvice.compute(55, 300, r, false)!!
-        assertTrue(a.text.contains("ancora in recupero"))
+        assertTrue(a.text.contains("Muscoli pronti"))
+        assertTrue(!a.text.contains("quadricipiti"))
         assertTrue(a.text.contains("dormito poco"))
     }
 }
