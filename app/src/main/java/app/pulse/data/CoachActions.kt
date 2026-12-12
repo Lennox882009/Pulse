@@ -328,6 +328,37 @@ object CoachActions {
             doneText = "Calendario scelto ✓",
         ),
         ActionSpec(
+            "APRI_CALENDARIO", "Calendario allenamenti", "Apri",
+            listOf(ActionField("mese", "Mese (AAAA-MM)", numeric = false), ActionField("giorno", "Giorno (AAAA-MM-GG)", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Apri il calendario degli allenamenti" + (f["giorno"] ?: f["mese"])?.let { " ($it)" }.orEmpty() },
+            doneText = "Calendario aperto ✓",
+        ),
+        ActionSpec(
+            "TIPO_ALLENAMENTO", "Tipo di allenamento", "Salva",
+            listOf(
+                ActionField("azione", "Azione (salva o elimina)", numeric = false), ActionField("nome", "Nome (es. Dr2)", numeric = false),
+                ActionField("sport", "Sport (es. Basket)", numeric = false),
+                ActionField("parole", "Parole nel titolo che lo richiamano (separate da virgola)", numeric = false), ActionField("colore", "Colore", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f ->
+                if (f["azione"]?.lowercase() == "elimina") "Elimina il tipo: ${f["nome"] ?: "?"}"
+                else listOfNotNull(f["sport"], f["nome"], num(f["parole"])?.let { "parole: $it" }, num(f["colore"])).joinToString(" · ")
+            },
+            doneText = "Tipo salvato ✓",
+        ),
+        ActionSpec(
+            "ASSEGNA_TIPO", "Assegna un tipo", "Assegna",
+            listOf(
+                ActionField("tipo", "Tipo", numeric = false), ActionField("data", "Giorno (AAAA-MM-GG)", numeric = false),
+                ActionField("titolo", "Parte del titolo (facoltativo)", numeric = false),
+            ),
+            onlyPresent = false,
+            summary = { f -> "${f["tipo"] ?: "?"} agli allenamenti del ${f["data"] ?: "?"}" + (f["titolo"]?.let { " (titolo con “$it”)" } ?: "") },
+            doneText = "Tipo assegnato ✓",
+        ),
+        ActionSpec(
             "FORMATO_ALLENAMENTO", "Formato di allenamento", "Salva",
             listOf(
                 ActionField("azione", "Azione (salva o elimina)", numeric = false), ActionField("nome", "Nome", numeric = false),

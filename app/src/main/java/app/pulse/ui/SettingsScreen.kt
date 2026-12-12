@@ -106,7 +106,7 @@ fun SettingsScreen(
         "usage" -> UsagePage(vm, onOpen)
         "limits" -> LimitsPage(vm)
         "calendar" -> CalendarPage(vm, onRequestCalendarPermission)
-        "links" -> PageColumn { HevySettings(vm); ReportSettings(vm); BackupSettings(vm); SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions, onRequestWritePermissions) }
+        "links" -> PageColumn { KindsSettings(vm); HevySettings(vm); ReportSettings(vm); BackupSettings(vm); SectionTitle("Aspetto"); LookContent(vm); DataContent(vm, onRequestBackgroundPermission, onRequestHistoryPermission, onRequestHealthPermissions, onRequestWritePermissions) }
         else -> SettingsHome(vm, onOpen)
     }
 }
@@ -414,6 +414,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             NotifSwitchRow("Consiglio per oggi", "Al mattino: cosa allenare in base a recupero, sonno e muscoli", p.notifyAdvice) { vm.setNotifications(advice = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Ora di andare a letto", "La sera: a che ora spegnere per dormire quanto ti serve", p.notifyBedtime) { vm.setNotifications(bedtime = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
+            NotifSwitchRow("Che allenamento era?", "Quando non capisco il tipo di una sessione (poi scegli nell'app)", p.notifyKinds) { vm.setKindNotify(it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
