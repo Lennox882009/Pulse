@@ -185,6 +185,63 @@ object Notifier {
         sp.edit().putStringSet("kindAsked", asked.toList().takeLast(100).toSet()).apply()
     }
 
+    private const val VERIFY_ID = 7004
+    private const val DIARY_ID = 7005
+
+    /**
+     * Salute: a fine periodo un malanno passa "in verifica" e una notifica semplice (senza pulsanti) apre la sezione Malanni;
+     * se l'utente non risponde si ripete ogni [Prefs.verifyHours] ore. Il malanno non si chiude mai da solo.
+     * In più, una volta al giorno, il promemoria del diario del dolore. Nelle ore di silenzio non arriva nulla.
+     */
+    suspend fun checkHealth(context: Context) {
+        val prefs = Prefs(context)
+        val repo = app.pulse.data.HealthIssueRepository(context)
+        val today = java.time.LocalDate.now()
+        val now = System.currentTimeMillis()
+        // Lo stato cambia anche se non si può notificare.
+        var issues = repo.all()
+        app.pulse.data.HealthRules.toVerify(issues, today).forEach { repo.save(it.copy(status = app.pulse.data.IssueStatus.PENDING, updatedAt = now)) }
+        issues = repo.all()
+        if (issues.none { it.status != app.pulse.data.IssueStatus.CLOSED } || !canNotify(context) || quiet(prefs)) return
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        val open = PendingIntent.getActivity(
+            context, 7004, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_HEALTH, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val nm = context.getSystemService(NotificationManager::class.java)
+
+        val pending = issues.filter { it.status == app.pulse.data.IssueStatus.PENDING }
+        if (prefs.notifyHealthVerify && app.pulse.data.HealthRules.shouldRemindVerify(pending, sp.getLong("verifyLast", 0L), now, prefs.verifyHours)) {
+            ensureChannel(context)
+            val names = pending.joinToString(", ") { it.title }
+            val n = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(if (pending.size == 1) "Come va ${pending[0].title}?" else "Come vanno i tuoi malanni?")
+                .setContentText("Il periodo previsto è finito ($names): apri Pulse per dire se sei guarito o servono altri giorni.")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("Il periodo previsto è finito ($names): apri Pulse per dire se sei guarito o servono altri giorni."))
+                .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build()
+            runCatching { nm.notify(VERIFY_ID, n) }
+            sp.edit().putLong("verifyLast", now).apply()
+        }
+
+        if (prefs.notifyHealthDiary) {
+            val logged = mutableSetOf<Long>()
+            for (i in issues) if (repo.logsOf(i.id).any { it.date == today.toString() }) logged += i.id
+            val targets = app.pulse.data.HealthRules.diaryTargets(issues, logged, nowMinute(), prefs.diaryMinute, sp.getString("diaryLast", null), today)
+            if (targets.isNotEmpty()) {
+                ensureChannel(context)
+                val names = targets.joinToString(", ") { it.title }
+                val n = NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("Com'è oggi il dolore?")
+                    .setContentText("$names: segna come va nel diario.")
+                    .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build()
+                runCatching { nm.notify(DIARY_ID, n) }
+                sp.edit().putString("diaryLast", today.toString()).apply()
+            }
+        }
+    }
+
     private const val NUDGE_ID = 7002
     private const val NUDGE_CHANNEL = "pulse-nudge"
     private const val NUDGE_FIRST_MIN = 17 * 60 + 30

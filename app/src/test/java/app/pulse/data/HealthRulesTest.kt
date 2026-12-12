@@ -104,3 +104,37 @@ class HealthRulesActionsTest {
         assertEquals(emptyList<String>(), HealthRules.parseZones("boh", ids, name))
     }
 }
+
+class HealthRemindersTest {
+    private val today = LocalDate.of(2026, 12, 14)
+    private fun issue(id: Long, status: String = IssueStatus.ACTIVE, start: String = "2026-12-10", days: Int = 10) = HealthIssue(
+        id = id, type = IssueType.INJURY, title = "M$id", severity = 3, startDate = start, plannedDays = days, status = status, createdAt = 0, updatedAt = 0,
+    )
+
+    @Test fun onlyExpiredActiveIssuesGoToVerification() {
+        val a = issue(1, days = 10)            // finisce il 20
+        val b = issue(2, days = 3)             // finito il 13
+        val c = issue(3, IssueStatus.PENDING, days = 3)
+        val d = issue(4, IssueStatus.CLOSED, days = 3)
+        assertEquals(listOf(2L), HealthRules.toVerify(listOf(a, b, c, d), today).map { it.id })
+    }
+
+    @Test fun verificationRepeatsEveryInterval() {
+        val p = listOf(issue(1, IssueStatus.PENDING))
+        val h = 3_600_000L
+        assertEquals(true, HealthRules.shouldRemindVerify(p, 0L, 2 * h, 2))
+        assertEquals(false, HealthRules.shouldRemindVerify(p, 0L, 2 * h - 1, 2))
+        assertEquals(false, HealthRules.shouldRemindVerify(emptyList(), 0L, 10 * h, 2))
+    }
+
+    @Test fun diaryAsksOncePerDayAfterTheChosenTime() {
+        val open = listOf(issue(1), issue(2), issue(3, IssueStatus.CLOSED))
+        // prima dell'ora scelta: niente
+        assertEquals(emptyList<Long>(), HealthRules.diaryTargets(open, emptySet(), 19 * 60, 20 * 60, null, today).map { it.id })
+        // dopo l'ora: i malanni aperti senza voce oggi
+        assertEquals(listOf(1L, 2L), HealthRules.diaryTargets(open, emptySet(), 20 * 60 + 5, 20 * 60, null, today).map { it.id })
+        assertEquals(listOf(2L), HealthRules.diaryTargets(open, setOf(1L), 21 * 60, 20 * 60, null, today).map { it.id })
+        // già mandato oggi: niente
+        assertEquals(emptyList<Long>(), HealthRules.diaryTargets(open, emptySet(), 21 * 60, 20 * 60, today.toString(), today).map { it.id })
+    }
+}

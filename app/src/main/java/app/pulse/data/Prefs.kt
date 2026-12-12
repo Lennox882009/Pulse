@@ -251,6 +251,23 @@ class Prefs(context: Context) {
         get() = WorkoutKinds.assignFromJson(sp.getString("kindAssign", null))
         set(v) = sp.edit().putString("kindAssign", WorkoutKinds.assignToJson(v)).apply()
 
+    var notifyHealthDiary: Boolean
+        get() = sp.getBoolean("notifyHealthDiary", true)
+        set(v) = sp.edit().putBoolean("notifyHealthDiary", v).apply()
+
+    var diaryMinute: Int
+        get() = sp.getInt("diaryMinute", 20 * 60)
+        set(v) = sp.edit().putInt("diaryMinute", v.coerceIn(0, 1439)).apply()
+
+    var notifyHealthVerify: Boolean
+        get() = sp.getBoolean("notifyHealthVerify", true)
+        set(v) = sp.edit().putBoolean("notifyHealthVerify", v).apply()
+
+    /** Ogni quante ore si ripete la notifica di verifica (1–12). */
+    var verifyHours: Int
+        get() = sp.getInt("verifyHours", 2)
+        set(v) = sp.edit().putInt("verifyHours", v.coerceIn(1, 12)).apply()
+
     var notifyKinds: Boolean
         get() = sp.getBoolean("notifyKinds", true)
         set(v) = sp.edit().putBoolean("notifyKinds", v).apply()

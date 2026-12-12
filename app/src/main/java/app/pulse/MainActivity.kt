@@ -77,12 +77,16 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** La notifica del riepilogo settimanale apre direttamente la pagina Insight. */
         const val EXTRA_OPEN_INSIGHTS = "open_insights"
+
+        /** Le notifiche di Salute aprono la sezione Malanni. */
+        const val EXTRA_OPEN_HEALTH = "open_health"
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false)) vm.openInsights = true
+        if (intent.getBooleanExtra(EXTRA_OPEN_HEALTH, false)) vm.healthRequest = 1
     }
 
     private val vm: MainViewModel by viewModels()
@@ -95,6 +99,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false) == true) vm.openInsights = true
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_HEALTH, false) == true) vm.healthRequest = 1
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
