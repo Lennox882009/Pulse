@@ -167,6 +167,8 @@ private fun summaryLine(r: BodyReport): String {
 fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
     val (report, pending) = vm.bodyData(live)
     var sel by remember { mutableStateOf<String?>(null) }
+    var openWorkout by remember { mutableStateOf<WorkoutItem?>(null) }
+    openWorkout?.let { w -> WorkoutDetailSheet(vm, w) { openWorkout = null } }
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxH = (maxWidth - 32.dp - 12.dp).coerceIn(200.dp, 380.dp)
@@ -224,11 +226,16 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                             DataList {
                                 DataRow("Stato", MuscleRecovery.statusText(s))
                                 RowDivider()
-                                if (s.recoveryBonusH > 0) {
-                                    DataRow("Sessioni di recupero", "−${s.recoveryBonusH} h", "${s.recoverySessions} " + (if (s.recoverySessions == 1) "sessione" else "sessioni") + " dopo l'ultimo lavoro")
+                                s.lastRecovery?.let { r ->
+                                    DataRow("Sessione di recupero", r.type + " · " + r.durationMin + " min", "solo informativa: non cambia lo stato del muscolo")
                                     RowDivider()
                                 }
-                                DataRow("Ultimo lavoro", s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--")
+                                val lastW = s.lastId?.let { id -> vm.allWorkouts(live).firstOrNull { it.id == id } }
+                                DataRow(
+                                    "Ultimo lavoro",
+                                    s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--",
+                                    onClick = lastW?.let { w -> { openWorkout = w } },
+                                )
                                 RowDivider()
                                 DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
                             }

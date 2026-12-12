@@ -5,7 +5,7 @@ import org.json.JSONObject
 import kotlin.math.ceil
 
 /** Un allenamento visto dai muscoli: quante "serie efficaci" ha dato a ciascun gruppo (principale 1, secondari 0,5). */
-data class MuscleLoad(val startMs: Long, val endMs: Long, val label: String, val sets: Map<String, Double>)
+data class MuscleLoad(val startMs: Long, val endMs: Long, val label: String, val sets: Map<String, Double>, val workoutId: String? = null)
 
 data class MuscleState(
     val muscle: String,
@@ -15,14 +15,17 @@ data class MuscleState(
     val lastMs: Long?,
     val lastLabel: String,
     val weeklySets: Double,
+    /** Id dell'ultimo allenamento che ha lavorato il muscolo (per aprirne il dettaglio). */
+    val lastId: String? = null,
     /** Zona ferma per un infortunio in corso: non si consiglia di allenarla. */
     val blocked: Boolean = false,
     /** Titoli degli infortuni che la bloccano. */
     val injuries: List<String> = emptyList(),
-    /** Ore di recupero guadagnate con sessioni di stretching, massaggio e simili. */
-    val recoveryBonusH: Int = 0,
-    /** Sessioni di recupero che hanno agito su questo muscolo dopo l'ultimo lavoro. */
-    val recoverySessions: Int = 0,
+    /**
+     * Ultima sessione di recupero dopo l'ultimo lavoro. Solo informativa: non cambia lo stato del muscolo,
+     * perché gli studi non mostrano un effetto affidabile sul tempo di recupero muscolare.
+     */
+    val lastRecovery: RecoverySession? = null,
 )
 
 /** Cosa ha già fatto e cosa conviene fare, calcolato dai carichi e dalla prontezza del giorno. */
@@ -121,21 +124,15 @@ object MuscleRecovery {
     ): Pair<BodyReport, List<WorkoutItem>> {
         val from = now - 8 * 24 * 3_600_000L
         val loads = ArrayList<MuscleLoad>()
-        hevy.filter { it.startMs >= from }.forEach { w -> loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates)) }
+        hevy.filter { it.startMs >= from }.forEach { w -> loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates), HevyRepository.PREFIX + w.id) }
         val pending = ArrayList<WorkoutItem>()
         others.filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in hidden && it.start.toEpochMilli() >= from }.forEach { w ->
-            val l = loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, overrides[w.id])
+            val l = loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, overrides[w.id])?.copy(workoutId = w.id)
             if (l != null) loads += l
             else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
         }
         return compute(loads, now, recovery, blocked, sessions) to pending
     }
-
-    /** Ore di recupero che una sessione dà ai muscoli coinvolti: fino a 6 h per sessione da almeno 60 minuti. */
-    const val SESSION_MAX_BONUS_H = 6.0
-    const val BONUS_CAP_H = 12.0
-
-    fun sessionBonusH(s: RecoverySession): Double = (s.durationMin / 60.0).coerceIn(0.0, 1.0) * SESSION_MAX_BONUS_H
 
     /** Muscoli a cui vale una sessione (zone vuote = tutto il corpo). */
     fun sessionMuscles(s: RecoverySession): Set<String> = s.zones.split(',').map { it.trim() }.filter { it in all }.toSet().ifEmpty { all.toSet() }
@@ -154,23 +151,22 @@ object MuscleRecovery {
         val factor = readinessFactor(recovery)
         val weekAgo = nowMs - 7 * 24 * 3_600_000L
         val states = all.associateWith { m ->
-            var rest = 1.0; var left = 0.0; var last: MuscleLoad? = null; var weekly = 0.0; var bonusH = 0.0; var nSessions = 0
+            var rest = 1.0; var left = 0.0; var last: MuscleLoad? = null; var weekly = 0.0
             loads.forEach { l ->
                 val s = l.sets[m] ?: return@forEach
                 if (s <= 0.0) return@forEach
                 if (l.endMs >= weekAgo) weekly += s
                 if (last == null || l.endMs > last!!.endMs) last = l
-                val after = sessions.filter { r -> r.startMs >= l.endMs && r.startMs <= nowMs && m in sessionMuscles(r) }
-                val bonus = after.sumOf { sessionBonusH(it) }.coerceAtMost(BONUS_CAP_H)
-                if (bonus > bonusH) { bonusH = bonus; nSessions = after.size }
-                val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0) + bonus
+                val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0)
                 val needed = baseHours(m) * (0.6 + s / 10.0).coerceIn(0.6, 1.6) * factor
                 rest *= 1.0 - (1.0 - hours / needed).coerceIn(0.0, 1.0)
                 left = maxOf(left, needed - hours)
             }
+            val lastEnd = last?.endMs
+            val rec = if (lastEnd == null) null else sessions.filter { r -> r.startMs >= lastEnd && r.startMs <= nowMs && m in sessionMuscles(r) }.maxByOrNull { it.startMs }
             MuscleState(
-                m, 1.0 - rest, ceil(left.coerceAtLeast(0.0)).toInt(), last?.endMs, last?.label.orEmpty(), weekly,
-                blocked = m in blocked, injuries = blocked[m].orEmpty(), recoveryBonusH = Math.round(bonusH).toInt(), recoverySessions = nSessions,
+                m, 1.0 - rest, ceil(left.coerceAtLeast(0.0)).toInt(), lastEnd, last?.label.orEmpty(), weekly, last?.workoutId,
+                blocked = m in blocked, injuries = blocked[m].orEmpty(), lastRecovery = rec,
             )
         }
         val list = states.values

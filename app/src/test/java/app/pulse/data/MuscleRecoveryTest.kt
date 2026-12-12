@@ -68,24 +68,24 @@ class MuscleHealthTest {
         assertTrue(MuscleRecovery.statusText(r.states.getValue("quadriceps")).startsWith("Bloccato"))
     }
 
-    @Test fun recoverySessionLowersFatigueOnlyOnItsZones() {
-        val plain = MuscleRecovery.compute(listOf(load.copy(sets = mapOf("quadriceps" to 6.0, "chest" to 6.0))), now, 50)
-        val withSession = MuscleRecovery.compute(listOf(load.copy(sets = mapOf("quadriceps" to 6.0, "chest" to 6.0))), now, 50, sessions = listOf(session(2, 60, "quadriceps")))
-        assertTrue(withSession.states.getValue("quadriceps").fatigue < plain.states.getValue("quadriceps").fatigue)
-        assertEquals(plain.states.getValue("chest").fatigue, withSession.states.getValue("chest").fatigue, 0.0)
-        assertEquals(6, withSession.states.getValue("quadriceps").recoveryBonusH)
-        assertEquals(1, withSession.states.getValue("quadriceps").recoverySessions)
+    @Test fun recoverySessionIsInformativeAndDoesNotChangeFatigue() {
+        val l = load.copy(sets = mapOf("quadriceps" to 6.0, "chest" to 6.0))
+        val plain = MuscleRecovery.compute(listOf(l), now, 50)
+        val withSession = MuscleRecovery.compute(listOf(l), now, 50, sessions = listOf(session(2, 60, "quadriceps")))
+        assertEquals(plain.states.getValue("quadriceps").fatigue, withSession.states.getValue("quadriceps").fatigue, 0.0)
+        assertEquals(plain.states.getValue("quadriceps").hoursLeft, withSession.states.getValue("quadriceps").hoursLeft)
+        assertNotNull(withSession.states.getValue("quadriceps").lastRecovery)
+        assertNull(withSession.states.getValue("chest").lastRecovery)
     }
 
-    @Test fun sessionWithoutZonesCoversTheWholeBodyAndBonusIsCapped() {
-        val many = (1L..5L).map { session(it, 90) }
-        val r = MuscleRecovery.compute(listOf(load), now, 50, sessions = many)
-        assertEquals(12, r.states.getValue("quadriceps").recoveryBonusH)
-    }
-
-    @Test fun sessionBeforeTheWorkoutDoesNothing() {
+    @Test fun sessionBeforeTheWorkoutIsNotShown() {
         val r = MuscleRecovery.compute(listOf(load), now, 50, sessions = listOf(session(40, 60)))
-        assertEquals(0, r.states.getValue("quadriceps").recoveryBonusH)
+        assertNull(r.states.getValue("quadriceps").lastRecovery)
+    }
+
+    @Test fun lastWorkoutIdIsKept() {
+        val r = MuscleRecovery.compute(listOf(load.copy(workoutId = "w1")), now, 50)
+        assertEquals("w1", r.states.getValue("quadriceps").lastId)
     }
 
     @Test fun onlyActiveInjuriesBlockTheirZones() {

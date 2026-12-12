@@ -123,48 +123,52 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
             }
             if (explore) WorkoutHistory(vm) { explore = false }
             if (add) AddWorkoutSheet(vm, onRequestWrite) { add = false }
-            open?.let { w ->
-                DetailSheet({ open = null }) {
-                    SheetHeader(
-                        w.title, "%.1f".format(w.strain), C.strain,
-                        "sforzo su 21 · ${fmt.format(w.start)}" +
-                            if (kotlin.math.abs(w.standardStrain - w.strain) >= 0.05) " · standard ${"%.1f".format(w.standardStrain)}" else "",
-                    )
-                    AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "workout-${w.id}", height = 8.dp)
-                    androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-                    DataList {
-                        DataRow("Durata", fmtMin(minutesOf(w)))
-                        RowDivider()
-                        DataRow("FC media", w.avgHr?.let { "$it bpm" } ?: "--")
-                        RowDivider()
-                        DataRow("FC massima", w.maxHr?.let { "$it bpm" } ?: "--")
-                        RowDivider()
-                        DataRow("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
-                    }
-                    if (w.id.startsWith("hevy-")) HevyWorkoutDetail(vm, w)
-                    KindPicker(vm, w)
-                    WorkoutExtras(vm, w)
-                    if (vm.isOwnWorkout(w)) OwnWorkoutTools(vm, w) { open = null }
-                    var note by remember(w.id) { mutableStateOf(vm.workoutRating(w.id)?.note.orEmpty()) }
-                    val given = vm.workoutRating(w.id)
-                    Text("Com'è andata?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-                    RatingButtons(given?.rating) { vm.rateWorkout(w, it, note) }
-                    Text(
-                        if (given != null) "Fatica: ${effortWord(given.rating)}. Il voto aiuta Pulse a tararsi su di te."
-                        else "Da 1 (molto facile) a 5 (sforzo massimo). Facoltativo: serve a calibrare lo sforzo su di te.",
-                        color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
-                    )
-                    if (given != null) {
-                        GlassField(note, { note = it }, Modifier.padding(top = 8.dp), label = { Text("Nota (facoltativa)") }, singleLine = true)
-                        androidx.compose.foundation.layout.Row {
-                            androidx.compose.material3.TextButton(onClick = { vm.rateWorkout(w, given.rating, note) }) { Text("Salva nota", color = C.accent) }
-                            androidx.compose.material3.TextButton(onClick = { vm.removeWorkoutRating(w.id) }) { Text("Togli voto", color = C.dim) }
-                        }
-                    }
-                    SheetNote("Lo sforzo della sessione somma il tempo passato nelle zone cardio, pesando di più le zone alte.")
-                }
+            open?.let { w -> WorkoutDetailSheet(vm, w) { open = null } }
+        }
+    }
+}
+
+/** Dettaglio di un allenamento: sforzo, dati, tipo, voto. Usato da Sport e dalla sezione Corpo. */
+@Composable
+fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit) {
+    DetailSheet(onDismiss) {
+        SheetHeader(
+            w.title, "%.1f".format(w.strain), C.strain,
+            "sforzo su 21 · ${fmt.format(w.start)}" +
+                if (kotlin.math.abs(w.standardStrain - w.strain) >= 0.05) " · standard ${"%.1f".format(w.standardStrain)}" else "",
+        )
+        AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "workout-${w.id}", height = 8.dp)
+        androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+        DataList {
+            DataRow("Durata", fmtMin(minutesOf(w)))
+            RowDivider()
+            DataRow("FC media", w.avgHr?.let { "$it bpm" } ?: "--")
+            RowDivider()
+            DataRow("FC massima", w.maxHr?.let { "$it bpm" } ?: "--")
+            RowDivider()
+            DataRow("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
+        }
+        if (w.id.startsWith("hevy-")) HevyWorkoutDetail(vm, w)
+        KindPicker(vm, w)
+        WorkoutExtras(vm, w)
+        if (vm.isOwnWorkout(w)) OwnWorkoutTools(vm, w) { onDismiss() }
+        var note by remember(w.id) { mutableStateOf(vm.workoutRating(w.id)?.note.orEmpty()) }
+        val given = vm.workoutRating(w.id)
+        Text("Com'è andata?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+        RatingButtons(given?.rating) { vm.rateWorkout(w, it, note) }
+        Text(
+            if (given != null) "Fatica: ${effortWord(given.rating)}. Il voto aiuta Pulse a tararsi su di te."
+            else "Da 1 (molto facile) a 5 (sforzo massimo). Facoltativo: serve a calibrare lo sforzo su di te.",
+            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
+        )
+        if (given != null) {
+            GlassField(note, { note = it }, Modifier.padding(top = 8.dp), label = { Text("Nota (facoltativa)") }, singleLine = true)
+            androidx.compose.foundation.layout.Row {
+                androidx.compose.material3.TextButton(onClick = { vm.rateWorkout(w, given.rating, note) }) { Text("Salva nota", color = C.accent) }
+                androidx.compose.material3.TextButton(onClick = { vm.removeWorkoutRating(w.id) }) { Text("Togli voto", color = C.dim) }
             }
         }
+        SheetNote("Lo sforzo della sessione somma il tempo passato nelle zone cardio, pesando di più le zone alte.")
     }
 }
 
