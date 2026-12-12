@@ -323,8 +323,11 @@ interface WeightDao {
         ChatMessageRow::class,
         HevyWorkoutRow::class,
         HevyTemplateRow::class,
+        HealthIssue::class,
+        PainLog::class,
+        RecoverySession::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -336,6 +339,9 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun ratingDao(): RatingDao
     abstract fun chatDao(): ChatDao
     abstract fun hevyDao(): HevyDao
+    abstract fun healthIssueDao(): HealthIssueDao
+    abstract fun painLogDao(): PainLogDao
+    abstract fun recoverySessionDao(): RecoverySessionDao
 }
 
 /** Accesso di sola lettura ai pasti per il report (senza passare dal repository dell'interfaccia). */
@@ -350,7 +356,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
             .build()
             .also { instance = it }
     }
@@ -362,6 +368,31 @@ internal object PulseDatabaseProvider {
                     "date TEXT NOT NULL PRIMARY KEY, " +
                     "asleepMin INTEGER NOT NULL)",
             )
+        }
+    }
+
+    /** Salute e Recupero: malanni, diario del dolore e sessioni di recupero. */
+    private val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS health_issues (id INTEGER NOT NULL PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL, " +
+                    "zones TEXT NOT NULL, side TEXT NOT NULL, severity INTEGER NOT NULL, startDate TEXT NOT NULL, plannedDays INTEGER NOT NULL, " +
+                    "durationSource TEXT NOT NULL, coachEstimateDays INTEGER, status TEXT NOT NULL, notes TEXT NOT NULL, closedDate TEXT, " +
+                    "reopenedCount INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_health_issues_status ON health_issues(status)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_health_issues_startDate ON health_issues(startDate)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS pain_logs (id INTEGER NOT NULL PRIMARY KEY, issueId INTEGER NOT NULL, date TEXT NOT NULL, " +
+                    "pain INTEGER NOT NULL, note TEXT NOT NULL, time INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_pain_logs_issueId_date ON pain_logs(issueId, date)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS recovery_sessions (id INTEGER NOT NULL PRIMARY KEY, type TEXT NOT NULL, startMs INTEGER NOT NULL, " +
+                    "durationMin INTEGER NOT NULL, zones TEXT NOT NULL, notes TEXT NOT NULL, source TEXT NOT NULL, externalId TEXT)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_recovery_sessions_startMs ON recovery_sessions(startMs)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_recovery_sessions_externalId ON recovery_sessions(externalId)")
         }
     }
 
