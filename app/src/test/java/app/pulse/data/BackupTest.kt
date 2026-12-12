@@ -21,4 +21,10 @@ class BackupTest {
         assertNotNull(Backup.check(null, 9))
         assertNotNull(Backup.check(org.json.JSONObject("""{"app":"Altro","format":1,"dbVersion":1}"""), 9))
     }
+
+    @Test fun backupVersionFollowsDatabaseVersion() {
+        val src = java.io.File("src/main/java/app/pulse/data/NutritionStore.kt").readText()
+        val v = Regex("""version\s*=\s*(\d+),\s*exportSchema""").find(src)!!.groupValues[1].toInt()
+        assertEquals("Backup.DB_VERSION va allineata alla versione del database", v, Backup.DB_VERSION)
+    }
 }
