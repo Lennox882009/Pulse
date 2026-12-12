@@ -238,6 +238,23 @@ class Prefs(context: Context) {
         get() = sp.getString("calendarKeywords", "") ?: ""
         set(v) = sp.edit().putString("calendarKeywords", v).apply()
 
+    var workoutKinds: List<WorkoutKind>
+        get() = WorkoutKinds.kindsFromJson(sp.getString("workoutKinds", null))
+        set(v) = sp.edit().putString("workoutKinds", WorkoutKinds.kindsToJson(v)).apply()
+
+    var kindRules: List<KindRule>
+        get() = WorkoutKinds.rulesFromJson(sp.getString("kindRules", null))
+        set(v) = sp.edit().putString("kindRules", WorkoutKinds.rulesToJson(v)).apply()
+
+    /** Tipo scelto dall'utente per ogni allenamento (id → nome del tipo, oppure "-" per nessuno). */
+    var kindAssign: Map<String, String>
+        get() = WorkoutKinds.assignFromJson(sp.getString("kindAssign", null))
+        set(v) = sp.edit().putString("kindAssign", WorkoutKinds.assignToJson(v)).apply()
+
+    var notifyKinds: Boolean
+        get() = sp.getBoolean("notifyKinds", true)
+        set(v) = sp.edit().putBoolean("notifyKinds", v).apply()
+
     var calendarEnabled: Boolean
         get() = sp.getBoolean("calendarEnabled", false)
         set(v) = sp.edit().putBoolean("calendarEnabled", v).apply()

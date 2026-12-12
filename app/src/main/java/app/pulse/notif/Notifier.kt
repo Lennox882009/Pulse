@@ -149,6 +149,42 @@ object Notifier {
         if (changed) sp.edit().putStringSet("workouts", done.toList().takeLast(60).toSet()).apply()
     }
 
+    /**
+     * Sessioni finite da poco di cui non capisco il tipo: una notifica semplice ("Che allenamento era?").
+     * La scelta si fa nell'app, nello Sport. Una sola notifica per sessione.
+     */
+    fun checkKinds(context: Context, workouts: List<WorkoutItem>) {
+        val prefs = Prefs(context)
+        val kinds = prefs.workoutKinds
+        if (!prefs.notifyKinds || kinds.isEmpty() || !canNotify(context) || quiet(prefs)) return
+        val rules = prefs.kindRules
+        val assigned = prefs.kindAssign
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        val asked = (sp.getStringSet("kindAsked", null) ?: emptySet()).toMutableSet()
+        val now = Instant.now()
+        val w = workouts.firstOrNull {
+            it.id !in asked && it.id !in assigned && it.standardStrain >= 1.0 &&
+                !it.end.isAfter(now.minusSeconds(MIN_AFTER_END_MIN * 60)) && !it.end.isBefore(now.minusSeconds(MAX_AGE_HOURS * 3600)) &&
+                app.pulse.data.WorkoutKinds.infer(it, kinds, rules, assigned) == null
+        } ?: return
+        ensureChannel(context)
+        val open = PendingIntent.getActivity(
+            context, 7003, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Che allenamento era?")
+            .setContentText("${w.title}: apri Pulse → Sport e scegli il tipo")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(7003, n) }
+        asked += w.id
+        sp.edit().putStringSet("kindAsked", asked.toList().takeLast(100).toSet()).apply()
+    }
+
     private const val NUDGE_ID = 7002
     private const val NUDGE_CHANNEL = "pulse-nudge"
     private const val NUDGE_FIRST_MIN = 17 * 60 + 30
