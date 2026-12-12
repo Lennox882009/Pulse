@@ -429,6 +429,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    // ---- Salute: sessioni di recupero ----
+
+    private val recoveryRepo get() = healthRepo
+    var recoverySessions by mutableStateOf<List<app.pulse.data.RecoverySession>>(emptyList())
+        private set
+    private var recoveryCustom by mutableStateOf(prefs.recoveryCustomTypes)
+    private var recoveryFav by mutableStateOf(prefs.recoveryFavourites)
+
+    init {
+        viewModelScope.launch { runCatching { healthRepo.observeSessions().collect { recoverySessions = it } } }
+    }
+
+    fun recoveryTypes(): List<String> = app.pulse.data.RecoveryRules.allTypes(recoveryCustom)
+    fun recoveryFavourites(): List<String> = app.pulse.data.RecoveryRules.cleanFavourites(recoveryFav, recoveryTypes())
+
+    fun setRecoveryFavourites(list: List<String>) {
+        val clean = app.pulse.data.RecoveryRules.cleanFavourites(list, recoveryTypes())
+        recoveryFav = clean; prefs.recoveryFavourites = clean
+    }
+
+    fun toggleRecoveryFavourite(type: String) {
+        val cur = recoveryFavourites()
+        setRecoveryFavourites(if (cur.any { it.equals(type, true) }) cur.filterNot { it.equals(type, true) } else cur + type)
+    }
+
+    /** Aggiunge un tipo personalizzato (o riconosce uno già presente) e lo restituisce. */
+    fun addRecoveryType(name: String): String? {
+        val n = name.trim().take(40)
+        if (n.isEmpty()) return null
+        val all = app.pulse.data.RecoveryRules.allTypes(recoveryCustom + n)
+        val found = all.firstOrNull { it.equals(n, true) } ?: return null
+        if (found !in app.pulse.data.RecoveryRules.defaultTypes && recoveryCustom.none { it.equals(found, true) }) {
+            recoveryCustom = recoveryCustom + found; prefs.recoveryCustomTypes = recoveryCustom
+        }
+        return found
+    }
+
+    fun addRecovery(type: String, startMs: Long, minutes: Int, zones: List<String>, notes: String, source: String = app.pulse.data.RecoverySource.MANUAL): Boolean {
+        val t = addRecoveryType(type)
+        if (t == null || !app.pulse.data.RecoveryRules.validDuration(minutes)) { error = "Servono un tipo e una durata da 1 a 600 minuti."; return false }
+        val s = app.pulse.data.RecoverySession(healthRepo.newId(), t, startMs, minutes, zones.joinToString(","), notes.trim(), source)
+        app.pulse.data.RecoveryRules.conflictWith(s, recoverySessions)?.let { error = "C'è già una sessione di recupero in quell'orario (" + it.type + ")."; return false }
+        viewModelScope.launch { healthRepo.saveSession(s) }
+        return true
+    }
+
+    fun updateRecovery(s: app.pulse.data.RecoverySession): Boolean {
+        if (!app.pulse.data.RecoveryRules.validDuration(s.durationMin)) { error = "La durata deve essere da 1 a 600 minuti."; return false }
+        app.pulse.data.RecoveryRules.conflictWith(s, recoverySessions)?.let { error = "C'è già una sessione di recupero in quell'orario (" + it.type + ")."; return false }
+        val fixed = s.copy(type = addRecoveryType(s.type) ?: s.type)
+        viewModelScope.launch { healthRepo.saveSession(fixed) }
+        return true
+    }
+
+    fun deleteRecovery(id: Long) { viewModelScope.launch { healthRepo.deleteSession(id) } }
+
+    fun recoveryById(ref: String?): app.pulse.data.RecoverySession? = ref?.trim()?.toLongOrNull()?.let { id -> recoverySessions.firstOrNull { it.id == id } }
+
+    /** Porta in Recupero le sessioni di stretching, yoga e pilates lette da Health Connect, senza doppioni. */
+    private suspend fun importRecovery(workouts: List<WorkoutItem>) {
+        val fresh = app.pulse.data.RecoveryRules.toImport(workouts, healthRepo.allSessions()) { healthRepo.newId() }
+        if (fresh.isNotEmpty()) healthRepo.saveSessions(fresh)
+    }
+
     fun saveWorkoutKinds(list: List<app.pulse.data.WorkoutKind>) {
         prefs.workoutKinds = list
         workoutKinds = list
@@ -599,11 +663,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun personalize(m: DayMetrics): DayMetrics {
         val c = calibration
         val hidden = prefs.hiddenWorkouts
-        if (c.isDefault) return if (hidden.isEmpty()) m else m.copy(workouts = m.workouts.filter { it.id !in hidden })
+        // Stretching, yoga e pilates sono recupero: non compaiono tra gli allenamenti.
+        if (c.isDefault) return m.copy(workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) })
         return m.copy(
             strain = Calibration.personalStrain(m.standardStrain, c.strainFactor),
             recovery = Calibration.personalRecovery(m.standardRecovery, c.recoveryShift),
-            workouts = m.workouts.filter { it.id !in hidden }.map { it.copy(strain = Calibration.personalStrain(it.standardStrain, c.strainFactor)) },
+            workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }.map { it.copy(strain = Calibration.personalStrain(it.standardStrain, c.strainFactor)) },
         )
     }
 
@@ -642,8 +707,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
-    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis()): Pair<BodyReport, List<WorkoutItem>> =
-        MuscleRecovery.build(hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery)
+    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis(), withHealth: Boolean = true): Pair<BodyReport, List<WorkoutItem>> =
+        MuscleRecovery.build(
+            hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery,
+            if (withHealth) MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()) else emptyMap(), if (withHealth) recoverySessions else emptyList(),
+        )
 
     /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
     var tomorrowFirstEventMin by mutableStateOf<Int?>(null)
@@ -964,8 +1032,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val hidden = prefs.hiddenWorkouts
             workoutDays = runCatching { healthHistoryStore.allWorkoutDays() }.getOrDefault(emptyList()).filter { it.id !in hidden }
-            workoutArchive = runCatching { healthHistoryStore.allWorkoutItems() }.getOrDefault(emptyList())
-                .filter { it.id !in hidden }
+            val stored = runCatching { healthHistoryStore.allWorkoutItems() }.getOrDefault(emptyList())
+            val live = metrics?.workouts.orEmpty().filter { it.id !in hidden }
+            runCatching { importRecovery(stored.filter { it.id !in hidden } + live) }
+            workoutArchive = stored
+                .filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }
                 .map { w -> if (calibration.isDefault) w else w.copy(strain = Calibration.personalStrain(w.standardStrain, calibration.strainFactor)) }
         }
     }
@@ -1683,9 +1754,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine()
             }
             run {
-                val (br, pend) = bodyData(metrics?.workouts.orEmpty())
+                val (br, pend) = bodyData(metrics?.workouts.orEmpty(), withHealth = coachSeesHealth)
                 appendLine("CORPO (recupero muscolare stimato dall'app):")
                 if (br.ready.isNotEmpty()) appendLine("- Pronti e sotto le 10 serie settimanali: " + br.ready.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + Hevy.fmtKg(it.weeklySets) + " serie)" })
+                if (coachSeesHealth && br.blocked.isNotEmpty()) appendLine("- Zone bloccate da un infortunio (non proporre di allenarle): " + br.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + it.injuries.joinToString("/") + ")" })
+                if (coachSeesHealth) br.states.values.filter { it.recoveryBonusH > 0 }.takeIf { it.isNotEmpty() }?.let { appendLine("- Recupero accelerato da sessioni di recupero: " + it.joinToString(", ") { s -> Hevy.muscleName(s.muscle) + " (-" + s.recoveryBonusH + " h)" }) }
                 if (br.resting.isNotEmpty()) appendLine("- Ancora in recupero: " + br.resting.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (~" + it.hoursLeft + " h)" })
                 pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
                 appendLine()
@@ -1717,6 +1790,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     appendLine("Regole: rispetta gli infortuni quando consigli allenamenti (evita di caricare le zone coinvolte). Niente diagnosi; per sintomi seri o che peggiorano suggerisci il medico. La stima della durata e le proposte di allungare il periodo solo se l'utente le chiede. Non chiudere mai un malanno senza la sua conferma.")
                 }
             }
+            if (coachSeesHealth) {
+                val favs = recoveryFavourites()
+                appendLine("RECUPERO: tipi disponibili: " + recoveryTypes().joinToString(", ") + ". Preferiti dell'utente: " + (if (favs.isEmpty()) "nessuno" else favs.joinToString(", ")) + ". Consiglia solo i preferiti; se non ce ne sono, chiedi quali preferisce prima di proporne.")
+                val zoneFmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                recoverySessions.take(5).takeIf { it.isNotEmpty() }?.let { rs ->
+                    appendLine("Ultime sessioni di recupero (con id):")
+                    rs.forEach { r -> appendLine("  * id=" + r.id + ": " + r.type + ", " + r.durationMin + " min, " + java.time.Instant.ofEpochMilli(r.startMs).atZone(java.time.ZoneId.systemDefault()).format(zoneFmt) + (if (r.zones.isNotBlank()) ", zone " + r.zones.split(',').joinToString("/") { z -> app.pulse.data.Hevy.muscleName(z) } else "") + ", fonte " + r.source) }
+                }
+            }
+            appendLine("""Recupero: registra una sessione con [[RECUPERO_AGGIUNGI {"tipo":"Stretching","minuti":15,"data":"2026-12-12","ora":"20:30","zone":"quadricipiti, polpacci","note":""}]] (data e ora facoltative; zone facoltative, vuote = tutto il corpo). RECUPERO_MODIFICA {"id":123,"minuti":20} (solo i campi da cambiare), RECUPERO_ELIMINA {"id":123}. Preferiti: [[RECUPERI_PREFERITI {"tipi":"Stretching, Yoga / Mobilità"}]] (sostituisce l'elenco). Stretching, yoga e pilates letti da Health Connect finiscono qui e non tra gli allenamenti.""")
             appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI (solo se l'utente dice che è guarito), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Stima su richiesta: [[MALANNO_STIMA {"malanno":"Ginocchio dx","giorni":10}]] (salva solo la tua stima accanto alla durata dell'utente), poi l'utente sceglie con MALANNO_DURATA {"malanno":"Ginocchio dx","scelta":"stima"} oppure "scarta". Privacy: se l'utente vuole che tu non veda i dati di salute usa [[PRIVACY_SALUTE {"condividi":"no"}]] (o "si"). Un malanno non si chiude mai senza la conferma dell'utente.""")
             appendLine("""PAGINA CALENDARIO: dall'icona in alto a sinistra l'utente vede il mese con gli allenamenti (pallini per tipo, colore per sforzo, elenco del giorno, allenamenti pianificati) e quanti ne ha fatto per tipo in un periodo. Per aprirla tu: [[APRI_CALENDARIO {"mese":"2026-12"}]] oppure {"giorno":"2026-12-08"}.""")
             appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
@@ -2441,6 +2524,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "MALANNO_CHIUDI" -> issueByRef(text("malanno"))?.let { closeIssue(it.id) } ?: run { error = "Non trovo quel malanno."; false }
             "MALANNO_RIAPRI" -> issueByRef(text("malanno"))?.let { reopenIssue(it.id, i("giorni") ?: 7) } ?: run { error = "Non trovo quel malanno."; false }
             "MALANNO_ESTENDI" -> issueByRef(text("malanno"))?.let { extendIssue(it.id, i("giorni") ?: 3) } ?: run { error = "Non trovo quel malanno."; false }
+            "RECUPERO_AGGIUNGI" -> {
+                val zone = java.time.ZoneId.systemDefault()
+                val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+                val mins = i("minuti") ?: 0
+                val time = text("ora")?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+                val startMs = if (time != null) day.atTime(time).atZone(zone).toInstant().toEpochMilli()
+                    else if (day == LocalDate.now()) System.currentTimeMillis() - mins * 60_000L
+                    else day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+                val zones = app.pulse.data.HealthRules.parseZones(text("zone"), app.pulse.ui.BodyShapes.zoneIds, app.pulse.data.Hevy::muscleName)
+                addRecovery(text("tipo").orEmpty(), startMs, mins, zones, text("note").orEmpty(), app.pulse.data.RecoverySource.COACH)
+            }
+            "RECUPERO_MODIFICA" -> {
+                val cur = recoveryById(text("id"))
+                if (cur == null) { error = "Non trovo quella sessione."; false }
+                else {
+                    val zone = java.time.ZoneId.systemDefault()
+                    val old = java.time.Instant.ofEpochMilli(cur.startMs).atZone(zone)
+                    val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: old.toLocalDate()
+                    val time = text("ora")?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() } ?: old.toLocalTime()
+                    val zones = if (f.containsKey("zone")) app.pulse.data.HealthRules.parseZones(text("zone"), app.pulse.ui.BodyShapes.zoneIds, app.pulse.data.Hevy::muscleName).joinToString(",") else cur.zones
+                    updateRecovery(cur.copy(type = text("tipo") ?: cur.type, durationMin = i("minuti") ?: cur.durationMin, startMs = day.atTime(time).atZone(zone).toInstant().toEpochMilli(), zones = zones, notes = text("note") ?: cur.notes))
+                }
+            }
+            "RECUPERO_ELIMINA" -> recoveryById(text("id"))?.let { deleteRecovery(it.id); true } ?: run { error = "Non trovo quella sessione."; false }
+            "RECUPERI_PREFERITI" -> {
+                val wanted = text("tipi").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { addRecoveryType(it) }
+                if (wanted.any { it == null }) { error = "Tipo di recupero non valido."; false } else { setRecoveryFavourites(wanted.filterNotNull()); true }
+            }
             "MALANNO_STIMA" -> {
                 val iss = issueByRef(text("malanno"))
                 val d = i("giorni")

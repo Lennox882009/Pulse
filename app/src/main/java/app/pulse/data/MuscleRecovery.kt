@@ -15,6 +15,14 @@ data class MuscleState(
     val lastMs: Long?,
     val lastLabel: String,
     val weeklySets: Double,
+    /** Zona ferma per un infortunio in corso: non si consiglia di allenarla. */
+    val blocked: Boolean = false,
+    /** Titoli degli infortuni che la bloccano. */
+    val injuries: List<String> = emptyList(),
+    /** Ore di recupero guadagnate con sessioni di stretching, massaggio e simili. */
+    val recoveryBonusH: Int = 0,
+    /** Sessioni di recupero che hanno agito su questo muscolo dopo l'ultimo lavoro. */
+    val recoverySessions: Int = 0,
 )
 
 /** Cosa ha già fatto e cosa conviene fare, calcolato dai carichi e dalla prontezza del giorno. */
@@ -25,6 +33,7 @@ data class BodyReport(
     val readiness: Int?,
     /** 1,0 = normale; più alto = il recupero dura di più. */
     val readinessFactor: Double,
+    val blocked: List<MuscleState> = emptyList(),
 )
 
 object MuscleRecovery {
@@ -108,6 +117,7 @@ object MuscleRecovery {
     fun build(
         hevy: List<HevyWorkout>, templates: Map<String, HevyTemplate>, others: List<WorkoutItem>,
         overrides: Map<String, List<String>>, hidden: Set<String>, now: Long, recovery: Int?,
+        blocked: Map<String, List<String>> = emptyMap(), sessions: List<RecoverySession> = emptyList(),
     ): Pair<BodyReport, List<WorkoutItem>> {
         val from = now - 8 * 24 * 3_600_000L
         val loads = ArrayList<MuscleLoad>()
@@ -118,31 +128,56 @@ object MuscleRecovery {
             if (l != null) loads += l
             else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
         }
-        return compute(loads, now, recovery) to pending
+        return compute(loads, now, recovery, blocked, sessions) to pending
     }
 
-    fun compute(loads: List<MuscleLoad>, nowMs: Long, recovery: Int?): BodyReport {
+    /** Ore di recupero che una sessione dà ai muscoli coinvolti: fino a 6 h per sessione da almeno 60 minuti. */
+    const val SESSION_MAX_BONUS_H = 6.0
+    const val BONUS_CAP_H = 12.0
+
+    fun sessionBonusH(s: RecoverySession): Double = (s.durationMin / 60.0).coerceIn(0.0, 1.0) * SESSION_MAX_BONUS_H
+
+    /** Muscoli a cui vale una sessione (zone vuote = tutto il corpo). */
+    fun sessionMuscles(s: RecoverySession): Set<String> = s.zones.split(',').map { it.trim() }.filter { it in all }.toSet().ifEmpty { all.toSet() }
+
+    /** Zone ferme per infortuni in corso il giorno [day]: muscolo → titoli degli infortuni. Solo infortuni, non malesseri. */
+    fun blockedFrom(issues: List<HealthIssue>, day: java.time.LocalDate): Map<String, List<String>> {
+        val out = LinkedHashMap<String, MutableList<String>>()
+        HealthRules.injuriesOn(issues, day).forEach { i -> i.zoneList().filter { it in all }.forEach { z -> out.getOrPut(z) { ArrayList() }.add(i.title) } }
+        return out
+    }
+
+    fun compute(
+        loads: List<MuscleLoad>, nowMs: Long, recovery: Int?,
+        blocked: Map<String, List<String>> = emptyMap(), sessions: List<RecoverySession> = emptyList(),
+    ): BodyReport {
         val factor = readinessFactor(recovery)
         val weekAgo = nowMs - 7 * 24 * 3_600_000L
         val states = all.associateWith { m ->
-            var rest = 1.0; var left = 0.0; var last: MuscleLoad? = null; var weekly = 0.0
+            var rest = 1.0; var left = 0.0; var last: MuscleLoad? = null; var weekly = 0.0; var bonusH = 0.0; var nSessions = 0
             loads.forEach { l ->
                 val s = l.sets[m] ?: return@forEach
                 if (s <= 0.0) return@forEach
                 if (l.endMs >= weekAgo) weekly += s
                 if (last == null || l.endMs > last!!.endMs) last = l
-                val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0)
+                val after = sessions.filter { r -> r.startMs >= l.endMs && r.startMs <= nowMs && m in sessionMuscles(r) }
+                val bonus = after.sumOf { sessionBonusH(it) }.coerceAtMost(BONUS_CAP_H)
+                if (bonus > bonusH) { bonusH = bonus; nSessions = after.size }
+                val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0) + bonus
                 val needed = baseHours(m) * (0.6 + s / 10.0).coerceIn(0.6, 1.6) * factor
                 rest *= 1.0 - (1.0 - hours / needed).coerceIn(0.0, 1.0)
                 left = maxOf(left, needed - hours)
             }
-            MuscleState(m, 1.0 - rest, ceil(left.coerceAtLeast(0.0)).toInt(), last?.endMs, last?.label.orEmpty(), weekly)
+            MuscleState(
+                m, 1.0 - rest, ceil(left.coerceAtLeast(0.0)).toInt(), last?.endMs, last?.label.orEmpty(), weekly,
+                blocked = m in blocked, injuries = blocked[m].orEmpty(), recoveryBonusH = Math.round(bonusH).toInt(), recoverySessions = nSessions,
+            )
         }
         val list = states.values
         val anyLoad = loads.isNotEmpty()
-        val ready = if (!anyLoad) emptyList() else list.filter { it.fatigue < 0.25 && it.weeklySets < WEEKLY_GOAL }.sortedBy { it.weeklySets }
-        val resting = list.filter { it.fatigue >= 0.25 }.sortedByDescending { it.fatigue }
-        return BodyReport(states, ready, resting, recovery, factor)
+        val ready = if (!anyLoad) emptyList() else list.filter { !it.blocked && it.fatigue < 0.25 && it.weeklySets < WEEKLY_GOAL }.sortedBy { it.weeklySets }
+        val resting = list.filter { !it.blocked && it.fatigue >= 0.25 }.sortedByDescending { it.fatigue }
+        return BodyReport(states, ready, resting, recovery, factor, list.filter { it.blocked })
     }
 
     // ---- scelte dell'utente (quali gruppi ha affaticato un allenamento) ----
@@ -162,6 +197,7 @@ object MuscleRecovery {
             .mapNotNull { t -> groups.keys.firstOrNull { it.equals(t, ignoreCase = true) } }.distinct()
 
     fun statusText(s: MuscleState): String = when {
+        s.blocked -> "Bloccato · " + s.injuries.joinToString(", ")
         s.lastMs == null -> "Non allenato di recente"
         s.fatigue < 0.25 -> "Riposato"
         s.fatigue < 0.6 -> "In recupero · ancora circa ${s.hoursLeft} h"

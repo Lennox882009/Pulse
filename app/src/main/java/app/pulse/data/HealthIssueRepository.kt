@@ -21,6 +21,14 @@ class HealthIssueRepository(context: Context) {
     suspend fun saveLog(log: PainLog) = logs.upsert(log)
     suspend fun deleteLog(id: Long) = logs.delete(id)
 
+    private val sessions get() = db.recoverySessionDao()
+
+    fun observeSessions(): Flow<List<RecoverySession>> = sessions.observeAll()
+    suspend fun allSessions(): List<RecoverySession> = sessions.all()
+    suspend fun saveSession(s: RecoverySession) = sessions.upsert(s)
+    suspend fun saveSessions(list: List<RecoverySession>) = sessions.upsertAll(list)
+    suspend fun deleteSession(id: Long) = sessions.delete(id)
+
     private var lastId = 0L
 
     /** Identificatore nuovo: il momento in millisecondi, sempre crescente. */

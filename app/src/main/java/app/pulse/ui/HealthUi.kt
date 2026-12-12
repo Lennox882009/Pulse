@@ -76,12 +76,7 @@ fun HealthScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendM
             when (section) {
                 0 -> SleepScreen(vm, onRequest, onOpenDetail)
                 1 -> IssuesSection(vm)
-                else -> Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Recupero", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Le sessioni di recupero (massaggio, stretching, sauna, bagno freddo e altre), il timer guidato e i consigli del Coach arrivano nei prossimi aggiornamenti.", color = C.dim, fontSize = 14.sp)
-                    }
-                }
+                else -> RecoverySection(vm)
             }
         }
     }
@@ -165,7 +160,7 @@ private fun IssueRow(i: HealthIssue, today: LocalDate, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     val st = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
     DatePickerDialog(
         onDismissRequest = onDismiss,

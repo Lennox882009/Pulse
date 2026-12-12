@@ -355,6 +355,15 @@ class Prefs(context: Context) {
     /** Il modello in cima all'elenco. */
     val geminiModel: String get() = models.firstOrNull()?.id ?: ModelCatalog.defaults.first().id
 
+    /** Tipi di recupero aggiunti dall'utente (oltre ai predefiniti) e preferiti, uno per riga. */
+    var recoveryCustomTypes: List<String>
+        get() = sp.getString("recoveryCustomTypes", "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("recoveryCustomTypes", v.joinToString("\n")).apply()
+
+    var recoveryFavourites: List<String>
+        get() = sp.getString("recoveryFavourites", "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("recoveryFavourites", v.joinToString("\n")).apply()
+
     /** Allenamenti nascosti perché doppioni di un altro, scelti dall'utente. */
     var hiddenWorkouts: Set<String>
         get() = sp.getStringSet("hiddenWorkouts", emptySet()) ?: emptySet()
