@@ -732,6 +732,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return (live + workoutArchive.filter { it.id !in ids && it.id !in prefs.hiddenWorkouts }).sortedByDescending { it.start }
     }
 
+    /** Tutti gli allenamenti (live + archivio) per la pagina Calendario, indipendentemente dal giorno scelto altrove. */
+    fun calendarWorkouts(): List<WorkoutItem> {
+        val live = metrics?.workouts.orEmpty()
+        val ids = live.map { it.id }.toSet()
+        return (live + workoutArchive.filter { it.id !in ids && it.id !in prefs.hiddenWorkouts }).sortedByDescending { it.start }
+    }
+
+    /** Eventi del calendario del telefono in un periodo che sembrano allenamenti (stesse parole della registrazione automatica). */
+    suspend fun plannedWorkouts(from: LocalDate, to: LocalDate): List<app.pulse.data.CalendarEvent> {
+        if (!prefs.calendarEnabled || !calendarRepository.hasReadPermission()) return emptyList()
+        val zone = java.time.ZoneId.systemDefault()
+        val words = app.pulse.data.CalendarWorkouts.parseKeywords(prefs.calendarKeywords)
+        return runCatching {
+            calendarRepository.events(from.atStartOfDay(zone).toInstant().toEpochMilli(), to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), prefs.calendarReadIds, 400)
+        }.getOrDefault(emptyList()).filter { !it.allDay && app.pulse.data.CalendarWorkouts.match(it.title, words) != null }
+    }
+
+    /** Il Coach chiede di aprire la pagina Calendario (mese "AAAA-MM" o giorno "AAAA-MM-GG"). */
+    var calendarRequest by mutableStateOf<String?>(null)
+
     var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
         private set
 
@@ -1594,6 +1614,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("""Per vedere altri giorni scrivi alla fine del messaggio [[LEGGI_CALENDARIO {"da":"2026-12-20","a":"2026-12-31"}]] (date AAAA-MM-GG, al massimo ${app.pulse.data.CalendarAgenda.MAX_DAYS} giorni): l'app legge il periodo e ti richiama, poi rispondi all'utente senza parlare di questo passaggio.""")
                 val writeCal = kotlinx.coroutines.runBlocking { deviceCalendars() }.firstOrNull { it.id == prefs.calendarWriteId }
                 appendLine("Calendario dove puoi scrivere: ${writeCal?.name ?: "non scelto (se l'utente vuole eventi nel calendario, proponi la scelta con CALENDARIO_SCRITTURA e non proporre eventi)"}.")
+                appendLine("""PAGINA CALENDARIO: dall'icona in alto a sinistra l'utente vede il mese con gli allenamenti (pallini per tipo, colore per sforzo, elenco del giorno, allenamenti pianificati) e quanti ne ha fatto per tipo in un periodo. Per aprirla tu: [[APRI_CALENDARIO {"mese":"2026-12"}]] oppure {"giorno":"2026-12-08"}.""")
                 appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
                 appendLine("FORMATI DI ALLENAMENTO dell'utente (se nel discorso compare una delle parole, usa quel formato):")
                 appendLine(app.pulse.data.WorkoutFormats.promptBlock(workoutFormats))
@@ -2224,6 +2245,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         true
                     }
                 }
+            }
+            "APRI_CALENDARIO" -> {
+                calendarRequest = text("giorno") ?: text("mese") ?: LocalDate.now().toString()
+                true
             }
             "TIPO_ALLENAMENTO" -> {
                 val name = text("nome")
