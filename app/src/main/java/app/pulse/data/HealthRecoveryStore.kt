@@ -216,4 +216,42 @@ object HealthRules {
     /** Il lato conta solo per gli infortuni: negli altri casi e' sempre bilaterale. */
     fun normalizedSide(type: String, side: String): String =
         if (type == IssueType.INJURY && side in BodySide.all) side else BodySide.BOTH
+
+    /** Giorni che mancano alla fine prevista (0 se già passata). */
+    fun daysLeft(issue: HealthIssue, today: java.time.LocalDate): Int =
+        java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.parse(issue.expectedEnd())).toInt().coerceAtLeast(0)
+
+    /** Allunga il periodo di [days] giorni; un malanno "in verifica" torna attivo. */
+    fun extend(issue: HealthIssue, days: Int, now: Long): HealthIssue =
+        issue.copy(plannedDays = (issue.plannedDays + days.coerceAtLeast(1)).coerceAtMost(365), status = IssueStatus.ACTIVE, updatedAt = now)
+
+    /** Chiude il malanno: solo l'utente (o una card da lui confermata) lo fa. */
+    fun close(issue: HealthIssue, today: java.time.LocalDate, now: Long): HealthIssue =
+        issue.copy(status = IssueStatus.CLOSED, closedDate = today.toString(), updatedAt = now)
+
+    /** Ricaduta: torna attivo, con [extraDays] giorni da oggi. */
+    fun reopen(issue: HealthIssue, extraDays: Int, today: java.time.LocalDate, now: Long): HealthIssue {
+        val elapsed = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(issue.startDate), today).toInt().coerceAtLeast(0)
+        return issue.copy(
+            status = IssueStatus.ACTIVE, closedDate = null, reopenedCount = issue.reopenedCount + 1,
+            plannedDays = (elapsed + extraDays.coerceAtLeast(1)).coerceAtMost(365), updatedAt = now,
+        )
+    }
+
+    /**
+     * Zone da un testo ("quadricipiti, polpacci" o gli id): accetta il nome italiano, l'id, o una parte del nome.
+     * Restituisce solo id validi, senza doppioni.
+     */
+    fun parseZones(text: String?, ids: Collection<String>, nameOf: (String) -> String): List<String> {
+        if (text.isNullOrBlank()) return emptyList()
+        val out = LinkedHashSet<String>()
+        for (raw in text.split(',', ';')) {
+            val t = raw.trim().lowercase()
+            if (t.isEmpty()) continue
+            val hit = ids.firstOrNull { it.lowercase() == t || nameOf(it).lowercase() == t }
+                ?: ids.firstOrNull { nameOf(it).lowercase().startsWith(t) || (t.length >= 4 && nameOf(it).lowercase().contains(t)) }
+            if (hit != null) out += hit
+        }
+        return out.toList()
+    }
 }

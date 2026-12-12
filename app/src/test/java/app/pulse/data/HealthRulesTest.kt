@@ -59,3 +59,48 @@ class HealthRulesTest {
         assertEquals(listOf("ginocchio", "quadricipite"), i.zoneList())
     }
 }
+
+class HealthRulesActionsTest {
+    private val today = LocalDate.of(2026, 12, 14)
+    private fun issue(status: String = IssueStatus.ACTIVE) = HealthIssue(
+        id = 1, type = IssueType.INJURY, title = "Ginocchio", severity = 3, startDate = "2026-12-10",
+        plannedDays = 10, status = status, createdAt = 0, updatedAt = 0,
+    )
+
+    @Test fun extendAddsDaysAndReactivates() {
+        val e = HealthRules.extend(issue(IssueStatus.PENDING), 3, 5L)
+        assertEquals(13, e.plannedDays)
+        assertEquals(IssueStatus.ACTIVE, e.status)
+        assertEquals("2026-12-23", e.expectedEnd())
+    }
+
+    @Test fun closeSetsDateAndStatus() {
+        val c = HealthRules.close(issue(), today, 5L)
+        assertEquals(IssueStatus.CLOSED, c.status)
+        assertEquals("2026-12-14", c.closedDate)
+    }
+
+    @Test fun reopenCountsFromToday() {
+        val c = HealthRules.close(issue(), today, 5L)
+        val r = HealthRules.reopen(c, 5, today, 6L)
+        assertEquals(IssueStatus.ACTIVE, r.status)
+        assertEquals(1, r.reopenedCount)
+        assertEquals(null, r.closedDate)
+        // iniziato il 10, oggi il 14 (4 giorni trascorsi) + 5 = finisce il 19
+        assertEquals("2026-12-19", r.expectedEnd())
+    }
+
+    @Test fun daysLeftNeverNegative() {
+        assertEquals(6, HealthRules.daysLeft(issue(), today))
+        assertEquals(0, HealthRules.daysLeft(issue(), LocalDate.of(2027, 1, 30)))
+    }
+
+    @Test fun parseZonesAcceptsNamesIdsAndPrefixes() {
+        val ids = listOf("quadriceps", "calves", "chest")
+        val name = { id: String -> when (id) { "quadriceps" -> "Quadricipiti"; "calves" -> "Polpacci"; else -> "Petto" } }
+        assertEquals(listOf("quadriceps", "calves"), HealthRules.parseZones("quadricipiti, polpacci", ids, name))
+        assertEquals(listOf("chest"), HealthRules.parseZones("chest, petto", ids, name))
+        assertEquals(listOf("calves"), HealthRules.parseZones("polp", ids, name))
+        assertEquals(emptyList<String>(), HealthRules.parseZones("boh", ids, name))
+    }
+}

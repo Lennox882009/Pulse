@@ -99,6 +99,9 @@ object BodyShapes {
         BodyRegion("calves", 35f, 142f, 47f, 184f, true), BodyRegion("calves", 53f, 142f, 65f, 184f, true),
     )
 
+    /** Tutte le zone che si possono scegliere (id dei muscoli), davanti e dietro. */
+    val zoneIds: List<String> by lazy { (front + back).mapNotNull { it.muscle }.distinct() }
+
     /** Il muscolo sotto il dito (in coordinate 100 × 200), preferendo la zona più piccola. */
     fun hit(regions: List<BodyRegion>, x: Float, y: Float): String? =
         regions.filter { it.muscle != null && it.contains(x, y) }.minByOrNull { it.area }?.muscle
@@ -299,5 +302,34 @@ fun AdviceCard(vm: MainViewModel) {
         Text("Oggi", color = C.dim, fontSize = 12.sp)
         Text(a.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(a.text, color = C.dim, fontSize = 14.sp)
+    }
+}
+
+/** Scelta delle zone del corpo (anche più di una): davanti e dietro, tocco per accendere o spegnere. */
+@Composable
+fun ZonePicker(selected: Set<String>, onToggle: (String) -> Unit, modifier: Modifier = Modifier) {
+    var back by remember { mutableStateOf(false) }
+    val regions = if (back) BodyShapes.back else BodyShapes.front
+    val base = C.text.copy(alpha = 0.12f)
+    val on = C.bad.copy(alpha = 0.85f)
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillSelector(listOf("Davanti", "Dietro"), if (back) 1 else 0, { back = it == 1 })
+        Canvas(
+            Modifier.height(280.dp).aspectRatio(0.5f).pointerInput(back) {
+                detectTapGestures { p -> BodyShapes.hit(regions, p.x / size.width * 100f, p.y / size.height * 200f)?.let(onToggle) }
+            },
+        ) {
+            val k = size.width / 100f
+            regions.forEach { rg ->
+                val color = if (rg.muscle != null && rg.muscle in selected) on else base
+                val tl = Offset(rg.l * k, rg.t * k); val sz = Size((rg.r - rg.l) * k, (rg.b - rg.t) * k)
+                val corner = CornerRadius(minOf(sz.width, sz.height) * 0.28f)
+                if (rg.oval) drawOval(color, tl, sz) else drawRoundRect(color, tl, sz, corner)
+            }
+        }
+        Text(
+            if (selected.isEmpty()) "Tocca le zone interessate" else selected.joinToString(", ") { Hevy.muscleName(it) },
+            color = C.dim, fontSize = 12.sp,
+        )
     }
 }
