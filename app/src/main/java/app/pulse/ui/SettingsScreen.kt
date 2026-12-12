@@ -71,7 +71,7 @@ object SettingsPages {
 
     /** La pagina che si apre toccando l'ingranaggio da una schermata (null = elenco generale). */
     fun forTab(tabTitle: String): String? = when (tabTitle) {
-        "Sonno", "Cibo" -> "goals"
+        "Sonno", "Salute", "Cibo" -> "goals"
         "Sport" -> "training"
         "Coach" -> "coach"
         else -> null

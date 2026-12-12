@@ -146,7 +146,7 @@ private data class Tab(val title: String, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab("Oggi", Icons.Filled.Home),
-    Tab("Sonno", Icons.Filled.Star),
+    Tab("Salute", Icons.Filled.Star),
     Tab("Sport", Icons.Filled.PlayArrow),
     Tab("Cibo", Icons.Filled.ShoppingCart),
     Tab("Coach", Icons.Filled.Face),
@@ -164,6 +164,7 @@ fun PulseApp(
     var showSettings by settingsState
     var detailName by detailState
     var showCalendar by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(vm.healthRequest) { if (vm.healthRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = 1 } }
     androidx.compose.runtime.LaunchedEffect(vm.calendarRequest) { if (vm.calendarRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = true } }
     BackHandler(enabled = showCalendar && !showSettings) { showCalendar = false }
     val backupCreate = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let { vm.exportBackup(it) } }
@@ -385,7 +386,7 @@ private fun MainTabs(
     ) { t ->
         when (t) {
             0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
-            1 -> SleepScreen(vm, requestPermissions, onOpenDetail)
+            1 -> app.pulse.ui.HealthScreen(vm, requestPermissions, onOpenDetail)
             2 -> WorkoutsScreen(vm, requestPermissions, requestWritePermissions)
             3 -> NutritionScreen(vm)
             else -> CoachScreen(vm, onOpenCoachSettings)

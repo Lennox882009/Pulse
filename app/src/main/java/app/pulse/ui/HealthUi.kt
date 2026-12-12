@@ -1,0 +1,310 @@
+package app.pulse.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.pulse.MainViewModel
+import app.pulse.data.BodySide
+import app.pulse.data.HealthIssue
+import app.pulse.data.HealthRules
+import app.pulse.data.Hevy
+import app.pulse.data.IssueStatus
+import app.pulse.data.IssueType
+import app.pulse.data.PainLog
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
+private fun dateText(iso: String) = runCatching { LocalDate.parse(iso).format(dateFmt) }.getOrDefault(iso)
+private fun typeName(t: String) = when (t) { IssueType.INJURY -> "Infortunio"; IssueType.ILLNESS -> "Malessere"; else -> "Altro" }
+private fun sideName(s: String) = when (s) { BodySide.LEFT -> "Sinistro"; BodySide.RIGHT -> "Destro"; else -> "Bilaterale" }
+private fun severityColor(i: HealthIssue) = if (i.status == IssueStatus.CLOSED) C.dim else if (i.severity >= 4) C.bad else C.warn
+
+/** Scheda Salute: selettore Sonno | Malanni | Recupero. */
+@Composable
+fun HealthScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit) {
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(vm.healthRequest) { vm.healthRequest?.let { section = it; vm.healthRequest = null } }
+    Column(Modifier.fillMaxSize()) {
+        PillSelector(listOf("Sonno", "Malanni", "Recupero"), section, { section = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (section) {
+                0 -> SleepScreen(vm, onRequest, onOpenDetail)
+                1 -> IssuesSection(vm)
+                else -> Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Recupero", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Le sessioni di recupero (massaggio, stretching, sauna, bagno freddo e altre), il timer guidato e i consigli del Coach arrivano nei prossimi aggiornamenti.", color = C.dim, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Lista dei malanni: attivi in cima, poi i conclusi. */
+@Composable
+fun IssuesSection(vm: MainViewModel) {
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<HealthIssue?>(null) }
+    var openId by remember { mutableStateOf<Long?>(null) }
+    val today = LocalDate.now()
+    val open = vm.healthIssues.filter { it.status != IssueStatus.CLOSED }
+    val closed = vm.healthIssues.filter { it.status == IssueStatus.CLOSED }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (vm.healthIssues.isEmpty()) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Nessun malanno registrato", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Registra un infortunio o un malessere con la zona, la gravità e per quanto tempo pensi di dover recuperare. Puoi anche chiedere al Coach di aggiungerlo, modificarlo o chiuderlo.",
+                    color = C.dim, fontSize = 14.sp,
+                )
+            }
+        }
+        open.forEach { IssueRow(it, today) { openId = it.id } }
+        if (closed.isNotEmpty()) {
+            Text("Conclusi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            closed.forEach { IssueRow(it, today) { openId = it.id } }
+        }
+        Button(
+            onClick = { adding = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        ) { Text("Nuovo malanno", fontWeight = FontWeight.Bold) }
+        Box(Modifier.height(24.dp))
+    }
+    if (adding) IssueFormSheet(vm, null) { adding = false }
+    editing?.let { e -> IssueFormSheet(vm, e) { editing = null } }
+    openId?.let { id ->
+        vm.healthIssues.firstOrNull { it.id == id }?.let { IssueDetailSheet(vm, it, onEdit = { openId = null; editing = it }) { openId = null } }
+    }
+}
+
+@Composable
+private fun IssueRow(i: HealthIssue, today: LocalDate, onClick: () -> Unit) {
+    val closed = i.status == IssueStatus.CLOSED
+    val due = !closed && HealthRules.isDue(i, today)
+    Row(
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(severityColor(i)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(i.title, color = if (closed) C.dim else C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                typeName(i.type) + " · gravità ${i.severity}/5 · " + when {
+                    closed -> "concluso il ${i.closedDate?.let(::dateText) ?: "?"}"
+                    due -> "periodo previsto finito"
+                    else -> "giorno ${HealthRules.dayNumber(i, today)} di ${i.plannedDays}"
+                },
+                color = if (due) C.warn else C.dim, fontSize = 13.sp,
+            )
+            if (i.zoneList().isNotEmpty()) Text(i.zoneList().joinToString(", ") { Hevy.muscleName(it) }, color = C.dim, fontSize = 12.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val st = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = { st.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }; onDismiss() }) { Text("Conferma") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    ) { DatePicker(st) }
+}
+
+/** Nuovo malanno o modifica di uno esistente. */
+@Composable
+private fun IssueFormSheet(vm: MainViewModel, original: HealthIssue?, onDismiss: () -> Unit) {
+    var type by remember { mutableStateOf(original?.type ?: IssueType.INJURY) }
+    var title by remember { mutableStateOf(original?.title.orEmpty()) }
+    var zones by remember { mutableStateOf(original?.zoneList().orEmpty().toSet()) }
+    var side by remember { mutableStateOf(original?.side ?: BodySide.BOTH) }
+    var severity by remember { mutableStateOf(original?.severity ?: 3) }
+    var start by remember { mutableStateOf(original?.startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()) }
+    var days by remember { mutableStateOf((original?.plannedDays ?: 7).toString()) }
+    var notes by remember { mutableStateOf(original?.notes.orEmpty()) }
+    var pickDate by remember { mutableStateOf(false) }
+    DetailSheet(onDismiss) {
+        Text(if (original == null) "Nuovo malanno" else "Modifica malanno", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Tipo", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        PillSelector(IssueType.all.map(::typeName), IssueType.all.indexOf(type).coerceAtLeast(0), { type = IssueType.all[it] })
+        GlassField(title, { title = it }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("Nome (es. Ginocchio destro, Influenza)") }, singleLine = true)
+        Text("Zona del corpo", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        ZonePicker(zones, { z -> zones = if (z in zones) zones - z else zones + z })
+        if (type == IssueType.INJURY) {
+            Text("Lato", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+            PillSelector(BodySide.all.map(::sideName), BodySide.all.indexOf(side).coerceAtLeast(0), { side = BodySide.all[it] })
+        }
+        Text("Gravità (1 lieve, 5 forte)", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        RatingButtons(severity) { severity = it }
+        Text("Inizio", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text(start.format(dateFmt), color = C.text) }
+        GlassField(
+            days, { days = it.filter { c -> c.isDigit() }.take(3) }, Modifier.fillMaxWidth().padding(top = 10.dp),
+            label = { Text("Giorni di recupero previsti") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        GlassField(notes, { notes = it }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("Note (facoltative)") })
+        SheetNote("La durata la decidi tu. Pulse non fa diagnosi: serve a ricordarti cosa proteggere mentre recuperi.")
+        Button(
+            onClick = {
+                val d = days.toIntOrNull() ?: 0
+                val ok = if (original == null) vm.addIssue(type, title, zones.toList(), side, severity, start, d, notes)
+                else vm.updateIssue(original.copy(type = type, title = title.trim(), zones = zones.joinToString(","), side = side, severity = severity, startDate = start.toString(), plannedDays = d, notes = notes.trim()))
+                if (ok) onDismiss()
+            },
+            enabled = title.isNotBlank() && (days.toIntOrNull() ?: 0) in 1..365,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        ) { Text("Salva", fontWeight = FontWeight.Bold) }
+    }
+    if (pickDate) DateDialog(start, { start = it }) { pickDate = false }
+}
+
+/** Dettaglio: stato, durata, guarigione/ricaduta e diario del dolore. */
+@Composable
+private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Unit, onDismiss: () -> Unit) {
+    val today = LocalDate.now()
+    val closed = i.status == IssueStatus.CLOSED
+    val due = !closed && HealthRules.isDue(i, today)
+    val logs by vm.painLogs(i.id).collectAsState(initial = emptyList())
+    var editingLog by remember { mutableStateOf<PainLog?>(null) }
+    var pain by remember { mutableStateOf(3) }
+    var note by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    DetailSheet(onDismiss) {
+        SheetHeader(
+            typeName(i.type), i.title, severityColor(i),
+            if (closed) "Concluso il ${i.closedDate?.let(::dateText) ?: "?"}" else if (due) "Periodo previsto finito" else "Giorno ${HealthRules.dayNumber(i, today)} di ${i.plannedDays}",
+        )
+        if (!closed) AnimatedBar(HealthRules.dayNumber(i, today).toFloat() / i.plannedDays.coerceAtLeast(1), severityColor(i), "issue-${i.id}", Modifier.padding(top = 10.dp))
+        if (due) {
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Il periodo previsto è finito. Come va?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Button(
+                    onClick = { vm.closeIssue(i.id) }, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+                ) { Text("Sono guarito", fontWeight = FontWeight.Bold) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.extendIssue(i.id, 3) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("Altri 3 giorni", color = C.text) }
+                    OutlinedButton(onClick = { vm.extendIssue(i.id, 7) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("Altri 7 giorni", color = C.text) }
+                }
+            }
+        }
+        Column(Modifier.padding(top = 14.dp)) {
+            DataList {
+                DataRow("Gravità", "${i.severity}/5")
+                RowDivider()
+                DataRow("Zone", i.zoneList().joinToString(", ") { Hevy.muscleName(it) }.ifBlank { "Non indicate" })
+                if (i.type == IssueType.INJURY) { RowDivider(); DataRow("Lato", sideName(i.side)) }
+                RowDivider()
+                DataRow("Inizio", dateText(i.startDate))
+                RowDivider()
+                DataRow("Fine prevista", dateText(i.expectedEnd()), if (closed) null else if (due) "scaduta" else "tra ${HealthRules.daysLeft(i, today)} giorni", if (due) C.warn else C.dim)
+                RowDivider()
+                DataRow("Durata scelta da te", "${i.plannedDays} giorni")
+                if (i.reopenedCount > 0) { RowDivider(); DataRow("Ricadute", "${i.reopenedCount}") }
+                if (i.notes.isNotBlank()) { RowDivider(); DataRow("Note", i.notes) }
+            }
+        }
+        // Diario del dolore
+        Text("Diario del dolore", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (editingLog == null) "Com'è oggi? (1 poco, 5 molto)" else "Correggi la voce del ${dateText(editingLog!!.date)}", color = C.dim, fontSize = 12.sp)
+            RatingButtons(pain) { pain = it }
+            GlassField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Nota (facoltativa)") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val e = editingLog
+                        if (e == null) vm.logPain(i.id, pain, note) else vm.editPain(e, pain, note)
+                        editingLog = null; note = ""
+                    },
+                    modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+                ) { Text(if (editingLog == null) "Aggiungi" else "Salva", fontWeight = FontWeight.Bold) }
+                if (editingLog != null) {
+                    OutlinedButton(onClick = { vm.deletePain(editingLog!!.id); editingLog = null; note = "" }, shape = RoundedCornerShape(14.dp), modifier = Modifier.height(44.dp)) { Text("Elimina", color = C.bad) }
+                    TextButton(onClick = { editingLog = null; note = "" }) { Text("Annulla") }
+                }
+            }
+        }
+        if (logs.isEmpty()) Text("Ancora nessuna voce.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        else Column(Modifier.padding(top = 8.dp)) {
+            DataList {
+                logs.take(30).forEachIndexed { n, l ->
+                    if (n > 0) RowDivider()
+                    DataRow(dateText(l.date), "${l.pain}/5", l.note.ifBlank { null }, onClick = { editingLog = l; pain = l.pain; note = l.note })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Modifica", color = C.text) }
+            if (closed) OutlinedButton(onClick = { vm.reopenIssue(i.id, 7) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Ricaduta", color = C.text) }
+            else OutlinedButton(onClick = { vm.closeIssue(i.id) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Guarito", color = C.text) }
+        }
+        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Elimina il malanno", color = C.bad) }
+        if (closed) SheetNote("\"Ricaduta\" lo riapre per 7 giorni da oggi: puoi cambiare la durata da Modifica.")
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Eliminare ${i.title}?") },
+        text = { Text("Vengono eliminati anche tutte le voci del diario del dolore.") },
+        confirmButton = { TextButton(onClick = { vm.deleteIssue(i.id); confirmDelete = false; onDismiss() }) { Text("Elimina", color = C.bad) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annulla") } },
+    )
+}
