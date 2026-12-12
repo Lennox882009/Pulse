@@ -92,8 +92,9 @@ object RecoveryPlans {
         for (raw in text.split(';', '\n')) {
             if (out.size >= MAX_STEPS) break
             val m = stepRe.find(raw.trim()) ?: continue
-            val name = m.groupValues[1].trim().ifEmpty { continue }
-            val n = m.groupValues[2].toIntOrNull() ?: continue
+            val name = m.groupValues[1].trim()
+            val n = m.groupValues[2].toIntOrNull()
+            if (name.isEmpty() || n == null) continue
             val unit = m.groupValues[3].lowercase()
             val sec = if (unit == "min" || unit == "m" || unit == "minuti") n * 60 else n
             if (sec !in MIN_STEP_SEC..MAX_STEP_SEC) continue
