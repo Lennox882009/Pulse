@@ -328,6 +328,13 @@ object CoachActions {
             doneText = "Calendario scelto ✓",
         ),
         ActionSpec(
+            "APRI_CALENDARIO", "Calendario allenamenti", "Apri",
+            listOf(ActionField("mese", "Mese (AAAA-MM)", numeric = false), ActionField("giorno", "Giorno (AAAA-MM-GG)", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Apri il calendario degli allenamenti" + (f["giorno"] ?: f["mese"])?.let { " ($it)" }.orEmpty() },
+            doneText = "Calendario aperto ✓",
+        ),
+        ActionSpec(
             "TIPO_ALLENAMENTO", "Tipo di allenamento", "Salva",
             listOf(
                 ActionField("azione", "Azione (salva o elimina)", numeric = false), ActionField("nome", "Nome (es. Dr2)", numeric = false),

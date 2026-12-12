@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -162,6 +163,9 @@ fun PulseApp(
     var tab by tabState
     var showSettings by settingsState
     var detailName by detailState
+    var showCalendar by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(vm.calendarRequest) { if (vm.calendarRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = true } }
+    BackHandler(enabled = showCalendar && !showSettings) { showCalendar = false }
     val backupCreate = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let { vm.exportBackup(it) } }
     val backupOpen = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.pendingRestore = it } }
     androidx.compose.runtime.LaunchedEffect(vm.backupRequest) {
@@ -249,15 +253,19 @@ fun PulseApp(
             ) {
                 if (showSettings && settingsPage != null) {
                     GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") { settingsPage = SettingsPages.parent(settingsPage) }
+                } else if (!showSettings && showCalendar) {
+                    GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") { showCalendar = false }
+                } else if (!showSettings) {
+                    GlassIconButton(Icons.Filled.DateRange, "Calendario allenamenti") { showCalendar = true }
                 }
                 Text(
-                    if (showSettings) SettingsPages.title(settingsPage) else tabs[tab].title,
+                    if (showSettings) SettingsPages.title(settingsPage) else if (showCalendar) "Calendario" else tabs[tab].title,
                     color = C.text,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                if (!showSettings) {
+                if (!showSettings && !showCalendar) {
                     GlassIconButton(Icons.Filled.Refresh, "Aggiorna") { vm.refresh(force = true) }
                     GlassIconButton(Icons.Filled.Settings, "Impostazioni") { settingsPage = SettingsPages.forTab(tabs[tab].title); showSettings = true }
                 }
@@ -270,6 +278,7 @@ fun PulseApp(
                 selected = if (showSettings) -1 else tab,
                 onSelect = {
                     tab = it
+                    showCalendar = false
                     showSettings = false
                     settingsPage = null
                     detailName = null
@@ -333,7 +342,9 @@ fun PulseApp(
                     },
                     label = "detail",
                 ) { d ->
-                    if (d != null) {
+                    if (showCalendar) {
+                        app.pulse.ui.CalendarPageScreen(vm)
+                    } else if (d != null) {
                         Box(Modifier.fillMaxSize().swipeHorizontal(onRight = { detailName = null })) {
                             MetricDetailScreen(d, vm, onBack = { detailName = null })
                         }
