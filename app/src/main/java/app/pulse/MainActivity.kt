@@ -197,6 +197,7 @@ fun PulseApp(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.pendingRestore = null }) { androidx.compose.material3.Text("Annulla") } },
         )
     }
+    app.pulse.ui.RecoveryTimerScreen(vm)
     androidx.compose.runtime.LaunchedEffect(vm.openCoachTab) { if (vm.openCoachTab) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = tabs.lastIndex; vm.openCoachTab = false } }
     androidx.compose.runtime.LaunchedEffect(vm.goToChatHistory) { if (vm.goToChatHistory) { showSettings = false; settingsPageState.value = null; tab = tabs.lastIndex } }
     val detail = detailName?.let { n -> TrendMetric.entries.firstOrNull { it.name == n } }

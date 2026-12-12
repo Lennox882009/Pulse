@@ -367,7 +367,8 @@ object Notifier {
             app.pulse.data.MuscleRecovery.build(hevy.workouts(), hevy.templates(), all, overrides, prefs.hiddenWorkouts, now, recovery).first
         }.getOrNull()
         val trained = all.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == LocalDate.now() }
-        val advice = app.pulse.data.TodayAdvice.compute(recovery, sleepMin, report, trained)
+        val favourites = app.pulse.data.RecoveryRules.cleanFavourites(prefs.recoveryFavourites, app.pulse.data.RecoveryRules.allTypes(prefs.recoveryCustomTypes))
+        val advice = app.pulse.data.TodayAdvice.compute(recovery, sleepMin, report, trained, favourites, LocalDate.now().dayOfYear)
         sp.edit().putString("advice", today).apply()
         if (advice == null) return
         val nm = context.getSystemService(NotificationManager::class.java)

@@ -96,3 +96,71 @@ class MuscleHealthTest {
         assertEquals(setOf("quadriceps", "calves"), b.keys)
     }
 }
+
+class RecoveryTimerTest {
+    private val names = mapOf("calves" to "Polpacci", "quadriceps" to "Quadricipiti")
+    private fun nameOf(id: String) = names[id] ?: id
+    private val plan = TimerPlan("Foam roller", listOf(TimerStep("Polpacci", 60, listOf("calves")), TimerStep("Quadricipiti", 120, listOf("quadriceps"))))
+
+    @Test fun parseStepsReadsSecondsAndMinutesAndSkipsInvalid() {
+        val s = RecoveryPlans.parseSteps("Polpaccio sinistro 60; Quadricipiti 2 min; Boh 3; ; solo testo", names.keys, ::nameOf)
+        assertEquals(listOf("Polpaccio sinistro" to 60, "Quadricipiti" to 120), s.map { it.name to it.seconds })
+        assertEquals(listOf("calves"), s[0].zones)
+        assertEquals(listOf("quadriceps"), s[1].zones)
+    }
+
+    @Test fun parseStepsCapsTheNumberOfSteps() {
+        val text = (1..30).joinToString(";") { "Passo $it 30" }
+        assertEquals(RecoveryPlans.MAX_STEPS, RecoveryPlans.parseSteps(text, emptyList(), ::nameOf).size)
+    }
+
+    @Test fun timerMovesThroughStepsAndFinishes() {
+        val r = TimerRun(plan, runningSince = 0L)
+        assertEquals(0, r.stepIndex(10_000)); assertEquals(50, r.stepRemainingSec(10_000))
+        assertEquals(1, r.stepIndex(60_000)); assertEquals(120, r.stepRemainingSec(60_000))
+        assertTrue(!r.finished(179_000)); assertTrue(r.finished(180_000))
+    }
+
+    @Test fun pauseStopsTheClockAndResumeContinues() {
+        val p = TimerRun(plan, runningSince = 0L).pause(30_000)
+        assertEquals(30_000L, p.active(500_000))
+        val again = p.resume(500_000)
+        assertEquals(40_000L, again.active(510_000))
+    }
+
+    @Test fun skipJumpsToNextStepAndDoesNotCountAsDoneTime() {
+        val r = TimerRun(plan, runningSince = 0L).skip(20_000)
+        assertEquals(1, r.stepIndex(20_000))
+        assertEquals(20_000L, r.active(20_000))
+        assertEquals(0, TimerRun(plan, runningSince = 0L).skip(20_000).sessionMinutes(20_000))
+    }
+
+    @Test fun completedSessionUsesActiveTimeOnly() {
+        val skipped = TimerRun(plan, runningSince = 0L).skip(0)
+        val done = skipped.completed()
+        assertEquals(120_000L, done.activeMs)
+        assertEquals(2, done.sessionMinutes(0))
+        assertTrue(done.registered)
+        assertEquals(listOf("calves", "quadriceps"), TimerRun(plan, runningSince = 0L).completed().doneZones(0))
+    }
+
+    @Test fun shortSessionsAreNotRegistered() {
+        assertEquals(0, TimerRun(plan, runningSince = 0L).sessionMinutes(20_000))
+        assertEquals(1, TimerRun(plan, runningSince = 0L).sessionMinutes(40_000))
+    }
+
+    @Test fun tipUsesFavouritesOnRestingZonesOnly() {
+        val load = MuscleLoad(0, 3_600_000L, "Gambe", mapOf("quadriceps" to 6.0))
+        val report = MuscleRecovery.compute(listOf(load), 4 * 3_600_000L, 50, blocked = mapOf("calves" to listOf("x")))
+        assertNull(TodayAdvice.recoveryTip(emptyList(), report, 3))
+        val tip = TodayAdvice.recoveryTip(listOf("Stretching", "Yoga / Mobilità"), report, 3)!!
+        assertEquals("Yoga / Mobilità", tip.type)
+        assertEquals(listOf("quadriceps"), tip.zones)
+    }
+
+    @Test fun splitDividesMinutesAcrossZones() {
+        val p = RecoveryPlans.split("Stretching", 10, listOf("calves", "quadriceps"), ::nameOf)
+        assertEquals(listOf(300, 300), p.steps.map { it.seconds })
+        assertEquals(60, RecoveryPlans.split("X", 2, listOf("a", "b", "c"), ::nameOf).steps[0].seconds)
+    }
+}
