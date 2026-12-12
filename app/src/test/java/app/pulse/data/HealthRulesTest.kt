@@ -138,3 +138,39 @@ class HealthRemindersTest {
         assertEquals(emptyList<Long>(), HealthRules.diaryTargets(open, emptySet(), 21 * 60, 20 * 60, today.toString(), today).map { it.id })
     }
 }
+
+class HealthCoachRulesTest {
+    private val today = LocalDate.of(2026, 12, 14)
+    private fun issue(id: Long, type: String = IssueType.INJURY, status: String = IssueStatus.ACTIVE, closed: String? = null) = HealthIssue(
+        id = id, type = type, title = "M$id", severity = 3, startDate = "2026-12-10", plannedDays = 10, status = status, closedDate = closed, createdAt = 0, updatedAt = 0,
+    )
+
+    @Test fun estimateIsOnlyAnAddition() {
+        val i = HealthRules.withEstimate(issue(1), 14, 1L)
+        assertEquals(10, i.plannedDays)
+        assertEquals(14, i.coachEstimateDays)
+        val used = HealthRules.useEstimate(i, 2L)
+        assertEquals(14, used.plannedDays)
+        assertEquals(DurationSource.COACH, used.durationSource)
+        val kept = HealthRules.discardEstimate(i, 3L)
+        assertEquals(10, kept.plannedDays)
+        assertEquals(null, kept.coachEstimateDays)
+        assertEquals(DurationSource.USER, kept.durationSource)
+        // senza stima non cambia nulla
+        assertEquals(issue(1), HealthRules.useEstimate(issue(1), 4L))
+    }
+
+    @Test fun injuriesOnTheDayOnly() {
+        val a = issue(1)
+        val b = issue(2, IssueType.ILLNESS)
+        val c = issue(3, closed = "2026-12-12", status = IssueStatus.CLOSED)
+        assertEquals(listOf(1L), HealthRules.injuriesOn(listOf(a, b, c), today).map { it.id })
+        assertEquals(listOf(1L, 3L), HealthRules.injuriesOn(listOf(a, b, c), LocalDate.of(2026, 12, 11)).map { it.id })
+    }
+
+    @Test fun recoveryNoteListsOpenIssues() {
+        assertEquals(null, HealthRules.recoveryNote(emptyList(), today))
+        assertEquals("malessere (M2)", HealthRules.recoveryNote(listOf(issue(2, IssueType.ILLNESS)), today))
+        assertEquals(null, HealthRules.recoveryNote(listOf(issue(3, closed = "2026-12-12", status = IssueStatus.CLOSED)), today))
+    }
+}

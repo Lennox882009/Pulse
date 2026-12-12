@@ -393,6 +393,27 @@ object CoachActions {
             doneText = "Periodo allungato ✓",
         ),
         ActionSpec(
+            "MALANNO_STIMA", "Stima del coach", "Salva la stima",
+            listOf(ActionField("malanno", "Malanno (nome)", numeric = false), ActionField("giorni", "Giorni stimati")),
+            onlyPresent = false,
+            summary = { f -> "Stima per ${f["malanno"] ?: "?"}: ${f["giorni"] ?: "?"} giorni (la tua durata non cambia)" },
+            doneText = "Stima salvata ✓",
+        ),
+        ActionSpec(
+            "MALANNO_DURATA", "Quale durata usare", "Conferma",
+            listOf(ActionField("malanno", "Malanno (nome)", numeric = false), ActionField("scelta", "stima o scarta", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> if (f["scelta"]?.lowercase() == "stima") "Usa la stima del coach per ${f["malanno"] ?: "?"}" else "Tieni la tua durata per ${f["malanno"] ?: "?"}" },
+            doneText = "Durata aggiornata ✓",
+        ),
+        ActionSpec(
+            "PRIVACY_SALUTE", "Privacy dei dati di salute", "Conferma",
+            listOf(ActionField("condividi", "si o no", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> if (f["condividi"]?.lowercase() == "no") "Il coach non vedrà più malanni e diario" else "Il coach potrà vedere malanni e diario" },
+            doneText = "Privacy aggiornata ✓",
+        ),
+        ActionSpec(
             "DOLORE_AGGIUNGI", "Diario del dolore", "Aggiungi",
             listOf(
                 ActionField("malanno", "Malanno (nome)", numeric = false), ActionField("dolore", "Dolore da 1 a 5"),
