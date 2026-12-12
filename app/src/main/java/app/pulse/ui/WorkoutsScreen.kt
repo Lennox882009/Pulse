@@ -83,6 +83,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                     }
                 }
                 if (section == 0) {
+                    item { KindQuestionCards(vm, all) }
                     item { LoadCard(vm) }
                     item { AdviceCard(vm) }
                 } else item { HevyOverviewCard(vm) }
@@ -102,11 +103,11 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 val dupes = vm.duplicateCandidates()
                 items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
                 itemsIndexed(recent, key = { _, w -> w.id }) { _, w ->
-                    WorkoutCard(w) { open = w }
+                    WorkoutCard(w, vm.kindOf(w)) { open = w }
                 }
                 if (older.isNotEmpty()) {
                     item { Text("Più vecchi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
-                    items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w) { open = w } }
+                    items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w, vm.kindOf(w)) { open = w } }
                     if (older.size > olderShown) item {
                         androidx.compose.material3.TextButton(onClick = { olderShown += 20 }) {
                             Text("Mostra altri (${older.size - olderShown})", color = C.accent, fontSize = 13.sp)
@@ -141,6 +142,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                         DataRow("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
                     }
                     if (w.id.startsWith("hevy-")) HevyWorkoutDetail(vm, w)
+                    KindPicker(vm, w)
                     WorkoutExtras(vm, w)
                     if (vm.isOwnWorkout(w)) OwnWorkoutTools(vm, w) { open = null }
                     var note by remember(w.id) { mutableStateOf(vm.workoutRating(w.id)?.note.orEmpty()) }
@@ -177,7 +179,7 @@ private fun Big(label: String, value: String, color: androidx.compose.ui.graphic
 private val endFmt: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
 
 @Composable
-private fun WorkoutCard(w: WorkoutItem, onClick: () -> Unit) {
+private fun WorkoutCard(w: WorkoutItem, kind: app.pulse.data.WorkoutKind?, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -190,6 +192,7 @@ private fun WorkoutCard(w: WorkoutItem, onClick: () -> Unit) {
             Text("%.1f".format(w.strain), color = C.strain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Text(fmt.format(w.start) + " – " + endFmt.format(w.end), color = C.dim, fontSize = 13.sp)
+        if (kind != null) Box(Modifier.padding(top = 6.dp)) { KindTag(kind) }
         androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
         AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "wk-bar-${w.id}", height = 5.dp)
         androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))

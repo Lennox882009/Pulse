@@ -289,6 +289,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var workoutFormats by mutableStateOf(prefs.workoutFormats)
         private set
 
+    var workoutKinds by mutableStateOf(prefs.workoutKinds)
+        private set
+    private var kindRules by mutableStateOf(prefs.kindRules)
+    private var kindAssign by mutableStateOf(prefs.kindAssign)
+
+    fun saveWorkoutKinds(list: List<app.pulse.data.WorkoutKind>) {
+        prefs.workoutKinds = list
+        workoutKinds = list
+    }
+
+    /** Il tipo di un allenamento: quello scelto dall'utente, altrimenti dedotto da titolo e orari già confermati. */
+    fun kindOf(w: WorkoutItem): app.pulse.data.WorkoutKind? = app.pulse.data.WorkoutKinds.infer(w, workoutKinds, kindRules, kindAssign)
+
+    /** Allenamenti recenti di cui non so il tipo (e che l'utente non ha messo da parte). */
+    fun kindQuestions(all: List<WorkoutItem>): List<WorkoutItem> {
+        if (workoutKinds.isEmpty()) return emptyList()
+        val cutoff = java.time.Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS)
+        return all.filter { it.start >= cutoff && it.id !in kindAssign && kindOf(it) == null }.sortedByDescending { it.start }
+    }
+
+    /** Assegna un tipo (null = nessuno) e impara: l'orario sempre, il titolo se non è ambiguo. */
+    fun assignKind(w: WorkoutItem, kindName: String?) {
+        val k = kindName?.let { n -> workoutKinds.firstOrNull { it.name.equals(n, true) } }
+        kindAssign = kindAssign + (w.id to (k?.name ?: app.pulse.data.WorkoutKinds.NONE))
+        prefs.kindAssign = kindAssign
+        if (k != null) {
+            kindRules = app.pulse.data.WorkoutKinds.learnRule(kindRules, w, k)
+            prefs.kindRules = kindRules
+            app.pulse.data.WorkoutKinds.wordToLearn(w.title, k, workoutKinds)?.let { word ->
+                saveWorkoutKinds(workoutKinds.map { if (it.name == k.name) it.copy(words = it.words + word) else it })
+            }
+        }
+    }
+
+    fun setKindNotify(on: Boolean) { prefs.notifyKinds = on; settingsRev++ }
+
+    fun clearKind(w: WorkoutItem) {
+        kindAssign = kindAssign - w.id
+        prefs.kindAssign = kindAssign
+    }
+
     init {
         WorkoutFormats.live = workoutFormats
     }
@@ -1553,6 +1594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("""Per vedere altri giorni scrivi alla fine del messaggio [[LEGGI_CALENDARIO {"da":"2026-12-20","a":"2026-12-31"}]] (date AAAA-MM-GG, al massimo ${app.pulse.data.CalendarAgenda.MAX_DAYS} giorni): l'app legge il periodo e ti richiama, poi rispondi all'utente senza parlare di questo passaggio.""")
                 val writeCal = kotlinx.coroutines.runBlocking { deviceCalendars() }.firstOrNull { it.id == prefs.calendarWriteId }
                 appendLine("Calendario dove puoi scrivere: ${writeCal?.name ?: "non scelto (se l'utente vuole eventi nel calendario, proponi la scelta con CALENDARIO_SCRITTURA e non proporre eventi)"}.")
+                appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
                 appendLine("FORMATI DI ALLENAMENTO dell'utente (se nel discorso compare una delle parole, usa quel formato):")
                 appendLine(app.pulse.data.WorkoutFormats.promptBlock(workoutFormats))
                 appendLine("""Un allenamento nel calendario si propone SEMPRE con una card, una sola per settimana: [[PIANO_SETTIMANA {"eventi":"2026-12-10 18:00 90 Basket | 2026-12-12 07:30 60 Corsa"}]] (AAAA-MM-GG HH:MM durata-in-minuti nome del formato o titolo; separati da |). Organizza la settimana con gli allenamenti fissi e gli obiettivi di "Chi sei", evita le sovrapposizioni con l'agenda, rispetta recupero e sforzo, non duplicare ciò che c'è già.""")
@@ -2181,6 +2223,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         setCalendarWrite(c.id)
                         true
                     }
+                }
+            }
+            "TIPO_ALLENAMENTO" -> {
+                val name = text("nome")
+                if (name == null) false
+                else if (text("azione")?.lowercase() == "elimina") {
+                    saveWorkoutKinds(workoutKinds.filterNot { it.name.equals(name, ignoreCase = true) })
+                    true
+                } else {
+                    val old = workoutKinds.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    val kind = app.pulse.data.WorkoutKind(
+                        name = name,
+                        sport = text("sport") ?: old?.sport.orEmpty(),
+                        words = text("parole")?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() } ?: old?.words.orEmpty(),
+                        color = if (f.containsKey("colore")) app.pulse.data.WorkoutFormats.colorByName(text("colore")) else old?.color,
+                    )
+                    saveWorkoutKinds(workoutKinds.filterNot { it.name.equals(name, ignoreCase = true) } + kind)
+                    true
+                }
+            }
+            "ASSEGNA_TIPO" -> {
+                val kn = text("tipo")
+                val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val kind = workoutKinds.firstOrNull { it.name.equals(kn, true) || it.label.equals(kn, true) }
+                if (kind == null || day == null) { error = "Non trovo quel tipo o quella data."; false }
+                else {
+                    val zone = java.time.ZoneId.systemDefault()
+                    val title = text("titolo")?.lowercase()
+                    val hits = allWorkouts(metrics?.workouts.orEmpty()).filter {
+                        it.start.atZone(zone).toLocalDate() == day && (title == null || it.title.lowercase().contains(title))
+                    }
+                    if (hits.isEmpty()) { error = "Non trovo allenamenti in quel giorno."; false }
+                    else { hits.forEach { assignKind(it, kind.name) }; true }
                 }
             }
             "FORMATO_ALLENAMENTO" -> {
