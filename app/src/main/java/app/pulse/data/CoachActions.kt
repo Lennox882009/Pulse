@@ -393,6 +393,41 @@ object CoachActions {
             doneText = "Periodo allungato ✓",
         ),
         ActionSpec(
+            "RECUPERO_AGGIUNGI", "Sessione di recupero", "Registra",
+            listOf(
+                ActionField("tipo", "Tipo", numeric = false), ActionField("minuti", "Minuti"), ActionField("data", "Giorno (AAAA-MM-GG)", numeric = false),
+                ActionField("ora", "Ora (HH:MM)", numeric = false), ActionField("zone", "Zone", numeric = false), ActionField("note", "Note", numeric = false),
+            ),
+            onlyPresent = false,
+            summary = { f -> "${f["tipo"] ?: "Recupero"}, ${f["minuti"] ?: "?"} min" + (f["data"]?.let { " il $it" } ?: "") },
+            doneText = "Sessione registrata ✓",
+        ),
+        ActionSpec(
+            "RECUPERO_MODIFICA", "Correggi una sessione", "Correggi",
+            listOf(
+                ActionField("id", "Numero sessione"), ActionField("tipo", "Tipo", numeric = false), ActionField("minuti", "Minuti"),
+                ActionField("data", "Giorno (AAAA-MM-GG)", numeric = false), ActionField("ora", "Ora (HH:MM)", numeric = false),
+                ActionField("zone", "Zone", numeric = false), ActionField("note", "Note", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f -> "Correggi la sessione ${f["id"] ?: "?"}" },
+            doneText = "Sessione corretta ✓",
+        ),
+        ActionSpec(
+            "RECUPERO_ELIMINA", "Elimina una sessione", "Elimina",
+            listOf(ActionField("id", "Numero sessione")),
+            onlyPresent = false, destructive = true,
+            summary = { f -> "Elimina la sessione ${f["id"] ?: "?"}" },
+            doneText = "Sessione eliminata ✓",
+        ),
+        ActionSpec(
+            "RECUPERI_PREFERITI", "Recuperi preferiti", "Salva",
+            listOf(ActionField("tipi", "Tipi (separati da virgola)", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> "Preferiti: ${f["tipi"] ?: "nessuno"}" },
+            doneText = "Preferiti salvati ✓",
+        ),
+        ActionSpec(
             "MALANNO_STIMA", "Stima del coach", "Salva la stima",
             listOf(ActionField("malanno", "Malanno (nome)", numeric = false), ActionField("giorni", "Giorni stimati")),
             onlyPresent = false,

@@ -174,3 +174,61 @@ class HealthCoachRulesTest {
         assertEquals(null, HealthRules.recoveryNote(listOf(issue(3, closed = "2026-12-12", status = IssueStatus.CLOSED)), today))
     }
 }
+
+class RecoveryRulesTest {
+    private fun s(id: Long, start: Long, min: Int, ext: String? = null, type: String = RecoveryRules.STRETCHING) =
+        RecoverySession(id, type, start, min, externalId = ext)
+
+    private fun w(type: Int, startMin: Long, min: Long, id: String = "w$startMin") =
+        WorkoutItem("x", java.time.Instant.ofEpochSecond(startMin * 60), java.time.Instant.ofEpochSecond((startMin + min) * 60), null, null, 3.0, null, id = id, type = type)
+
+    @org.junit.Test fun stretchingYogaPilatesAreRecoveryOthersAreNot() {
+        org.junit.Assert.assertEquals(RecoveryRules.STRETCHING, RecoveryRules.typeForExercise(androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING))
+        org.junit.Assert.assertEquals(RecoveryRules.YOGA, RecoveryRules.typeForExercise(androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_PILATES))
+        org.junit.Assert.assertNull(RecoveryRules.typeForExercise(androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
+    }
+
+    @org.junit.Test fun customTypesAreAddedWithoutDuplicates() {
+        val all = RecoveryRules.allTypes(listOf("sauna", " Sauna ", "stretching", ""))
+        org.junit.Assert.assertEquals(RecoveryRules.defaultTypes + "sauna", all)
+    }
+
+    @org.junit.Test fun favouritesKeepOnlyExistingTypes() {
+        val all = RecoveryRules.allTypes(emptyList())
+        org.junit.Assert.assertEquals(listOf(RecoveryRules.YOGA), RecoveryRules.cleanFavourites(listOf("yoga / mobilità", "boh", "YOGA / MOBILITÀ"), all))
+    }
+
+    @org.junit.Test fun resolveTypeMatchesPartialNames() {
+        val all = RecoveryRules.allTypes(emptyList())
+        org.junit.Assert.assertEquals(RecoveryRules.FOAM, RecoveryRules.resolveType("foam roller", all))
+        org.junit.Assert.assertEquals(RecoveryRules.YOGA, RecoveryRules.resolveType("yoga", all))
+        org.junit.Assert.assertNull(RecoveryRules.resolveType("", all))
+    }
+
+    @org.junit.Test fun overlapDetectsDuplicates() {
+        val a = s(1, 0, 30)
+        org.junit.Assert.assertTrue(RecoveryRules.isDuplicate(a, s(2, 10 * 60_000L, 30)))
+        org.junit.Assert.assertFalse(RecoveryRules.isDuplicate(a, s(3, 25 * 60_000L, 30)))
+        org.junit.Assert.assertFalse(RecoveryRules.isDuplicate(a, a))
+        org.junit.Assert.assertTrue(RecoveryRules.isDuplicate(s(4, 0, 5, "x"), s(5, 99 * 60_000L, 5, "x")))
+    }
+
+    @org.junit.Test fun importSkipsKnownAndOverlappingAndNonRecovery() {
+        val E = androidx.health.connect.client.records.ExerciseSessionRecord
+        val ws = listOf(w(E.EXERCISE_TYPE_YOGA, 100, 30), w(E.EXERCISE_TYPE_RUNNING, 200, 30), w(E.EXERCISE_TYPE_STRETCHING, 300, 20))
+        val manual = s(9, 300 * 60_000L, 15)
+        var n = 0L
+        val out = RecoveryRules.toImport(ws, listOf(manual), { ++n })
+        org.junit.Assert.assertEquals(1, out.size)
+        org.junit.Assert.assertEquals(RecoveryRules.YOGA, out[0].type)
+        org.junit.Assert.assertEquals(RecoverySource.HEALTH_CONNECT, out[0].source)
+        val again = RecoveryRules.toImport(ws, listOf(manual) + out, { ++n })
+        org.junit.Assert.assertTrue(again.isEmpty())
+    }
+
+    @org.junit.Test fun manualConflictIgnoresItself() {
+        val a = s(1, 0, 30)
+        org.junit.Assert.assertNull(RecoveryRules.conflictWith(a, listOf(a)))
+        org.junit.Assert.assertNotNull(RecoveryRules.conflictWith(s(2, 5 * 60_000L, 30), listOf(a)))
+    }
+}

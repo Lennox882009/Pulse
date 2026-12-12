@@ -107,7 +107,11 @@ object BodyShapes {
         regions.filter { it.muscle != null && it.contains(x, y) }.minByOrNull { it.area }?.muscle
 }
 
+/** Zona ferma per un infortunio: un viola che non si confonde con la scala riposato–affaticato. */
+private val blockedColor = Color(0xFF8E5BD6)
+
 private fun stateColor(s: MuscleState?): Color {
+    if (s != null && s.blocked) return blockedColor
     if (s == null || s.lastMs == null) return C.dim.copy(alpha = 0.28f)
     val f = s.fatigue.toFloat()
     return if (f < 0.5f) lerp(C.recovery, C.warn, f / 0.5f) else lerp(C.warn, C.bad, (f - 0.5f) / 0.5f)
@@ -209,7 +213,7 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
             ) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
+                        Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(blockedColor, "Bloccato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
                     }
                 }
                 item {
@@ -220,6 +224,10 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                             DataList {
                                 DataRow("Stato", MuscleRecovery.statusText(s))
                                 RowDivider()
+                                if (s.recoveryBonusH > 0) {
+                                    DataRow("Sessioni di recupero", "−${s.recoveryBonusH} h", "${s.recoverySessions} " + (if (s.recoverySessions == 1) "sessione" else "sessioni") + " dopo l'ultimo lavoro")
+                                    RowDivider()
+                                }
                                 DataRow("Ultimo lavoro", s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--")
                                 RowDivider()
                                 DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
@@ -233,9 +241,10 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Cosa allenare", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (report.ready.isEmpty() && report.resting.isEmpty()) "Ancora nessun dato: registra un allenamento e comparirà qui."
+                            if (report.ready.isEmpty() && report.resting.isEmpty() && report.blocked.isEmpty()) "Ancora nessun dato: registra un allenamento e comparirà qui."
                             else (if (report.ready.isNotEmpty()) "Pronti e sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie settimanali: ${names(report.ready)}.\n" else "") +
-                                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) + " (~${it.hoursLeft} h)" } + "." else ""),
+                                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) + " (~${it.hoursLeft} h)" } + ".\n" else "") +
+                                (if (report.blocked.isNotEmpty()) "Da non caricare (infortunio): " + report.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) } + "." else ""),
                             color = C.text, fontSize = 14.sp,
                         )
                         if (report.readiness != null) Text(
