@@ -386,6 +386,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun painLogOn(issueId: Long, date: LocalDate): app.pulse.data.PainLog? =
         kotlinx.coroutines.runBlocking { healthRepo.logsOf(issueId) }.firstOrNull { it.date == date.toString() }
 
+    // ---- Salute: contesto per il Coach, stima su richiesta, privacy ----
+
+    var coachSeesHealth by mutableStateOf(prefs.coachSeesHealth)
+        private set
+
+    fun changeCoachSeesHealth(on: Boolean) { prefs.coachSeesHealth = on; coachSeesHealth = on }
+
+    /** Scheda Coach da aprire (la imposta la scheda Salute quando chiede una stima). */
+    var openCoachTab by mutableStateOf(false)
+
+    /** Infortuni in corso il giorno di un allenamento, per l'etichetta "durante". */
+    fun injuriesDuring(w: WorkoutItem): List<app.pulse.data.HealthIssue> =
+        app.pulse.data.HealthRules.injuriesOn(healthIssues, w.start.atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+
+    /** Nota per il punteggio Recupero: i malanni aperti oggi. */
+    fun recoveryNote(): String? = app.pulse.data.HealthRules.recoveryNote(healthIssues, LocalDate.now())
+
+    /** La stima parte solo da qui (o se l'utente la chiede in chat): scrive al Coach e apre la chat. */
+    fun askCoachAboutIssue(i: app.pulse.data.HealthIssue) {
+        openCoachTab = true
+        send("Stimami quanto tempo servirà per il malanno \"" + i.title + "\" (gravità " + i.severity + "/5, al giorno " + app.pulse.data.HealthRules.dayNumber(i, LocalDate.now()) + "). Rispondi con la card MALANNO_STIMA, senza diagnosi.")
+    }
+
+    fun useEstimate(id: Long): Boolean {
+        val i = healthIssues.firstOrNull { it.id == id } ?: return false
+        if (i.coachEstimateDays == null) return false
+        viewModelScope.launch { healthRepo.save(app.pulse.data.HealthRules.useEstimate(i, System.currentTimeMillis())) }
+        return true
+    }
+
+    fun discardEstimate(id: Long): Boolean {
+        val i = healthIssues.firstOrNull { it.id == id } ?: return false
+        viewModelScope.launch { healthRepo.save(app.pulse.data.HealthRules.discardEstimate(i, System.currentTimeMillis())) }
+        return true
+    }
+
+    fun saveEstimate(id: Long, days: Int): Boolean {
+        val i = healthIssues.firstOrNull { it.id == id } ?: return false
+        if (days !in 1..365) { error = "La stima deve essere tra 1 e 365 giorni."; return false }
+        viewModelScope.launch { healthRepo.save(app.pulse.data.HealthRules.withEstimate(i, days, System.currentTimeMillis())) }
+        return true
+    }
+
     fun saveWorkoutKinds(list: List<app.pulse.data.WorkoutKind>) {
         prefs.workoutKinds = list
         workoutKinds = list
@@ -1649,8 +1692,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             sleepPlan()?.let { p -> appendLine("SONNO: debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
             appendLine("ALLENAMENTI DAL CALENDARIO: Pulse registra da solo gli eventi del calendario con una parola chiave nel titolo (palestra, basket, corsa…) quando finiscono e avvisa con Annulla. Per accendere/spegnere o cambiare le parole: [[CALENDARIO_ALLENAMENTI {\"auto\":\"si\",\"parole\":\"palestra, basket, corsa\"}]]. La pagina Calendario si apre dall'icona in alto a sinistra.")
-            appendLine("MALANNI dell'utente (scheda Salute → Malanni): " + (if (healthIssues.isEmpty()) "nessuno registrato" else healthIssues.filter { it.status != app.pulse.data.IssueStatus.CLOSED }.joinToString("; ") { h -> "[" + h.title + ", " + h.type + ", gravità " + h.severity + "/5, giorno " + app.pulse.data.HealthRules.dayNumber(h, LocalDate.now()) + " di " + h.plannedDays + (if (h.zones.isNotBlank()) ", zone " + h.zoneList().joinToString("/") { z -> app.pulse.data.Hevy.muscleName(z) } else "") + "]" }.ifBlank { "nessuno attivo" }) + ".")
-            appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI (solo se l'utente dice che è guarito), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Un malanno non si chiude mai senza la conferma dell'utente.""")
+            if (!coachSeesHealth) {
+                appendLine("MALANNI: l'utente ha scelto di non condividere con te i dati di salute. Non chiederli e non farne ipotesi.")
+            } else {
+                val openIssues = healthIssues.filter { it.status != app.pulse.data.IssueStatus.CLOSED }
+                val today = LocalDate.now()
+                if (openIssues.isEmpty()) appendLine("MALANNI dell'utente (scheda Salute → Malanni): nessuno attivo.")
+                else {
+                    appendLine("MALANNI dell'utente (scheda Salute → Malanni), attivi:")
+                    openIssues.forEach { h ->
+                        val day = app.pulse.data.HealthRules.dayNumber(h, today)
+                        val left = app.pulse.data.HealthRules.daysLeft(h, today)
+                        val logs = kotlinx.coroutines.runBlocking { healthRepo.logsOf(h.id) }.sortedByDescending { it.date }.take(3)
+                        appendLine(
+                            "  * " + h.title + " (" + h.type + ", gravità " + h.severity + "/5, giorno " + day + " di " + h.plannedDays +
+                                (if (left <= 0) ", periodo finito" else ", restano " + left + " giorni") +
+                                (if (h.zones.isNotBlank()) ", zone " + h.zoneList().joinToString("/") { z -> app.pulse.data.Hevy.muscleName(z) } else "") +
+                                (if (h.type == app.pulse.data.IssueType.INJURY && h.side != app.pulse.data.BodySide.BOTH) ", lato " + h.side else "") +
+                                (h.coachEstimateDays?.let { ", stima del coach " + it + " giorni" } ?: "") +
+                                (if (h.notes.isNotBlank()) ", note: " + h.notes else "") +
+                                (if (logs.isNotEmpty()) ", diario dolore: " + logs.joinToString("; ") { l -> l.date + " " + l.pain + "/5" + (if (l.note.isNotBlank()) " " + l.note else "") } else "") + ")",
+                        )
+                    }
+                    appendLine("Regole: rispetta gli infortuni quando consigli allenamenti (evita di caricare le zone coinvolte). Niente diagnosi; per sintomi seri o che peggiorano suggerisci il medico. La stima della durata e le proposte di allungare il periodo solo se l'utente le chiede. Non chiudere mai un malanno senza la sua conferma.")
+                }
+            }
+            appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI (solo se l'utente dice che è guarito), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Stima su richiesta: [[MALANNO_STIMA {"malanno":"Ginocchio dx","giorni":10}]] (salva solo la tua stima accanto alla durata dell'utente), poi l'utente sceglie con MALANNO_DURATA {"malanno":"Ginocchio dx","scelta":"stima"} oppure "scarta". Privacy: se l'utente vuole che tu non veda i dati di salute usa [[PRIVACY_SALUTE {"condividi":"no"}]] (o "si"). Un malanno non si chiude mai senza la conferma dell'utente.""")
             appendLine("""PAGINA CALENDARIO: dall'icona in alto a sinistra l'utente vede il mese con gli allenamenti (pallini per tipo, colore per sforzo, elenco del giorno, allenamenti pianificati) e quanti ne ha fatto per tipo in un periodo. Per aprirla tu: [[APRI_CALENDARIO {"mese":"2026-12"}]] oppure {"giorno":"2026-12-08"}.""")
             appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
             appendLine("REPORT MENSILE: crea un PDF da condividere con trend, record e confronti col mese prima: [[REPORT_MESE {\"mese\":\"scorso\"}]] oppure \"corrente\".")
@@ -1694,7 +1761,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             metrics?.workouts?.filter { it.id !in prefs.hiddenWorkouts }?.take(5)?.takeIf { it.isNotEmpty() }?.let { ws ->
                 appendLine("- Allenamenti recenti (con id per valutarli):")
                 ws.forEach { w ->
-                    appendLine("  * id=${w.id}: ${w.title}, sforzo ${"%.1f".format(w.strain)}" + (workoutRating(w.id)?.let { ", voto ${it.rating}/5" } ?: ", senza voto"))
+                    appendLine("  * id=${w.id}: ${w.title}, sforzo ${"%.1f".format(w.strain)}" + (workoutRating(w.id)?.let { ", voto ${it.rating}/5" } ?: ", senza voto") +
+                        (if (coachSeesHealth) injuriesDuring(w).takeIf { it.isNotEmpty() }?.let { ", durante: " + it.joinToString("/") { h -> h.title } } ?: "" else ""))
                 }
             }
             calibration.let { c ->
@@ -2373,6 +2441,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "MALANNO_CHIUDI" -> issueByRef(text("malanno"))?.let { closeIssue(it.id) } ?: run { error = "Non trovo quel malanno."; false }
             "MALANNO_RIAPRI" -> issueByRef(text("malanno"))?.let { reopenIssue(it.id, i("giorni") ?: 7) } ?: run { error = "Non trovo quel malanno."; false }
             "MALANNO_ESTENDI" -> issueByRef(text("malanno"))?.let { extendIssue(it.id, i("giorni") ?: 3) } ?: run { error = "Non trovo quel malanno."; false }
+            "MALANNO_STIMA" -> {
+                val iss = issueByRef(text("malanno"))
+                val d = i("giorni")
+                if (iss == null || d == null) { error = "Servono il malanno e i giorni stimati."; false } else saveEstimate(iss.id, d)
+            }
+            "MALANNO_DURATA" -> {
+                val iss = issueByRef(text("malanno"))
+                when {
+                    iss == null -> { error = "Non trovo quel malanno."; false }
+                    text("scelta")?.lowercase() == "stima" -> useEstimate(iss.id).also { if (!it) error = "Non c'è nessuna stima salvata." }
+                    else -> discardEstimate(iss.id)
+                }
+            }
+            "PRIVACY_SALUTE" -> {
+                val v = text("condividi")?.lowercase()
+                if (v != "si" && v != "no") { error = "Scrivi si o no."; false } else { changeCoachSeesHealth(v == "si"); true }
+            }
             "DOLORE_AGGIUNGI" -> {
                 val iss = issueByRef(text("malanno"))
                 val pain = i("dolore")

@@ -118,7 +118,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
                 DataRow("Giorni con dati", "${series.count { p -> p.value != null }} su ${series.size}")
             }
         }
-        if (m != null) Box(Modifier) { Explanation(metric, m) }
+        if (m != null) Box(Modifier) { Explanation(metric, m, vm.recoveryNote()) }
         if (explore) {
             val full = remember(vm.history, calibration, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
             HistoryExplorer(metric.label, metric.color, full, metric.fmt, bars = metric.bars, sum = false, onDismiss = { explore = false })
@@ -130,7 +130,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
 private val shortDay: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
 
 @Composable
-private fun Explanation(metric: TrendMetric, m: DayMetrics) {
+private fun Explanation(metric: TrendMetric, m: DayMetrics, healthNote: String? = null) {
     PCard {
         Text("Oggi", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
@@ -140,6 +140,7 @@ private fun Explanation(metric: TrendMetric, m: DayMetrics) {
                 Line("HRV", hrvText(m))
                 Line("FC a riposo", rhrText(m))
                 Line("Sonno", m.sleep?.let { "punteggio ${it.score} · ${fmtMin(it.asleepMin)}" } ?: "nessun dato")
+                if (healthNote != null) Note("Oggi il punteggio può essere influenzato da: $healthNote. Il calcolo non cambia, è solo una nota.")
                 Note("Il recupero confronta HRV, battito a riposo e sonno di stanotte con la tua norma degli ultimi 28 giorni. È una stima, non una misura medica.")
             }
             TrendMetric.STRAIN -> {

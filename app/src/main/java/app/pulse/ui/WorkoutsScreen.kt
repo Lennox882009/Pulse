@@ -103,11 +103,11 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 val dupes = vm.duplicateCandidates()
                 items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
                 itemsIndexed(recent, key = { _, w -> w.id }) { _, w ->
-                    WorkoutCard(w, vm.kindOf(w)) { open = w }
+                    WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w }
                 }
                 if (older.isNotEmpty()) {
                     item { Text("Più vecchi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
-                    items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w, vm.kindOf(w)) { open = w } }
+                    items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w } }
                     if (older.size > olderShown) item {
                         androidx.compose.material3.TextButton(onClick = { olderShown += 20 }) {
                             Text("Mostra altri (${older.size - olderShown})", color = C.accent, fontSize = 13.sp)
@@ -179,7 +179,7 @@ private fun Big(label: String, value: String, color: androidx.compose.ui.graphic
 private val endFmt: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
 
 @Composable
-private fun WorkoutCard(w: WorkoutItem, kind: app.pulse.data.WorkoutKind?, onClick: () -> Unit) {
+private fun WorkoutCard(w: WorkoutItem, kind: app.pulse.data.WorkoutKind?, during: List<app.pulse.data.HealthIssue>, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -193,6 +193,7 @@ private fun WorkoutCard(w: WorkoutItem, kind: app.pulse.data.WorkoutKind?, onCli
         }
         Text(fmt.format(w.start) + " – " + endFmt.format(w.end), color = C.dim, fontSize = 13.sp)
         if (kind != null) Box(Modifier.padding(top = 6.dp)) { KindTag(kind) }
+        if (during.isNotEmpty()) Box(Modifier.padding(top = 6.dp)) { DuringTag(during) }
         androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
         AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "wk-bar-${w.id}", height = 5.dp)
         androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))

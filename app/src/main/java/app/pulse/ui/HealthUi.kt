@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.BodySide
+import app.pulse.data.DurationSource
 import app.pulse.data.HealthIssue
 import app.pulse.data.HealthRules
 import app.pulse.data.Hevy
@@ -112,6 +113,16 @@ fun IssuesSection(vm: MainViewModel) {
         if (closed.isNotEmpty()) {
             Text("Conclusi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             closed.forEach { IssueRow(it, today) { openId = it.id } }
+        }
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Il coach può vedere i malanni", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = vm.coachSeesHealth, onCheckedChange = { vm.changeCoachSeesHealth(it) })
+            }
+            Text(
+                "Se è attivo il coach conosce malanni, zone e diario del dolore per consigliarti meglio. Se lo spegni non li vede e non ne tiene conto. Le chiavi e gli altri dati non cambiano.",
+                color = C.dim, fontSize = 13.sp,
+            )
         }
         Button(
             onClick = { adding = true },
@@ -245,6 +256,21 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
                 }
             }
         }
+        i.coachEstimateDays?.takeIf { !closed && it != i.plannedDays }?.let { est ->
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Il coach stima $est giorni, tu ne hai scelti ${i.plannedDays}. Decidi tu quale tenere.", color = C.text, fontSize = 15.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { vm.useEstimate(i.id) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+                    ) { Text("Usa la stima", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { vm.discardEstimate(i.id) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Tieni la mia", color = C.text) }
+                }
+            }
+        }
+        if (!closed && vm.coachSeesHealth) {
+            OutlinedButton(onClick = { onDismiss(); vm.askCoachAboutIssue(i) }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Chiedi una stima al coach", color = C.text) }
+        }
         Column(Modifier.padding(top = 14.dp)) {
             DataList {
                 DataRow("Gravità", "${i.severity}/5")
@@ -256,7 +282,8 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
                 RowDivider()
                 DataRow("Fine prevista", dateText(i.expectedEnd()), if (closed) null else if (due) "scaduta" else "tra ${HealthRules.daysLeft(i, today)} giorni", if (due) C.warn else C.dim)
                 RowDivider()
-                DataRow("Durata scelta da te", "${i.plannedDays} giorni")
+                DataRow(if (i.durationSource == DurationSource.COACH) "Durata (stima del coach)" else "Durata scelta da te", "${i.plannedDays} giorni")
+                i.coachEstimateDays?.takeIf { it != i.plannedDays }?.let { RowDivider(); DataRow("Stima del coach", "$it giorni") }
                 if (i.reopenedCount > 0) { RowDivider(); DataRow("Ricadute", "${i.reopenedCount}") }
                 if (i.notes.isNotBlank()) { RowDivider(); DataRow("Note", i.notes) }
             }
@@ -307,4 +334,17 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
         confirmButton = { TextButton(onClick = { vm.deleteIssue(i.id); confirmDelete = false; onDismiss() }) { Text("Elimina", color = C.bad) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annulla") } },
     )
+}
+
+/** Etichetta "Durante: <infortunio>" per gli allenamenti fatti con un infortunio in corso. */
+@Composable
+fun DuringTag(issues: List<HealthIssue>) {
+    if (issues.isEmpty()) return
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(C.warn.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(C.warn))
+        Text("Durante: " + issues.joinToString(", ") { it.title }, color = C.text, fontSize = 12.sp)
+    }
 }

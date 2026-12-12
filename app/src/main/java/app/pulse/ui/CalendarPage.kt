@@ -173,6 +173,7 @@ private fun DayCard(vm: MainViewModel, day: LocalDate?, info: app.pulse.data.Day
                     Text("%.1f".format(w.strain), color = C.strain, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
                 vm.kindOf(w)?.let { KindTag(it) }
+                DuringTag(vm.injuriesDuring(w))
                 Text(timeFmt.format(w.start) + " – " + timeFmt.format(w.end) + " · " + hoursText(mins(w)), color = C.dim, fontSize = 13.sp)
                 Text(
                     listOfNotNull(w.avgHr?.let { "FC media $it bpm" }, w.maxHr?.let { "max $it" }, w.kcal?.let { "$it kcal" }, w.distanceM?.let { app.pulse.data.WorkoutStats.distanceText(it) }).joinToString(" · ").ifBlank { "Nessun dato cardio per questa sessione" },

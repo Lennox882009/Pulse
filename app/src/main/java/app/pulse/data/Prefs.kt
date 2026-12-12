@@ -251,6 +251,11 @@ class Prefs(context: Context) {
         get() = WorkoutKinds.assignFromJson(sp.getString("kindAssign", null))
         set(v) = sp.edit().putString("kindAssign", WorkoutKinds.assignToJson(v)).apply()
 
+    /** Se vero, il Coach vede i malanni e il diario (vengono inviati al modello insieme agli altri dati). */
+    var coachSeesHealth: Boolean
+        get() = sp.getBoolean("coachSeesHealth", true)
+        set(v) = sp.edit().putBoolean("coachSeesHealth", v).apply()
+
     var notifyHealthDiary: Boolean
         get() = sp.getBoolean("notifyHealthDiary", true)
         set(v) = sp.edit().putBoolean("notifyHealthDiary", v).apply()

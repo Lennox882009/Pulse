@@ -273,4 +273,29 @@ object HealthRules {
         if (nowMinute < diaryMinute || lastSentDate == today.toString()) return emptyList()
         return open.filter { it.status != IssueStatus.CLOSED && it.startDate <= today.toString() && it.id !in loggedToday }
     }
+
+    /** Salva la stima del coach accanto alla durata dell'utente: non cambia nulla finché l'utente non sceglie. */
+    fun withEstimate(issue: HealthIssue, days: Int, now: Long): HealthIssue =
+        issue.copy(coachEstimateDays = days.coerceIn(1, 365), updatedAt = now)
+
+    /** L'utente sceglie la stima del coach come durata. */
+    fun useEstimate(issue: HealthIssue, now: Long): HealthIssue {
+        val e = issue.coachEstimateDays ?: return issue
+        return issue.copy(plannedDays = e, durationSource = DurationSource.COACH, updatedAt = now)
+    }
+
+    /** L'utente tiene la propria durata e scarta la stima. */
+    fun discardEstimate(issue: HealthIssue, now: Long): HealthIssue =
+        issue.copy(coachEstimateDays = null, durationSource = DurationSource.USER, updatedAt = now)
+
+    /** Gli infortuni in corso il giorno di un allenamento (per l'etichetta "durante"). */
+    fun injuriesOn(issues: List<HealthIssue>, day: java.time.LocalDate): List<HealthIssue> =
+        issues.filter { it.type == IssueType.INJURY && isActiveOn(it, day) }
+
+    /** Testo per l'annotazione sul punteggio Recupero: i malanni aperti oggi che possono influenzarlo. */
+    fun recoveryNote(issues: List<HealthIssue>, today: java.time.LocalDate): String? {
+        val open = issues.filter { it.status != IssueStatus.CLOSED && isActiveOn(it, today) }
+        if (open.isEmpty()) return null
+        return open.joinToString(", ") { (if (it.type == IssueType.ILLNESS) "malessere" else it.type) + " (" + it.title + ")" }
+    }
 }
