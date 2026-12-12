@@ -16,3 +16,7 @@ Alla fine del lavoro sulle funzioni, rivedere tutte le formule insieme:
 - Attribuzione dei muscoli per sport senza pesi.
 - Sforzo allenamento, punteggio Recupero, carichi e le altre metriche.
 - Come i voti dell'utente (oggi: "Com'è andata?" sugli allenamenti) tarano le formule nel tempo, e se estendere la taratura alle altre metriche.
+
+## Idea da valutare: pagina dei feedback
+
+Una pagina che raggruppa, quando l'app ne ha bisogno, tutte le richieste di feedback (anche decine): voti agli allenamenti, tipo di allenamento, muscoli affaticati, dolore, ecc. Solo su cose recenti. L'utente ha detto che rispondere non gli dà fastidio. Serve a tarare le formule (vedi sopra). Da progettare dopo la revisione delle formule.
