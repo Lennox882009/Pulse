@@ -707,8 +707,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
-    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis()): Pair<BodyReport, List<WorkoutItem>> =
-        MuscleRecovery.build(hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery)
+    fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis(), withHealth: Boolean = true): Pair<BodyReport, List<WorkoutItem>> =
+        MuscleRecovery.build(
+            hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery,
+            if (withHealth) MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()) else emptyMap(), if (withHealth) recoverySessions else emptyList(),
+        )
 
     /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
     var tomorrowFirstEventMin by mutableStateOf<Int?>(null)
@@ -1751,9 +1754,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine()
             }
             run {
-                val (br, pend) = bodyData(metrics?.workouts.orEmpty())
+                val (br, pend) = bodyData(metrics?.workouts.orEmpty(), withHealth = coachSeesHealth)
                 appendLine("CORPO (recupero muscolare stimato dall'app):")
                 if (br.ready.isNotEmpty()) appendLine("- Pronti e sotto le 10 serie settimanali: " + br.ready.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + Hevy.fmtKg(it.weeklySets) + " serie)" })
+                if (coachSeesHealth && br.blocked.isNotEmpty()) appendLine("- Zone bloccate da un infortunio (non proporre di allenarle): " + br.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + it.injuries.joinToString("/") + ")" })
+                if (coachSeesHealth) br.states.values.filter { it.recoveryBonusH > 0 }.takeIf { it.isNotEmpty() }?.let { appendLine("- Recupero accelerato da sessioni di recupero: " + it.joinToString(", ") { s -> Hevy.muscleName(s.muscle) + " (-" + s.recoveryBonusH + " h)" }) }
                 if (br.resting.isNotEmpty()) appendLine("- Ancora in recupero: " + br.resting.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (~" + it.hoursLeft + " h)" })
                 pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
                 appendLine()
