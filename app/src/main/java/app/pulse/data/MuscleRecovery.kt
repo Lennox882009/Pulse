@@ -196,7 +196,7 @@ object MuscleRecovery {
         s.blocked -> "Bloccato · " + s.injuries.joinToString(", ")
         s.lastMs == null -> "Non allenato di recente"
         s.fatigue < 0.25 -> "Riposato"
-        s.fatigue < 0.6 -> "In recupero · ancora circa ${s.hoursLeft} h"
-        else -> "Affaticato · ancora circa ${s.hoursLeft} h"
+        s.fatigue < 0.6 -> "In recupero"
+        else -> "Affaticato"
     }
 }
