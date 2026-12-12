@@ -254,4 +254,23 @@ object HealthRules {
         }
         return out.toList()
     }
+
+    /** Malanni attivi il cui periodo previsto è finito: passano "in verifica" (restano aperti finché l'utente non conferma). */
+    fun toVerify(issues: List<HealthIssue>, today: java.time.LocalDate): List<HealthIssue> =
+        issues.filter { it.status == IssueStatus.ACTIVE && isDue(it, today) }
+
+    /** Serve di nuovo la notifica di verifica? Sì se c'è un malanno in verifica e sono passate [intervalHours] ore dall'ultima. */
+    fun shouldRemindVerify(pending: List<HealthIssue>, lastMs: Long, nowMs: Long, intervalHours: Int): Boolean =
+        pending.isNotEmpty() && nowMs - lastMs >= intervalHours.coerceIn(1, 12) * 3_600_000L
+
+    /**
+     * Promemoria del diario: una volta al giorno, dall'ora scelta, per i malanni aperti che oggi non hanno ancora una voce.
+     * Restituisce i malanni di cui chiedere.
+     */
+    fun diaryTargets(
+        open: List<HealthIssue>, loggedToday: Set<Long>, nowMinute: Int, diaryMinute: Int, lastSentDate: String?, today: java.time.LocalDate,
+    ): List<HealthIssue> {
+        if (nowMinute < diaryMinute || lastSentDate == today.toString()) return emptyList()
+        return open.filter { it.status != IssueStatus.CLOSED && it.startDate <= today.toString() && it.id !in loggedToday }
+    }
 }

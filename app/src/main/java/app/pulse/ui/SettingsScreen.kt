@@ -417,6 +417,10 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             CategoryDivider()
             NotifSwitchRow("Che allenamento era?", "Quando non capisco il tipo di una sessione (poi scegli nell'app)", p.notifyKinds) { vm.setKindNotify(it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
+            NotifSwitchRow("Diario del dolore", "Una volta al giorno, se hai un malanno aperto senza voce di oggi", p.notifyHealthDiary) { vm.setNotifications(healthDiary = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
+            NotifSwitchRow("Verifica dei malanni", "A fine periodo ti chiedo se sei guarito, e ripeto finché non rispondi", p.notifyHealthVerify) { vm.setNotifications(healthVerify = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
             NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Riepilogo della settimana", "La domenica sera: sonno, recupero, allenamenti e un avviso se serve", p.notifyWeekly) { vm.setNotifications(weekly = it); if (it) onRequestNotificationPermission() }
@@ -427,6 +431,20 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             NotifTimeRow("Domanda del mattino dalle", p.morningMinute) { vm.setNotifications(morningMin = it) }
             CategoryDivider()
             NotifTimeRow("Riepilogo della domenica alle", p.weeklyMinute) { vm.setNotifications(weeklyMin = it) }
+            CategoryDivider()
+            NotifTimeRow("Diario del dolore dalle", p.diaryMinute) { vm.setNotifications(diaryMin = it) }
+            CategoryDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Ripeti la verifica ogni", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                listOf(1, 2, 4, 6).forEach { h ->
+                    val on = p.verifyHours == h
+                    Text(
+                        "$h h", color = if (on) C.onAccent else C.text, fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (on) C.accent else C.dim.copy(alpha = 0.16f))
+                            .clickable { vm.setNotifications(verifyHours = h) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
+                }
+            }
             CategoryDivider()
             NotifTimeRow("Silenzio da", p.quietStartMinute) { vm.setNotifications(quietStart = it) }
             CategoryDivider()

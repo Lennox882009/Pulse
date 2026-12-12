@@ -125,7 +125,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
-    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null, bedtime: Boolean? = null) {
+    fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null, bedtime: Boolean? = null,
+        healthDiary: Boolean? = null, diaryMin: Int? = null, healthVerify: Boolean? = null, verifyHours: Int? = null,
+    ) {
+        healthDiary?.let { prefs.notifyHealthDiary = it }
+        diaryMin?.let { prefs.diaryMinute = it }
+        healthVerify?.let { prefs.notifyHealthVerify = it }
+        verifyHours?.let { prefs.verifyHours = it }
         bedtime?.let { prefs.notifyBedtime = it }
         advice?.let { prefs.notifyAdvice = it }
         weekly?.let { prefs.notifyWeekly = it }
@@ -1597,7 +1603,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
-            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
+            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","diario":"si","ora_diario":"20:00","verifica":"si","ore_verifica":2,"silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
@@ -2241,6 +2247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
                     nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"), bedtime = yes("letto"),
+                    healthDiary = yes("diario"), diaryMin = QuietHours.parse(text("ora_diario")), healthVerify = yes("verifica"), verifyHours = i("ore_verifica"),
                 )
                 true
             }

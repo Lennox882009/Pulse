@@ -187,6 +187,8 @@ object CoachActions {
                 ActionField("consiglio", "Consiglio per oggi al mattino (si/no)", numeric = false),
                 ActionField("letto", "Promemoria della sera per andare a letto (si/no)", numeric = false),
                 ActionField("ora_riepilogo", "Ora del riepilogo (HH:MM)", numeric = false),
+                ActionField("diario", "Promemoria del diario del dolore (si/no)", numeric = false), ActionField("ora_diario", "Ora del diario (HH:MM)", numeric = false),
+                ActionField("verifica", "Verifica a fine periodo dei malanni (si/no)", numeric = false), ActionField("ore_verifica", "Ogni quante ore si ripete la verifica (1-12)"),
             ),
             onlyPresent = true,
             summary = { f ->
@@ -198,6 +200,8 @@ object CoachActions {
                     num(f["consiglio"])?.let { "consiglio per oggi: $it" },
                     num(f["letto"])?.let { "promemoria a letto: $it" },
                     num(f["ora_riepilogo"])?.let { "riepilogo alle $it" },
+                    num(f["diario"])?.let { "diario del dolore: $it" }, num(f["ora_diario"])?.let { "diario alle $it" },
+                    num(f["verifica"])?.let { "verifica malanni: $it" }, num(f["ore_verifica"])?.let { "verifica ogni $it h" },
                     if (num(f["silenzio_da"]) != null || num(f["silenzio_a"]) != null) "silenzio ${f["silenzio_da"] ?: "…"}–${f["silenzio_a"] ?: "…"}" else null,
                 ).joinToString(" · ")
             },
