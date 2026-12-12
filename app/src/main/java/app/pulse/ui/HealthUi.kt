@@ -117,7 +117,7 @@ fun IssuesSection(vm: MainViewModel) {
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Il coach può vedere i malanni", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(checked = vm.coachSeesHealth, onCheckedChange = { vm.setCoachSeesHealth(it) })
+                androidx.compose.material3.Switch(checked = vm.coachSeesHealth, onCheckedChange = { vm.changeCoachSeesHealth(it) })
             }
             Text(
                 "Se è attivo il coach conosce malanni, zone e diario del dolore per consigliarti meglio. Se lo spegni non li vede e non ne tiene conto. Le chiavi e gli altri dati non cambiano.",

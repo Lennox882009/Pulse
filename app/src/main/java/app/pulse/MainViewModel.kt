@@ -391,7 +391,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var coachSeesHealth by mutableStateOf(prefs.coachSeesHealth)
         private set
 
-    fun setCoachSeesHealth(on: Boolean) { prefs.coachSeesHealth = on; coachSeesHealth = on }
+    fun changeCoachSeesHealth(on: Boolean) { prefs.coachSeesHealth = on; coachSeesHealth = on }
 
     /** Scheda Coach da aprire (la imposta la scheda Salute quando chiede una stima). */
     var openCoachTab by mutableStateOf(false)
@@ -2456,7 +2456,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             "PRIVACY_SALUTE" -> {
                 val v = text("condividi")?.lowercase()
-                if (v != "si" && v != "no") { error = "Scrivi si o no."; false } else { setCoachSeesHealth(v == "si"); true }
+                if (v != "si" && v != "no") { error = "Scrivi si o no."; false } else { changeCoachSeesHealth(v == "si"); true }
             }
             "DOLORE_AGGIUNGI" -> {
                 val iss = issueByRef(text("malanno"))
