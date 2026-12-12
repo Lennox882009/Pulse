@@ -734,7 +734,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tutti gli allenamenti (live + archivio) per la pagina Calendario, indipendentemente dal giorno scelto altrove. */
     fun calendarWorkouts(): List<WorkoutItem> {
-        val live = metrics?.workouts.orEmpty()
+        // Come nello Sport: personalize() toglie le sedute nascoste (le copie Fitbit di quelle di Hevy).
+        val live = metrics?.let { personalize(it) }?.workouts.orEmpty()
         val ids = live.map { it.id }.toSet()
         return (live + workoutArchive.filter { it.id !in ids && it.id !in prefs.hiddenWorkouts }).sortedByDescending { it.start }
     }

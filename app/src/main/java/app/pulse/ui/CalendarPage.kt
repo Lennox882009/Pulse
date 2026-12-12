@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.CalendarStats
 import app.pulse.data.DateSpan
-import app.pulse.data.KindCount
 import app.pulse.data.WorkoutItem
 import java.time.Instant
 import java.time.LocalDate
@@ -213,12 +213,42 @@ private fun RangeDialog(initial: DateSpan?, onDone: (DateSpan) -> Unit, onDismis
     ) { DateRangePicker(st, Modifier.height(500.dp)) }
 }
 
+private fun shortSpan(s: DateSpan): String {
+    val f = DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
+    return when {
+        s.from == s.to -> f.format(s.from)
+        s.from.year == s.to.year && s.from.month == s.to.month -> "${s.from.dayOfMonth}–${f.format(s.to)}"
+        s.from.year == s.to.year -> "${f.format(s.from)} – ${f.format(s.to)}"
+        else -> "${shortFmt.format(s.from)} – ${shortFmt.format(s.to)}"
+    }
+}
+
+@Composable
+private fun PeriodChip(label: String, on: Boolean, onClick: () -> Unit) {
+    Text(
+        label, color = if (on) C.onAccent else C.text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.accent else C.dim.copy(alpha = 0.16f))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+/** Una colonna della tabella: numero grande e ore sotto. */
+@Composable
+private fun CountCell(count: Int?, minutes: Int?, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        Text(count?.toString() ?: "–", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(minutes?.let { hoursText(it) } ?: "", color = C.dim, fontSize = 11.sp)
+    }
+}
+
 /** Quanti allenamenti per tipo, in un periodo a scelta, con confronto con un altro periodo. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun KindCounts(vm: MainViewModel, workouts: List<WorkoutItem>, month: YearMonth, ref: LocalDate) {
     var period by remember { mutableStateOf(1) }
     var custom by remember { mutableStateOf<DateSpan?>(null) }
-    var cmp by remember { mutableStateOf(0) }
+    var compare by remember { mutableStateOf(false) }
+    var cmp by remember { mutableStateOf(0) } // 0 = periodo precedente, 1 = date a scelta
     var cmpCustom by remember { mutableStateOf<DateSpan?>(null) }
     var picking by remember { mutableStateOf(0) } // 1 = periodo, 2 = confronto
     val today = LocalDate.now()
@@ -229,40 +259,98 @@ private fun KindCounts(vm: MainViewModel, workouts: List<WorkoutItem>, month: Ye
         3 -> DateSpan(workouts.minOfOrNull { it.start.atZone(ZoneId.systemDefault()).toLocalDate() } ?: today, today)
         else -> custom ?: DateSpan(today.minusDays(29), today)
     }
-    val other: DateSpan? = when (cmp) { 1 -> CalendarStats.previous(span); 2 -> cmpCustom; else -> null }
+    val other: DateSpan? = if (!compare) null else if (cmp == 0) CalendarStats.previous(span) else (cmpCustom ?: CalendarStats.previous(span))
     val cur = CalendarStats.counts(workouts, span, vm::kindOf)
     val old = other?.let { CalendarStats.counts(workouts, it, vm::kindOf) }
     val delta = old?.let { CalendarStats.delta(cur, it) }
-    val rows: List<KindCount> = cur + (old?.filter { o -> cur.none { it.key == o.key } }?.map { it.copy(count = 0, minutes = 0) }.orEmpty())
+    val keys = (cur.map { it.key } + (old?.map { it.key }.orEmpty())).distinct()
+    val label = { k: String -> (cur + old.orEmpty()).first { it.key == k } }
+    val ordered = keys.sortedWith(compareBy({ it.isEmpty() }, { -(cur.firstOrNull { c -> c.key == it }?.count ?: 0) }, { label(it).label }))
 
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Allenamenti per tipo", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        PillSelector(listOf("Settimana", "Mese", "Stagione", "Sempre", "Scegli"), period, { period = it; if (it == 4) picking = 1 })
-        Text(spanText(span) + (if (period == 4) "  ·  cambia" else ""), color = C.dim, fontSize = 12.sp, modifier = Modifier.clickable(enabled = period == 4) { picking = 1 })
-        Text("Confronto", color = C.dim, fontSize = 12.sp)
-        PillSelector(listOf("Nessuno", "Periodo prima", "Scegli"), cmp, { cmp = it; if (it == 2) picking = 2 })
-        if (other != null) Text("Con " + spanText(other) + (if (cmp == 2) "  ·  cambia" else ""), color = C.dim, fontSize = 12.sp, modifier = Modifier.clickable(enabled = cmp == 2) { picking = 2 })
-        if (rows.isEmpty()) {
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Periodo", color = C.dim, fontSize = 12.sp)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Settimana", "Mese", "Stagione", "Sempre").forEachIndexed { i, l -> PeriodChip(l, period == i) { period = i } }
+                PeriodChip("Date…", period == 4) { period = 4; picking = 1 }
+            }
+            Text(spanText(span), color = C.text, fontSize = 14.sp, modifier = Modifier.clickable(enabled = period == 4) { picking = 1 })
+            if (period == 4) Text("Tocca le date per cambiarle", color = C.dim, fontSize = 11.sp)
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Confronta con un altro periodo", color = C.text, fontSize = 14.sp)
+                Text("Per vedere se ne fai più o meno di prima", color = C.dim, fontSize = 11.sp)
+            }
+            androidx.compose.material3.Switch(checked = compare, onCheckedChange = { compare = it })
+        }
+        if (compare && other != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PeriodChip("Periodo prima", cmp == 0) { cmp = 0 }
+                PeriodChip("Date…", cmp == 1) { cmp = 1; picking = 2 }
+            }
+            Text(spanText(other), color = C.text, fontSize = 14.sp, modifier = Modifier.clickable(enabled = cmp == 1) { picking = 2 })
+            if (cmp == 0) Text("Stessa durata, subito prima del periodo scelto", color = C.dim, fontSize = 11.sp)
+        }
+
+        // Tabella
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Text("Tipo", color = C.dim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            if (other == null) {
+                Text("Quanti · ore", color = C.dim, fontSize = 11.sp, textAlign = TextAlign.End, modifier = Modifier.width(88.dp))
+            } else {
+                Column(Modifier.width(78.dp), horizontalAlignment = Alignment.End) {
+                    Text("Periodo", color = C.dim, fontSize = 11.sp); Text(shortSpan(span), color = C.dim, fontSize = 10.sp, textAlign = TextAlign.End)
+                }
+                Column(Modifier.width(78.dp), horizontalAlignment = Alignment.End) {
+                    Text("Confronto", color = C.dim, fontSize = 11.sp); Text(shortSpan(other), color = C.dim, fontSize = 10.sp, textAlign = TextAlign.End)
+                }
+                Text("Diff.", color = C.dim, fontSize = 11.sp, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(color = C.dim.copy(alpha = 0.25f))
+        if (ordered.isEmpty()) {
             Text("Nessun allenamento in questo periodo.", color = C.dim, fontSize = 14.sp)
         } else {
-            rows.forEach { r ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(r.color?.let { androidx.compose.ui.graphics.Color(it) } ?: C.dim))
-                    Text(r.label, color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text("${r.count}", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(hoursText(r.minutes), color = C.dim, fontSize = 12.sp)
-                    delta?.get(r.key)?.let { d ->
-                        Text(if (d > 0) "+$d" else if (d < 0) "$d" else "=", color = if (d > 0) C.recovery else if (d < 0) C.warn else C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            ordered.forEach { k ->
+                val c = cur.firstOrNull { it.key == k }
+                val o = old?.firstOrNull { it.key == k }
+                val l = label(k)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(l.color?.let { androidx.compose.ui.graphics.Color(it) } ?: C.dim))
+                        Text(l.label, color = C.text, fontSize = 15.sp)
+                    }
+                    if (other == null) {
+                        CountCell(c?.count ?: 0, c?.minutes ?: 0, Modifier.width(88.dp))
+                    } else {
+                        CountCell(c?.count ?: 0, c?.minutes ?: 0, Modifier.width(78.dp))
+                        CountCell(o?.count ?: 0, o?.minutes ?: 0, Modifier.width(78.dp))
+                        val d = delta?.get(k) ?: 0
+                        Text(
+                            if (d > 0) "+$d" else if (d < 0) "$d" else "=", color = if (d > 0) C.recovery else if (d < 0) C.warn else C.dim,
+                            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(40.dp),
+                        )
                     }
                 }
             }
-            Text(
-                "Totale: ${cur.sumOf { it.count }} · ${hoursText(cur.sumOf { it.minutes })}" +
-                    (old?.let { " (confronto: ${it.sumOf { x -> x.count }} · ${hoursText(it.sumOf { x -> x.minutes })})" } ?: ""),
-                color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
-            )
+            androidx.compose.material3.HorizontalDivider(color = C.dim.copy(alpha = 0.25f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Totale", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                val tc = cur.sumOf { it.count }; val tm = cur.sumOf { it.minutes }
+                if (other == null) CountCell(tc, tm, Modifier.width(88.dp))
+                else {
+                    val oc = old?.sumOf { it.count } ?: 0; val om = old?.sumOf { it.minutes } ?: 0
+                    CountCell(tc, tm, Modifier.width(78.dp)); CountCell(oc, om, Modifier.width(78.dp))
+                    val d = tc - oc
+                    Text(if (d > 0) "+$d" else if (d < 0) "$d" else "=", color = if (d > 0) C.recovery else if (d < 0) C.warn else C.dim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
+                }
+            }
         }
-        if (vm.workoutKinds.isEmpty()) Text("Crea i tuoi tipi in Impostazioni → Collegamenti → Tipi di allenamento per dividere gli allenamenti (per esempio Basket · Dr2 e U17).", color = C.dim, fontSize = 12.sp)
+        if (vm.workoutKinds.isEmpty()) Text("Per dividere gli allenamenti crea i tuoi tipi in Impostazioni → Collegamenti → Tipi di allenamento.", color = C.dim, fontSize = 12.sp)
     }
     if (picking == 1) RangeDialog(custom ?: span, { custom = it; picking = 0 }) { picking = 0 }
     if (picking == 2) RangeDialog(cmpCustom ?: CalendarStats.previous(span), { cmpCustom = it; picking = 0 }) { picking = 0 }
