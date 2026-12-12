@@ -193,7 +193,7 @@ Una PR per step, unita solo su autorizzazione dell'utente. Ogni PR include le az
 | 0 | Specifica | Questo documento |
 | 1 | Dati | Entità Room (`HealthIssue`, `PainLog`, `RecoverySession`), DAO, migrazione, test |
 | 2 | Salute: interfaccia | Sonno rinominata Salute con selettore a tre voci; sezione Malanni (lista, form con sagoma, dettaglio, diario, ricaduta); azioni coach per apertura, malanni e diario |
-| 3 | Notifiche | Promemoria diario, verifica ogni 2 ore con pausa notturna, apertura della schermata dalla notifica, chiusura solo con conferma |
+| 3 | Notifiche | Promemoria diario, verifica ogni 2 ore nel rispetto del silenzio notturno, apertura della schermata dalla notifica, chiusura solo con conferma |
 | 4 | Coach e salute | Contesto per il coach, stima su richiesta, scelta durata, etichetta sugli allenamenti, annotazione sul punteggio Recupero, informativa privacy |
 | 5 | Sessioni di recupero | Inserimento manuale, Health Connect con doppioni, preferiti |
 | 6 | Stato dei muscoli | Estensione di `MuscleRecovery`: zone bloccate dagli infortuni, effetto delle sessioni di recupero, dettaglio muscolo, test |
