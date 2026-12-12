@@ -1,12 +1,28 @@
 # Salute e Recupero — specifica
 
-Nuova scheda dell'app per registrare infortuni e malesseri, tenerne conto nei consigli del coach e registrare le sessioni di recupero.
+La scheda Sonno diventa la scheda **Salute** e raccoglie, oltre al sonno, infortuni, malesseri e sessioni di recupero. Serve a registrare infortuni e malesseri, tenerne conto nei consigli del coach e registrare le sessioni di recupero.
 
 Regola di fondo: **il coach deve poter fare tutto ciò che fa l'utente**, sempre tramite card che l'utente conferma (`CoachActions` / `applyCoachAction`).
 
 ## 1. Struttura
 
-Scheda nuova «Salute e Recupero», con una card riassuntiva in alto e due parti: **Salute** e **Recupero**. Nessun widget.
+La scheda **Sonno** esistente si chiama ora **Salute**. In cima c'è un selettore a tre voci (`PillSelector`, lo stesso usato in Sport):
+
+- **Sonno**: la schermata attuale, invariata.
+- **Malanni**: lista, form con sagoma, dettaglio, diario del dolore.
+- **Recupero**: sessioni, timer guidato, consigli del coach (PR successive).
+
+Le tre sezioni sono separate e si raggiungono solo dal selettore. Nessun widget. Il coach ha un'azione per aprire ciascuna sezione (`APRI_SALUTE`, con il campo `sezione`: sonno, malanni, recupero).
+
+## 1 bis. Decisioni di integrazione con il codice esistente
+
+- **Un solo modello dei muscoli.** Non si crea `MuscleLoad.kt`: si estende `MuscleRecovery` (sezione Corpo dello Sport). Un infortunio attivo su una zona blocca i muscoli corrispondenti; una sessione di recupero riduce le ore di recupero residue dei muscoli indicati. Il dettaglio del muscolo (Corpo) mostra da cosa dipende il valore.
+- **Consigli.** I consigli del coach sul recupero entrano nel «Consiglio per oggi» (`TodayAdvice`, notifica del mattino e card Oggi), non in una card separata.
+- **Sagoma.** La zona di un malanno si sceglie con le sagome di `BodyUi.kt` (`BodyShapes`), le stesse di Corpo.
+- **Silenzio notturno.** Si usa l'orario di silenzio già presente nelle impostazioni delle notifiche (`quietStartMinute`, `quietEndMinute`), senza una seconda pausa.
+- **Etichette.** Un allenamento fatto durante un infortunio riceve un'etichetta accanto al tipo (`KindTag`) in Sport e nel Calendario.
+- **Backup.** Le tabelle nuove sono già nel backup (copia dell'intero database); `Backup.DB_VERSION` segue la versione del database, con un test che lo controlla.
+- **Nomi delle azioni.** Come nel resto dell'app, i tag delle azioni del coach sono in italiano e vanno descritti anche nel prompt del coach (`MainViewModel`).
 
 ## 2. Salute
 
@@ -15,7 +31,7 @@ Scheda nuova «Salute e Recupero», con una card riassuntiva in alto e due parti
 - Durata inserita dall'utente. Il coach la stima **solo su richiesta**. Se esistono entrambe, l'app le mostra e l'utente sceglie quale usare.
 - Il coach può proporre di allungare la durata in base ai dati (ad esempio HRV bassa), sempre con una card da confermare.
 - Diario del dolore: promemoria giornaliero con notifica **senza elementi interattivi**; toccandola si apre la sezione Salute. L'orario si imposta nell'app.
-- Chiusura: alla scadenza il malanno passa a «in verifica» e arriva una notifica (senza pulsanti) che apre l'app. L'utente sceglie Guarito, Altri giorni o Aggiorna. Se non risponde, la notifica si ripete ogni 2 ore (intervallo impostabile) con una pausa notturna impostabile. **Senza conferma dell'utente il malanno non si chiude mai.** Confermare la card di chiusura proposta dal coach conta come conferma.
+- Chiusura: alla scadenza il malanno passa a «in verifica» e arriva una notifica (senza pulsanti) che apre l'app. L'utente sceglie Guarito, Altri giorni o Aggiorna. Se non risponde, la notifica si ripete ogni 2 ore (intervallo impostabile) (nel rispetto del silenzio notturno). **Senza conferma dell'utente il malanno non si chiude mai.** Confermare la card di chiusura proposta dal coach conta come conferma.
 - Ricaduta: un malanno concluso si può riaprire.
 - Gli allenamenti fatti durante un infortunio ricevono un'etichetta, in Sport e nel contesto inviato al coach.
 - Il punteggio Recupero non viene modificato dai malanni: compare solo un'annotazione («influenzato da: malessere»).
@@ -24,20 +40,23 @@ Scheda nuova «Salute e Recupero», con una card riassuntiva in alto e due parti
 
 - Le sessioni si registrano come gli allenamenti: inserimento manuale e lettura da Health Connect, con controllo dei doppioni.
 - Tutti i tipi di recupero sono disponibili. Il coach consiglia **solo quelli scelti dall'utente** come preferiti.
-- Stato dei muscoli: formula trasparente in `MuscleLoad.kt`. Il carico sale con gli allenamenti recenti e l'affaticamento scende con il tempo e con le sessioni di recupero. Le zone con infortunio attivo risultano bloccate. Toccando un muscolo si vede da cosa dipende il valore.
+- Stato dei muscoli: modello `MuscleRecovery` già usato in Corpo. Il carico sale con gli allenamenti recenti e l'affaticamento scende con il tempo e con le sessioni di recupero. Le zone con infortunio attivo risultano bloccate. Toccando un muscolo si vede da cosa dipende il valore.
 - Le sessioni di recupero non cambiano il punteggio Recupero: agiscono solo sull'affaticamento dei muscoli.
 - Timer guidato: esercizi in sequenza con durata, generati dal coach; al termine la sessione si registra da sola.
 - Consigli del coach mirati agli ultimi allenamenti e allo stato dei muscoli, anche nella schermata «Oggi» al mattino.
 
 ## 4. Azioni del coach
 
+Ogni azione dell'utente ha la sua; tutte passano da una card da confermare (`ActionSpec` in `CoachActions.kt`, gestore in `MainViewModel`).
+
 | Area | Azioni |
 |---|---|
-| Malanni | `ADD/EDIT/DELETE_HEALTH_ISSUE`, `CLOSE_HEALTH_ISSUE`, `REOPEN_HEALTH_ISSUE` |
-| Durata | `SET_RECOVERY_ESTIMATE` (solo su richiesta), `EXTEND_HEALTH_ISSUE` |
-| Diario | `ADD/EDIT/DELETE_PAIN_LOG` |
-| Sessioni | `ADD/EDIT/DELETE_RECOVERY_SESSION`, `START_GUIDED_SESSION` |
-| Impostazioni | `SET_PREFERRED_RECOVERY_TYPES`, `SET_HEALTH_NOTIFICATIONS` |
+| Apertura | `APRI_SALUTE` (sonno, malanni, recupero) |
+| Malanni | `MALANNO_AGGIUNGI`, `MALANNO_MODIFICA`, `MALANNO_ELIMINA`, `MALANNO_CHIUDI`, `MALANNO_RIAPRI` |
+| Durata | `MALANNO_STIMA` (solo su richiesta), `MALANNO_ESTENDI` |
+| Diario | `DOLORE_AGGIUNGI`, `DOLORE_MODIFICA`, `DOLORE_ELIMINA` |
+| Sessioni | `RECUPERO_AGGIUNGI`, `RECUPERO_MODIFICA`, `RECUPERO_ELIMINA`, `RECUPERO_GUIDATO` |
+| Impostazioni | `RECUPERI_PREFERITI`, `NOTIFICHE` (campi nuovi: diario, verifica) |
 
 ## 5. Stile
 
@@ -54,7 +73,7 @@ Si segue lo stile esistente (`Components.kt`, `TodayScreen.kt`), senza emoji:
 
 ## 6. Mockup
 
-### A. Scheda «Salute e Recupero»
+### A. Scheda Salute, sezione Malanni (selettore in cima: Sonno | Malanni | Recupero)
 ```
 +---------------------------------+
 | (Ring giorni)  IN CORSO         |
@@ -137,7 +156,7 @@ Corsa 10 km, ieri          +55
 Bici 40 min, 3 giorni fa   +20
 Tempo trascorso            -10
 Foam roller, oggi           -3
-Stima da formula trasparente (MuscleLoad.kt).
+Stima da formula trasparente (MuscleRecovery).
 ```
 
 ### G. Impostazioni
@@ -145,7 +164,7 @@ Stima da formula trasparente (MuscleLoad.kt).
 Recuperi preferiti     [chip selezionabili]
 Promemoria diario      20:00        >
 Ripeti verifica ogni   2 ore        >
-Pausa notturna         22:00-08:00  >
+Silenzio notturno      come le notifiche  >
 ```
 
 ### H. Card del coach in chat
@@ -165,15 +184,17 @@ Foam roller sui polpacci, 10 min.   [Avvia]
 
 ## 7. Step di implementazione
 
+Il codice nuovo va accanto a quello esistente senza sovrascriverlo, in particolare in `CoachActions.kt`, `MainViewModel.kt`, `MainActivity.kt`, `SettingsScreen.kt`, `Notifier.kt`, `Prefs.kt` e `MuscleRecovery.kt`.
+
 Una PR per step, unita solo su autorizzazione dell'utente. Ogni PR include le azioni del coach delle funzioni che introduce.
 
 | # | PR | Contenuto |
 |---|---|---|
 | 0 | Specifica | Questo documento |
 | 1 | Dati | Entità Room (`HealthIssue`, `PainLog`, `RecoverySession`), DAO, migrazione, test |
-| 2 | Salute: interfaccia | Scheda, lista, form con sagoma, dettaglio, ricaduta; azioni coach per malanni e diario |
+| 2 | Salute: interfaccia | Sonno rinominata Salute con selettore a tre voci; sezione Malanni (lista, form con sagoma, dettaglio, diario, ricaduta); azioni coach per apertura, malanni e diario |
 | 3 | Notifiche | Promemoria diario, verifica ogni 2 ore con pausa notturna, apertura della schermata dalla notifica, chiusura solo con conferma |
 | 4 | Coach e salute | Contesto per il coach, stima su richiesta, scelta durata, etichetta sugli allenamenti, annotazione sul punteggio Recupero, informativa privacy |
 | 5 | Sessioni di recupero | Inserimento manuale, Health Connect con doppioni, preferiti |
-| 6 | Stato dei muscoli | Formula in `MuscleLoad.kt` con test, sagoma colorata, dettaglio muscolo |
+| 6 | Stato dei muscoli | Estensione di `MuscleRecovery`: zone bloccate dagli infortuni, effetto delle sessioni di recupero, dettaglio muscolo, test |
 | 7 | Timer e consigli | Timer guidato, consigli sui preferiti, card in «Oggi» |
