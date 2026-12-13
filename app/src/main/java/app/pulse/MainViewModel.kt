@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import app.pulse.data.FeedbackRepository
 import app.pulse.data.HealthWriter
 import app.pulse.data.HevyRoutine
 import app.pulse.data.MonthlyReport
@@ -109,7 +110,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
     private val ratingStore = RatingStore(app)
-    private val feedbackRepo = app.pulse.data.FeedbackRepository(app)
+    private val feedbackRepo = FeedbackRepository(app)
     private val chatStore = ChatStore(app)
     val usageStore = UsageStore(app)
     private val engine = CoachEngine(prefs, usageStore)
