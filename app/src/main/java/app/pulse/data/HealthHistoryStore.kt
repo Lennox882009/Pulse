@@ -60,6 +60,10 @@ class HealthHistoryStore(context: Context) {
         WorkoutDay(it.id, t.toLocalDate(), ((it.endMs - it.startMs) / 60_000).toInt(), it.strain, t.hour)
     }
 
+    /** Percorso già salvato (dopo il consenso) di un allenamento, vuoto se non c'è. */
+    suspend fun savedRoute(workoutId: String): List<Pair<Double, Double>> =
+        dao.workoutsByIds(listOf(workoutId)).firstOrNull()?.let { WorkoutStats.decodeRoute(it.route) }.orEmpty()
+
     /** Salva il percorso letto dopo il consenso dell'utente. */
     suspend fun saveRoute(workoutId: String, route: List<Pair<Double, Double>>) {
         dao.setWorkoutRoute(workoutId, WorkoutStats.encodeRoute(WorkoutStats.downsample(route, 200)))

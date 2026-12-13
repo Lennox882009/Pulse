@@ -36,6 +36,8 @@ private val zoneNames = listOf("Molto leggera (sotto il 60 %)", "Leggera (60–7
 @Composable
 fun WorkoutExtras(vm: MainViewModel, w: WorkoutItem) {
     val seconds = Duration.between(w.start, w.end).seconds
+    androidx.compose.runtime.LaunchedEffect(w.id) { if (w.route.isEmpty()) vm.loadSavedRoute(w.id) }
+    val route = w.route.takeIf { it.isNotEmpty() } ?: vm.savedRoutes[w.id].orEmpty()
     val pace = if (SportNames.hasPace(w.type)) WorkoutStats.paceSecPerKm(seconds, w.distanceM) else null
     Column(Modifier.fillMaxWidth()) {
         if (w.distanceM != null || w.elevGainM != null) {
@@ -68,11 +70,11 @@ fun WorkoutExtras(vm: MainViewModel, w: WorkoutItem) {
                 }
             }
         }
-        if (w.route.size >= 2) {
+        if (route.size >= 2) {
             Text("Percorso", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-            RouteCanvas(w.route)
+            RouteCanvas(route)
             Text("Il tracciato è disegnato senza mappa di sfondo: verde la partenza, rosso l'arrivo.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        } else if (w.routeNeedsConsent) {
+        } else if (w.routeNeedsConsent && route.isEmpty()) {
             val launcher = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route ->
                 if (route != null) vm.saveWorkoutRoute(w.id, route.route.map { it.latitude to it.longitude })
             }
