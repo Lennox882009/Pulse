@@ -193,6 +193,9 @@ object HealthRules {
     const val MIN_SEVERITY = 1
     const val MAX_SEVERITY = 5
 
+    /** Un malanno non può iniziare nel futuro: si registra quando è già avvenuto. */
+    fun startAllowed(start: java.time.LocalDate, today: java.time.LocalDate): Boolean = !start.isAfter(today)
+
     fun clampScale(v: Int): Int = v.coerceIn(MIN_SEVERITY, MAX_SEVERITY)
 
     /** Il periodo previsto e' finito: serve chiedere conferma all'utente. */

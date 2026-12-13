@@ -328,6 +328,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         start: LocalDate, days: Int, notes: String,
     ): Boolean {
         if (title.isBlank() || days !in 1..365) { error = "Servono un nome e una durata da 1 a 365 giorni."; return false }
+        if (!app.pulse.data.HealthRules.startAllowed(start, LocalDate.now())) { error = "Un malanno non può iniziare nel futuro: scegli oggi o un giorno passato."; return false }
         val now = System.currentTimeMillis()
         val t = if (type in app.pulse.data.IssueType.all) type else app.pulse.data.IssueType.OTHER
         val issue = app.pulse.data.HealthIssue(
@@ -341,6 +342,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateIssue(issue: app.pulse.data.HealthIssue): Boolean {
         if (issue.title.isBlank() || issue.plannedDays !in 1..365) { error = "Servono un nome e una durata da 1 a 365 giorni."; return false }
+        val begin = runCatching { LocalDate.parse(issue.startDate) }.getOrNull()
+        if (begin == null || !app.pulse.data.HealthRules.startAllowed(begin, LocalDate.now())) { error = "Un malanno non può iniziare nel futuro: scegli oggi o un giorno passato."; return false }
         val fixed = issue.copy(
             side = app.pulse.data.HealthRules.normalizedSide(issue.type, issue.side),
             severity = app.pulse.data.HealthRules.clampScale(issue.severity), updatedAt = System.currentTimeMillis(),

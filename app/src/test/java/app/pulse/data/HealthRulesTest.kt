@@ -232,3 +232,13 @@ class RecoveryRulesTest {
         org.junit.Assert.assertNotNull(RecoveryRules.conflictWith(s(2, 5 * 60_000L, 30), listOf(a)))
     }
 }
+
+class IssueStartTest {
+    private val today = java.time.LocalDate.parse("2026-12-12")
+
+    @org.junit.Test fun startCannotBeInTheFuture() {
+        org.junit.Assert.assertTrue(HealthRules.startAllowed(today, today))
+        org.junit.Assert.assertTrue(HealthRules.startAllowed(today.minusDays(3), today))
+        org.junit.Assert.assertFalse(HealthRules.startAllowed(today.plusDays(1), today))
+    }
+}
