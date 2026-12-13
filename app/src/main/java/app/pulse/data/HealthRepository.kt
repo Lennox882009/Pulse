@@ -5,6 +5,15 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.FloorsClimbedRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseRouteResult
@@ -37,6 +46,16 @@ class HealthRepository(private val context: Context) {
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(ElevationGainedRecord::class),
+        // Dati in più, solo lettura: per ora solo mostrati in diagnostica, nessun calcolo li usa.
+        HealthPermission.getReadPermission(RespiratoryRateRecord::class),
+        HealthPermission.getReadPermission(SkinTemperatureRecord::class),
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(Vo2MaxRecord::class),
+        HealthPermission.getReadPermission(FloorsClimbedRecord::class),
+        HealthPermission.getReadPermission(SpeedRecord::class),
+        HealthPermission.getReadPermission(BodyFatRecord::class),
+        HealthPermission.getReadPermission(LeanBodyMassRecord::class),
     )
 
     private val client: HealthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
@@ -506,6 +525,23 @@ class HealthRepository(private val context: Context) {
             )[StepsRecord.COUNT_TOTAL]
             lines += "Passi oggi: ${total ?: "nessun dato"}"
         }.onFailure { lines += "Passi oggi: errore ${it.javaClass.simpleName}" }
+        lines += "Dati in più (30 g):"
+        suspend fun <T : Record> probe(name: String, perm: String, read: suspend () -> List<T>, at: (T) -> Instant) {
+            if (perm !in granted) { lines += "  $name: permesso non concesso"; return }
+            runCatching {
+                val r = read()
+                lines += if (r.isEmpty()) "  $name: nessun dato" else "  $name: ${r.size} misure, ultimo ${r.maxOf(at).atZone(zone).toLocalDate()}"
+            }.onFailure { lines += "  $name: errore ${it.javaClass.simpleName}" }
+        }
+        probe("Frequenza respiratoria", HealthPermission.getReadPermission(RespiratoryRateRecord::class), { readAll<RespiratoryRateRecord>(start30, end) }) { it.time }
+        probe("Temperatura cutanea", HealthPermission.getReadPermission(SkinTemperatureRecord::class), { readAll<SkinTemperatureRecord>(start30, end) }) { it.endTime }
+        probe("Saturazione di ossigeno", HealthPermission.getReadPermission(OxygenSaturationRecord::class), { readAll<OxygenSaturationRecord>(start30, end) }) { it.time }
+        probe("Calorie totali", HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class), { readAll<TotalCaloriesBurnedRecord>(start1, end) }) { it.endTime }
+        probe("VO2max", HealthPermission.getReadPermission(Vo2MaxRecord::class), { readAll<Vo2MaxRecord>(start30, end) }) { it.time }
+        probe("Piani saliti", HealthPermission.getReadPermission(FloorsClimbedRecord::class), { readAll<FloorsClimbedRecord>(start1, end) }) { it.endTime }
+        probe("Velocità", HealthPermission.getReadPermission(SpeedRecord::class), { readAll<SpeedRecord>(start1, end) }) { it.endTime }
+        probe("Massa grassa", HealthPermission.getReadPermission(BodyFatRecord::class), { readAll<BodyFatRecord>(start30, end) }) { it.time }
+        probe("Massa magra", HealthPermission.getReadPermission(LeanBodyMassRecord::class), { readAll<LeanBodyMassRecord>(start30, end) }) { it.time }
         return lines.joinToString("\n")
     }
 }
