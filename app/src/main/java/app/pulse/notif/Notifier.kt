@@ -242,6 +242,77 @@ object Notifier {
         }
     }
 
+    private const val RECOVERY_AFTER_ID = 7006
+    private const val RECOVERY_EVENING_ID = 7007
+
+    /**
+     * Consigli di recupero tra i preferiti: subito dopo un allenamento (entro 90 minuti dalla fine, controllo ogni ~15 minuti)
+     * e la sera all'ora scelta. Solo con almeno un preferito; nelle ore di silenzio non arriva nulla.
+     */
+    suspend fun checkRecovery(context: Context, workouts: List<WorkoutItem>, recovery: Int?) {
+        val prefs = Prefs(context)
+        if ((!prefs.notifyRecoveryAfter && !prefs.notifyRecoveryEvening) || !canNotify(context) || quiet(prefs)) return
+        val favourites = app.pulse.data.RecoveryRules.cleanFavourites(prefs.recoveryFavourites, app.pulse.data.RecoveryRules.allTypes(prefs.recoveryCustomTypes))
+        if (favourites.isEmpty()) return
+        val repo = app.pulse.data.HealthIssueRepository(context)
+        val sessions = repo.allSessions()
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        val today = LocalDate.now()
+        val nowMs = System.currentTimeMillis()
+        val dueAfter = if (prefs.notifyRecoveryAfter)
+            app.pulse.data.RecoveryNudges.afterWorkoutDue(workouts, nowMs, sp.getStringSet("recoveryAfter", null) ?: emptySet(), sessions)
+        else emptyList()
+        val eveningDue = prefs.notifyRecoveryEvening &&
+            app.pulse.data.RecoveryNudges.eveningDue(
+                nowMinute(), prefs.recoveryEveningMinute, sp.getString("recoveryEvening", null), today,
+                sessions.any { java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today },
+            )
+        if (dueAfter.isEmpty() && !eveningDue) return
+
+        val health = app.pulse.data.HealthRepository(context)
+        val hevy = app.pulse.data.HevyRepository(context, prefs, health)
+        val archive = runCatching { app.pulse.data.HealthHistoryStore(context).allWorkoutItems() }.getOrDefault(emptyList())
+        val all = (workouts + archive.filter { a -> workouts.none { it.id == a.id } })
+        val overrides = app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides)
+        val report = runCatching {
+            app.pulse.data.MuscleRecovery.build(
+                hevy.workouts(), hevy.templates(), all, overrides, prefs.hiddenWorkouts, nowMs, recovery,
+                app.pulse.data.MuscleRecovery.blockedFrom(repo.all(), today), sessions,
+            ).first
+        }.getOrNull()
+        val open = PendingIntent.getActivity(
+            context, RECOVERY_AFTER_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_RECOVERY, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val nm = context.getSystemService(NotificationManager::class.java)
+        ensureChannel(context)
+
+        if (dueAfter.isNotEmpty()) {
+            val w = dueAfter.last()
+            app.pulse.data.RecoveryNudges.afterTip(favourites, report, w.id, today.dayOfYear)?.let { tip ->
+                val n = NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("Recupero dopo ${w.title.lowercase()}")
+                    .setContentText(tip.text).setStyle(NotificationCompat.BigTextStyle().bigText(tip.text))
+                    .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build()
+                runCatching { nm.notify(RECOVERY_AFTER_ID, n) }
+            }
+            val done = (sp.getStringSet("recoveryAfter", null) ?: emptySet()) + dueAfter.map { it.id }
+            sp.edit().putStringSet("recoveryAfter", done.toList().takeLast(60).toSet()).apply()
+        }
+        if (eveningDue) {
+            app.pulse.data.RecoveryNudges.eveningTip(favourites, report, today.dayOfYear)?.let { tip ->
+                val n = NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("Un po' di recupero prima di dormire?")
+                    .setContentText(tip.text).setStyle(NotificationCompat.BigTextStyle().bigText(tip.text))
+                    .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build()
+                runCatching { nm.notify(RECOVERY_EVENING_ID, n) }
+            }
+            sp.edit().putString("recoveryEvening", today.toString()).apply()
+        }
+    }
+
     private const val NUDGE_ID = 7002
     private const val NUDGE_CHANNEL = "pulse-nudge"
     private const val NUDGE_FIRST_MIN = 17 * 60 + 30

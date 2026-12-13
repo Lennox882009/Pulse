@@ -114,6 +114,11 @@ fun RecoverySection(vm: MainViewModel) {
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Timer guidato", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text("Un passo alla volta con il conto alla rovescia. A fine timer la sessione si registra da sola.", color = C.dim, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Imposta anche il timer del telefono", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = vm.phoneTimerOn, onCheckedChange = { vm.setPhoneTimer(it) })
+            }
+            Text("Il timer dell'Orologio suona alla fine di tutta la sessione, anche fuori da Pulse. Il cambio passo resta solo nell'app.", color = C.dim, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { timerSetup = true }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Avvia timer", color = C.text) }
                 OutlinedButton(onClick = { vm.askCoachGuidedSession() }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Fallo creare al coach", color = C.text) }

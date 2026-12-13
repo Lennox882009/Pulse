@@ -127,7 +127,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
     fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null, bedtime: Boolean? = null,
         healthDiary: Boolean? = null, diaryMin: Int? = null, healthVerify: Boolean? = null, verifyHours: Int? = null,
+        recoveryAfter: Boolean? = null, recoveryEvening: Boolean? = null, recoveryEveningMin: Int? = null,
     ) {
+        recoveryAfter?.let { prefs.notifyRecoveryAfter = it }
+        recoveryEvening?.let { prefs.notifyRecoveryEvening = it }
+        recoveryEveningMin?.let { prefs.recoveryEveningMinute = it }
         healthDiary?.let { prefs.notifyHealthDiary = it }
         diaryMin?.let { prefs.diaryMinute = it }
         healthVerify?.let { prefs.notifyHealthVerify = it }
@@ -493,13 +497,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startTimer(plan: app.pulse.data.TimerPlan): Boolean {
         if (plan.steps.isEmpty()) { error = "Il timer non ha nessun passo."; return false }
-        timerRun = app.pulse.data.TimerRun(plan, runningSince = System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val run = app.pulse.data.TimerRun(plan, runningSince = now)
+        timerRun = run
+        syncPhoneTimer(run, now)
         return true
     }
 
-    fun timerPause() { timerRun = timerRun?.pause(System.currentTimeMillis()) }
-    fun timerResume() { timerRun = timerRun?.resume(System.currentTimeMillis()) }
-    fun timerSkip() { timerRun = timerRun?.skip(System.currentTimeMillis()) }
+    /** Allinea il timer dell'Orologio del telefono al tempo che resta (se l'utente lo vuole). */
+    private fun syncPhoneTimer(run: app.pulse.data.TimerRun?, now: Long) {
+        if (!prefs.phoneTimer) return
+        app.pulse.notif.PhoneTimer.dismiss(appContext)
+        if (run != null && run.running && !run.finished(now)) app.pulse.notif.PhoneTimer.set(appContext, run.remainingSec(now), "Recupero: " + run.plan.type)
+    }
+
+    fun timerPause() { val now = System.currentTimeMillis(); timerRun = timerRun?.pause(now); syncPhoneTimer(timerRun, now) }
+    fun timerResume() { val now = System.currentTimeMillis(); timerRun = timerRun?.resume(now); syncPhoneTimer(timerRun, now) }
+    fun timerSkip() { val now = System.currentTimeMillis(); timerRun = timerRun?.skip(now); syncPhoneTimer(timerRun, now) }
+
+    fun setPhoneTimer(on: Boolean) { prefs.phoneTimer = on; phoneTimerOn = on }
+    var phoneTimerOn by mutableStateOf(prefs.phoneTimer)
+        private set
 
     /** Fine naturale: registra la sessione una sola volta e lascia il timer fermo a mostrare il risultato. */
     fun timerComplete() {
@@ -516,6 +534,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         if (save && !r.registered) saveTimerSession(r, now)
         timerRun = null
+        if (!r.finished(now)) syncPhoneTimer(null, now)
     }
 
     private fun saveTimerSession(r: app.pulse.data.TimerRun, now: Long) {
@@ -2455,6 +2474,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
                     nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"), bedtime = yes("letto"),
                     healthDiary = yes("diario"), diaryMin = QuietHours.parse(text("ora_diario")), healthVerify = yes("verifica"), verifyHours = i("ore_verifica"),
+                    recoveryAfter = yes("recupero_dopo"), recoveryEvening = yes("recupero_sera"), recoveryEveningMin = QuietHours.parse(text("ora_recupero")),
                 )
                 true
             }

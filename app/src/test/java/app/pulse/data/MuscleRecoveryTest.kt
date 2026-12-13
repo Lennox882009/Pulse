@@ -2,6 +2,7 @@ package app.pulse.data
 
 import androidx.health.connect.client.records.ExerciseSessionRecord as E
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -162,5 +163,55 @@ class RecoveryTimerTest {
         val p = RecoveryPlans.split("Stretching", 10, listOf("calves", "quadriceps"), ::nameOf)
         assertEquals(listOf(300, 300), p.steps.map { it.seconds })
         assertEquals(60, RecoveryPlans.split("X", 2, listOf("a", "b", "c"), ::nameOf).steps[0].seconds)
+    }
+}
+
+class RecoveryNudgesTest {
+    private val now = 1_800_000_000_000L
+    private val min = 60_000L
+    private fun w(id: String, endAgoMin: Long, strain: Double = 8.0, type: Int = androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_RUNNING) =
+        WorkoutItem("x", java.time.Instant.ofEpochMilli(now - (endAgoMin + 30) * min), java.time.Instant.ofEpochMilli(now - endAgoMin * min), null, null, strain, null, id = id, type = type)
+
+    @Test fun afterWorkoutOnlyRecentUnnotifiedRealWorkouts() {
+        val E = androidx.health.connect.client.records.ExerciseSessionRecord
+        val ws = listOf(w("a", 10), w("old", 200), w("easy", 5, strain = 0.2), w("yoga", 5, type = E.EXERCISE_TYPE_YOGA), w("seen", 5))
+        val due = RecoveryNudges.afterWorkoutDue(ws, now, setOf("seen"), emptyList())
+        assertEquals(listOf("a"), due.map { it.id })
+    }
+
+    @Test fun afterWorkoutSkippedWhenRecoveryAlreadyDone() {
+        val s = RecoverySession(1, "Stretching", now - 5 * min, 10)
+        assertTrue(RecoveryNudges.afterWorkoutDue(listOf(w("a", 10)), now, emptySet(), listOf(s)).isEmpty())
+    }
+
+    @Test fun eveningRules() {
+        val today = java.time.LocalDate.parse("2026-12-13")
+        assertFalse(RecoveryNudges.eveningDue(21 * 60 + 29, 21 * 60 + 30, null, today, false))
+        assertTrue(RecoveryNudges.eveningDue(21 * 60 + 30, 21 * 60 + 30, null, today, false))
+        assertFalse(RecoveryNudges.eveningDue(22 * 60, 21 * 60 + 30, today.toString(), today, false))
+        assertFalse(RecoveryNudges.eveningDue(22 * 60, 21 * 60 + 30, null, today, true))
+        assertFalse(RecoveryNudges.eveningDue(23 * 60 + 45, 21 * 60 + 30, null, today, false))
+    }
+
+    @Test fun tipsNeedFavouritesAndEveningFallsBackToTypeOnly() {
+        assertNull(RecoveryNudges.afterTip(emptyList(), null, "a", 1))
+        assertNull(RecoveryNudges.eveningTip(emptyList(), null, 1))
+        val t = RecoveryNudges.eveningTip(listOf("Stretching"), null, 1)!!
+        assertEquals(emptyList<String>(), t.zones)
+        assertEquals("Se ti va: Stretching, 10 min.", t.text)
+    }
+
+    @Test fun afterTipUsesMusclesOfThatWorkoutAndSkipsBlocked() {
+        val load = MuscleLoad(0, 3_600_000L, "Gambe", mapOf("quadriceps" to 6.0, "calves" to 6.0), workoutId = "w1")
+        val report = MuscleRecovery.compute(listOf(load), 4_000_000L, 50, blocked = mapOf("calves" to listOf("x")))
+        val t = RecoveryNudges.afterTip(listOf("Stretching"), report, "w1", 1)!!
+        assertEquals(listOf("quadriceps"), t.zones)
+        assertEquals(emptyList<String>(), RecoveryNudges.afterTip(listOf("Stretching"), report, "other", 1)!!.zones)
+    }
+
+    @Test fun remainingSecCountsDownTheWholeSession() {
+        val plan = TimerPlan("X", listOf(TimerStep("a", 60), TimerStep("b", 60)))
+        val r = TimerRun(plan, runningSince = 0L)
+        assertEquals(120, r.remainingSec(0)); assertEquals(90, r.remainingSec(30_000)); assertEquals(0, r.remainingSec(200_000))
     }
 }

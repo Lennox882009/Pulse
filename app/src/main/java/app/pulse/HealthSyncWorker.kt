@@ -126,6 +126,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         runCatching { app.pulse.notif.CalendarAuto.run(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkKinds(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkWorkouts(applicationContext, metrics.workouts) }
+        runCatching { app.pulse.notif.Notifier.checkRecovery(applicationContext, metrics.workouts, metrics.recovery) }
         runCatching { app.pulse.notif.Notifier.checkAdvice(applicationContext, metrics.workouts, metrics.recovery, metrics.sleep?.asleepMin) }
         runCatching { app.pulse.notif.Notifier.checkBedtime(applicationContext, metrics.sleep?.end) }
         runCatching { app.pulse.notif.Notifier.checkNudge(applicationContext, metrics.workouts, metrics.recovery) }
