@@ -326,9 +326,11 @@ interface WeightDao {
         HealthIssue::class,
         PainLog::class,
         RecoverySession::class,
+        FeedbackItemEntity::class,
+        FeedbackDailyBudgetEntity::class,
     ],
-    version = 10,
-    exportSchema = false,
+    version = 11,
+    exportSchema = true,
 )
 abstract class PulseDatabase : RoomDatabase() {
     abstract fun foodEntryDao(): FoodEntryDao
@@ -342,6 +344,7 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun healthIssueDao(): HealthIssueDao
     abstract fun painLogDao(): PainLogDao
     abstract fun recoverySessionDao(): RecoverySessionDao
+    abstract fun feedbackDao(): FeedbackDao
 }
 
 /** Accesso di sola lettura ai pasti per il report (senza passare dal repository dell'interfaccia). */
@@ -356,7 +359,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
             .build()
             .also { instance = it }
     }
@@ -369,6 +372,11 @@ internal object PulseDatabaseProvider {
                     "asleepMin INTEGER NOT NULL)",
             )
         }
+    }
+
+    /** Coda del feedback (domande, scadenze e tempo dedicato ogni giorno). SQL in FeedbackSql, verificato in CI contro lo schema di Room. */
+    private val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) = FeedbackSql.migrate(db)
     }
 
     /** Salute e Recupero: malanni, diario del dolore e sessioni di recupero. */

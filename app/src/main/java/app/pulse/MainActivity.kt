@@ -203,6 +203,7 @@ fun PulseApp(
         )
     }
     app.pulse.ui.RecoveryTimerScreen(vm)
+    app.pulse.ui.FeedbackScreen(vm)
     androidx.compose.runtime.LaunchedEffect(vm.openCoachTab) { if (vm.openCoachTab) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = tabs.lastIndex; vm.openCoachTab = false } }
     androidx.compose.runtime.LaunchedEffect(vm.goToChatHistory) { if (vm.goToChatHistory) { showSettings = false; settingsPageState.value = null; tab = tabs.lastIndex } }
     val detail = detailName?.let { n -> TrendMetric.entries.firstOrNull { it.name == n } }

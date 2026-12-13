@@ -109,6 +109,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
     private val ratingStore = RatingStore(app)
+    private val feedbackRepo = app.pulse.data.FeedbackRepository(app)
     private val chatStore = ChatStore(app)
     val usageStore = UsageStore(app)
     private val engine = CoachEngine(prefs, usageStore)
@@ -222,6 +223,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var morningRatings by mutableStateOf<List<MorningRating>>(emptyList())
         private set
 
+    /** Domande di feedback aperte e tempo già dedicato oggi. */
+    var feedbackOpen by mutableStateOf<List<app.pulse.data.FeedbackItemEntity>>(emptyList())
+        private set
+    var feedbackBudget by mutableStateOf<app.pulse.data.FeedbackDailyBudgetEntity?>(null)
+        private set
+    var showFeedback by mutableStateOf(false)
+
+    /** Le domande da mostrare adesso, nel rispetto del tetto giornaliero (10 domande, 5 minuti). */
+    val feedbackVisible: List<app.pulse.data.FeedbackItemEntity>
+        get() = app.pulse.data.FeedbackQueue.visible(feedbackOpen, feedbackBudget, System.currentTimeMillis())
+    val feedbackBudgetView: app.pulse.data.FeedbackBudgetView
+        get() = app.pulse.data.FeedbackQueue.budget(feedbackBudget)
+
     /** Correzione personale di sforzo e recupero, calcolata dai voti dell'utente. */
     val calibration: CalibrationState
         get() = Calibration.state(
@@ -232,7 +246,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             healthHistoryStore.observeDay(LocalDate.now(ZoneId.systemDefault())).collect { cached ->
-                if (cached != null) metrics = cached
+                if (cached != null) { metrics = cached; syncFeedback() }
             }
         }
         viewModelScope.launch {
@@ -250,7 +264,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             bodyStore.observeWeights().collect { weights = it }
         }
-        viewModelScope.launch { ratingStore.observeWorkout().collect { workoutRatings = it } }
+        viewModelScope.launch { ratingStore.observeWorkout().collect { workoutRatings = it; syncFeedback() } }
+        viewModelScope.launch { feedbackRepo.observeOpen().collect { feedbackOpen = it } }
         viewModelScope.launch { chatStore.observeThreads().collect { threads = it } }
         viewModelScope.launch {
             // Riapre l'ultima conversazione, così la chat non riparte da zero a ogni avvio.
@@ -262,7 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        viewModelScope.launch { ratingStore.observeMorning().collect { morningRatings = it } }
+        viewModelScope.launch { ratingStore.observeMorning().collect { morningRatings = it; syncFeedback() } }
         viewModelScope.launch {
             try {
                 store.migrateLegacyDataIfNeeded()
@@ -875,6 +890,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ratingStore.rateWorkout(WorkoutRating(w.id, rating, note.trim(), w.standardStrain, w.title, System.currentTimeMillis()))
             }.onFailure { error = "Impossibile salvare la valutazione." }
         }
+    }
+
+    /** Aggiorna la coda del feedback: scade le vecchie, chiude quelle già risposte altrove, aggiunge le nuove. */
+    fun syncFeedback() {
+        viewModelScope.launch {
+            runCatching {
+                feedbackRepo.sync(metrics?.workouts.orEmpty(), workoutRatings.map { it.workoutId }.toSet(), morningRatings.map { it.date }.toSet())
+                feedbackBudget = feedbackRepo.budgetToday()
+            }
+        }
+    }
+
+    /** Risposta a una domanda della coda: segna la domanda e salva il voto dove già vive (calibrazione invariata). */
+    fun answerFeedback(id: String, rating: Int, note: String = ""): Boolean {
+        if (rating !in 1..5) return false
+        val item = feedbackOpen.firstOrNull { it.id == id } ?: return false
+        val workout = if (item.kind == app.pulse.data.FeedbackKind.WORKOUT) {
+            (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).firstOrNull { it.id == item.sourceId }
+                ?: run { error = "Non trovo l'allenamento di questa domanda."; return false }
+        } else null
+        if (item.kind == app.pulse.data.FeedbackKind.MORNING && item.sourceId != LocalDate.now().toString()) return false
+        viewModelScope.launch {
+            runCatching {
+                feedbackRepo.answered(id, "{\"rating\":$rating}")
+                if (workout != null) rateWorkout(workout, rating, note) else rateMorning(rating, note)
+                feedbackBudget = feedbackRepo.budgetToday()
+            }.onFailure { error = "Impossibile salvare la risposta." }
+        }
+        return true
+    }
+
+    fun skipFeedback(id: String, reason: String): Boolean {
+        if (feedbackOpen.none { it.id == id }) return false
+        viewModelScope.launch { runCatching { feedbackRepo.skipped(id, reason) } }
+        return true
+    }
+
+    fun snoozeFeedback(id: String) {
+        viewModelScope.launch { runCatching { feedbackRepo.snooze(id, System.currentTimeMillis() + 3L * 3600 * 1000) } }
     }
 
     fun removeWorkoutRating(id: String) {
@@ -1814,6 +1868,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati; per copiare anche quelli già salvati usa [[COPIA_STORICO_HC {}]] (card di conferma).""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
+            feedbackVisible.takeIf { it.isNotEmpty() }?.let { list ->
+                appendLine("""- Pagina Feedback, domande aperte adesso (rispondere con i voti qui sopra le chiude): ${list.joinToString("; ") { "${it.id} (${it.kind.lowercase()})" }}. Per saltarne una: [[FEEDBACK_SALTA {"id":"${list.first().id}"}]]""")
+            }
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
             appendLine("Non puoi toccare la chiave API di Gemini né altre cose che l'utente non può modificare.")
             appendLine()
@@ -2474,6 +2531,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "HEVY_SINCRONIZZA" -> if (prefs.hevyKey.isBlank()) { error = "Prima collega Hevy in Impostazioni → Collegamenti."; false } else { syncHevy(manual = true); true }
             "COPIA_STORICO_HC" -> { copyHistoryToHc(); true }
             "ALLENAMENTO_ELIMINA" -> text("id")?.let { deleteOwnWorkout(it) } ?: false
+            "FEEDBACK_SALTA" -> text("id")?.let { skipFeedback(it, "coach") } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
             "MUSCOLI_ALLENAMENTO" -> {
                 val id = text("id").orEmpty(); val g = MuscleRecovery.parseGroups(text("gruppi").orEmpty())

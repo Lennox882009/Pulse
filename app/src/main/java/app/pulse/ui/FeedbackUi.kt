@@ -1,0 +1,113 @@
+package app.pulse.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.pulse.MainViewModel
+import app.pulse.data.FeedbackItemEntity
+import app.pulse.data.FeedbackKind
+import app.pulse.data.FeedbackQueue
+import org.json.JSONObject
+
+private fun title(item: FeedbackItemEntity): String = when (item.kind) {
+    FeedbackKind.MORNING -> "Come ti senti oggi?"
+    FeedbackKind.WORKOUT -> "Com'è andato ${runCatching { JSONObject(item.contextJson).getString("title") }.getOrDefault("l'allenamento").lowercase()}?"
+    else -> "Domanda"
+}
+
+private fun hint(item: FeedbackItemEntity): String = when (item.kind) {
+    FeedbackKind.MORNING -> "Da 1 (distrutto) a 5 (al top). Serve a tarare il Recupero su di te."
+    FeedbackKind.WORKOUT -> {
+        val strain = runCatching { JSONObject(item.contextJson).getString("strain") }.getOrNull()
+        "Da 1 (molto facile) a 5 (sforzo massimo)" + (strain?.let { " · sforzo calcolato $it" } ?: "") + ". Serve a tarare lo sforzo su di te."
+    }
+    else -> ""
+}
+
+/** Riga nella schermata Oggi: quante domande aspettano e quanto tempo servono. Compare solo se ce ne sono. */
+@Composable
+fun FeedbackCard(vm: MainViewModel) {
+    val items = vm.feedbackVisible
+    if (items.isEmpty() || vm.selectedDate != null) return
+    Row(
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Text("Feedback", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "${items.size} ${if (items.size == 1) "domanda aperta" else "domande aperte"} · ${FeedbackQueue.minutesText(FeedbackQueue.totalSeconds(items))}",
+                color = C.dim, fontSize = 12.sp,
+            )
+        }
+        TextButton(onClick = { vm.showFeedback = true }) { Text("Rispondi", color = C.accent) }
+    }
+}
+
+/** La pagina con tutte le domande: si risponde con un tocco, si può saltare o rimandare. */
+@Composable
+fun FeedbackScreen(vm: MainViewModel) {
+    if (!vm.showFeedback) return
+    val items = vm.feedbackVisible
+    Dialog(onDismissRequest = { vm.showFeedback = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(C.bg)) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Feedback", color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    TextButton(onClick = { vm.showFeedback = false }) { Text("Chiudi", color = C.accent) }
+                }
+                val b = vm.feedbackBudgetView
+                Text(
+                    if (items.isEmpty()) "Nessuna domanda per ora."
+                    else "${items.size} ${if (items.size == 1) "domanda" else "domande"} · ${FeedbackQueue.minutesText(FeedbackQueue.totalSeconds(items))}",
+                    color = C.dim, fontSize = 13.sp,
+                )
+                Text(
+                    "Oggi hai risposto a ${b.answeredToday}. Al giorno chiedo al massimo ${FeedbackQueue.MAX_ITEMS_PER_DAY} domande e 5 minuti, solo su cose recenti.",
+                    color = C.dim, fontSize = 12.sp,
+                )
+                items.forEach { item -> FeedbackQuestion(vm, item) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackQuestion(vm: MainViewModel, item: FeedbackItemEntity) {
+    var note by remember(item.id) { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title(item), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        RatingButtons(null) { vm.answerFeedback(item.id, it, note) }
+        Text(hint(item), color = C.dim, fontSize = 12.sp)
+        GlassField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Nota (facoltativa)") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { vm.snoozeFeedback(item.id) }) { Text("Più tardi", color = C.dim) }
+            TextButton(onClick = { vm.skipFeedback(item.id, "non ricordo") }) { Text("Non ricordo", color = C.dim) }
+            TextButton(onClick = { vm.skipFeedback(item.id, "salta") }) { Text("Salta", color = C.dim) }
+        }
+    }
+}
