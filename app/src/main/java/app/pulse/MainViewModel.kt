@@ -1761,8 +1761,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("CORPO (recupero muscolare stimato dall'app):")
                 if (br.ready.isNotEmpty()) appendLine("- Pronti e sotto le 10 serie settimanali: " + br.ready.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + Hevy.fmtKg(it.weeklySets) + " serie)" })
                 if (coachSeesHealth && br.blocked.isNotEmpty()) appendLine("- Zone bloccate da un infortunio (non proporre di allenarle): " + br.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) + " (" + it.injuries.joinToString("/") + ")" })
-                if (coachSeesHealth) br.states.values.filter { it.recoveryBonusH > 0 }.takeIf { it.isNotEmpty() }?.let { appendLine("- Recupero accelerato da sessioni di recupero: " + it.joinToString(", ") { s -> Hevy.muscleName(s.muscle) + " (-" + s.recoveryBonusH + " h)" }) }
-                if (br.resting.isNotEmpty()) appendLine("- Ancora in recupero: " + br.resting.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) + " (~" + it.hoursLeft + " h)" })
+                if (br.resting.isNotEmpty()) appendLine("- Ancora in recupero: " + br.resting.take(6).joinToString(", ") { Hevy.muscleName(it.muscle) })
                 pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
                 appendLine()
             }

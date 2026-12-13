@@ -78,13 +78,15 @@ fun DataRow(
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             Spacer(Modifier.size(10.dp))
         }
-        // Una nota lunga va sotto il nome, così il nome si legge sempre per intero.
+        // Una nota o un valore lunghi vanno sotto il nome, a tutta larghezza, così nessun testo viene schiacciato.
         val noteBelow = note != null && note.length > 14
+        val valueBelow = value.length > 16
         Column(Modifier.weight(1f)) {
             Text(label, color = C.text.copy(alpha = 0.85f), fontSize = 14.sp)
+            if (valueBelow) Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
             if (noteBelow && note != null) Text(note, color = noteColor, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+        if (!valueBelow) Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
         if (note != null && !noteBelow) {
             Text(note, color = noteColor, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.padding(start = 10.dp))
         }

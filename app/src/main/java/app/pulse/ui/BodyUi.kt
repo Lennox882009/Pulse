@@ -167,6 +167,8 @@ private fun summaryLine(r: BodyReport): String {
 fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
     val (report, pending) = vm.bodyData(live)
     var sel by remember { mutableStateOf<String?>(null) }
+    var openWorkout by remember { mutableStateOf<WorkoutItem?>(null) }
+    openWorkout?.let { w -> WorkoutDetailSheet(vm, w) { openWorkout = null } }
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxH = (maxWidth - 32.dp - 12.dp).coerceIn(200.dp, 380.dp)
@@ -212,7 +214,7 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(blockedColor, "Bloccato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
                     }
                 }
@@ -224,11 +226,16 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                             DataList {
                                 DataRow("Stato", MuscleRecovery.statusText(s))
                                 RowDivider()
-                                if (s.recoveryBonusH > 0) {
-                                    DataRow("Sessioni di recupero", "−${s.recoveryBonusH} h", "${s.recoverySessions} " + (if (s.recoverySessions == 1) "sessione" else "sessioni") + " dopo l'ultimo lavoro")
+                                s.lastRecovery?.let { r ->
+                                    DataRow("Sessione di recupero", r.type + " · " + r.durationMin + " min", "solo informativa: non cambia lo stato del muscolo")
                                     RowDivider()
                                 }
-                                DataRow("Ultimo lavoro", s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--")
+                                val lastW = s.lastId?.let { id -> vm.allWorkouts(live).firstOrNull { it.id == id } }
+                                DataRow(
+                                    "Ultimo lavoro",
+                                    s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--",
+                                    onClick = lastW?.let { w -> { openWorkout = w } },
+                                )
                                 RowDivider()
                                 DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
                             }
@@ -243,14 +250,14 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                         Text(
                             if (report.ready.isEmpty() && report.resting.isEmpty() && report.blocked.isEmpty()) "Ancora nessun dato: registra un allenamento e comparirà qui."
                             else (if (report.ready.isNotEmpty()) "Pronti e sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie settimanali: ${names(report.ready)}.\n" else "") +
-                                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) + " (~${it.hoursLeft} h)" } + ".\n" else "") +
+                                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) } + ".\n" else "") +
                                 (if (report.blocked.isNotEmpty()) "Da non caricare (infortunio): " + report.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) } + "." else ""),
                             color = C.text, fontSize = 14.sp,
                         )
                         if (report.readiness != null) Text(
                             "Recupero di oggi ${report.readiness}/100: " + when {
-                                report.readinessFactor > 1.0 -> "i tempi di recupero dei muscoli sono allungati di circa il 25 %."
-                                report.readinessFactor < 1.0 -> "i tempi di recupero sono accorciati di circa il 10 %."
+                                report.readinessFactor > 1.0 -> "stimo tempi di recupero un po' più lunghi del normale."
+                                report.readinessFactor < 1.0 -> "stimo tempi di recupero un po' più brevi del normale."
                                 else -> "i tempi di recupero restano quelli normali."
                             },
                             color = C.dim, fontSize = 12.sp,
