@@ -578,11 +578,11 @@ private fun ColumnScope.DataContent(vm: MainViewModel, onRequestBackgroundPermis
 
     SectionTitle("Dati degli allenamenti")
     Text(
-        "Per vedere distanza, passo, dislivello e percorso della corsa servono permessi in più di Health Connect. Se li hai già concessi non cambia nulla.",
+        "Per vedere distanza, passo, dislivello e percorso della corsa servono permessi in più di Health Connect. Altri permessi in sola lettura (respirazione, temperatura cutanea, ossigeno, calorie totali, VO2max, piani, velocità, massa grassa e magra) servono a capire cosa arriva dal tuo Fitbit: per ora non cambiano nessun calcolo. Se li hai già concessi non cambia nulla.",
         color = C.dim,
         fontSize = 12.sp,
     )
-    OutlinedButton(onClick = onRequestHealthPermissions) { Text("Consenti distanza e dislivello", color = C.text) }
+    OutlinedButton(onClick = onRequestHealthPermissions) { Text("Consenti i dati di Health Connect", color = C.text) }
 
     SectionTitle("Scrittura su Health Connect")
     Text(
