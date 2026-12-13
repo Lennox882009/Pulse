@@ -1128,7 +1128,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Percorso di un allenamento letto da Health Connect dopo il consenso. */
     fun saveWorkoutRoute(id: String, route: List<Pair<Double, Double>>) {
         if (route.isEmpty()) return
+        savedRoutes[id] = route
         viewModelScope.launch { healthHistoryStore.saveRoute(id, route) }
+    }
+
+    /**
+     * Percorsi salvati dopo il consenso. L'allenamento letto dal vivo da Health Connect arriva senza percorso
+     * (chiede ancora il consenso), quindi il tracciato salvato va sovrapposto a quello letto.
+     */
+    val savedRoutes = androidx.compose.runtime.mutableStateMapOf<String, List<Pair<Double, Double>>>()
+
+    suspend fun loadSavedRoute(id: String) {
+        if (savedRoutes.containsKey(id)) return
+        val r = runCatching { healthHistoryStore.savedRoute(id) }.getOrDefault(emptyList())
+        if (r.isNotEmpty()) savedRoutes[id] = r
     }
 
     /** Ricomincia l'importazione da capo con un numero di giorni diverso. */
