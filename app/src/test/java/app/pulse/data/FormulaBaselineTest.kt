@@ -134,3 +134,54 @@ class FormulaBaselineTest {
         assertEquals(345, r.carbs)
     }
 }
+
+class PulseThresholdsTest {
+    @Test fun bandBoundaries() {
+        assertEquals(RecoveryBand.LOW, PulseThresholds.band(0))
+        assertEquals(RecoveryBand.LOW, PulseThresholds.band(33))
+        assertEquals(RecoveryBand.FAIR, PulseThresholds.band(34))
+        assertEquals(RecoveryBand.FAIR, PulseThresholds.band(66))
+        assertEquals(RecoveryBand.GOOD, PulseThresholds.band(67))
+        assertEquals(RecoveryBand.GOOD, PulseThresholds.band(100))
+        assertEquals("Basso", PulseThresholds.label(33))
+        assertEquals("Ottimo", PulseThresholds.label(67))
+        assertTrue(PulseThresholds.isLow(33))
+        assertFalse(PulseThresholds.isLow(34))
+        assertFalse(PulseThresholds.isLow(null))
+    }
+}
+
+class EstimateInfoTest {
+    @Test fun fewDaysMeansInsufficientWithCount() {
+        val i = EstimateInfo.recovery(null, 3, 0.0, true, false, true)
+        assertEquals(Sufficiency.INSUFFICIENT, i.sufficiency)
+        assertEquals(Confidence.LOW, i.confidence)
+        assertTrue(i.displayMessage.startsWith("Dati non ancora sufficienti (3/7)"))
+        assertEquals("HRV e sonno", i.sourceSummary)
+    }
+
+    @Test fun sensorsReadyButFewVotesStaysStandard() {
+        val i = EstimateInfo.recovery(70, 7, 3.0, true, true, true)
+        assertEquals(Sufficiency.STANDARD, i.sufficiency)
+        assertEquals("Baseline sensori attiva · Dati feedback non ancora sufficienti (3/5) per calibrazione personale", i.displayMessage)
+        assertEquals("HRV, FC a riposo e sonno", i.sourceSummary)
+    }
+
+    @Test fun votesThresholds() {
+        assertEquals(Sufficiency.STANDARD, EstimateInfo.recovery(70, 7, 4.9, true, true, true).sufficiency)
+        assertEquals(Sufficiency.CALIBRATING, EstimateInfo.recovery(70, 7, 5.0, true, true, true).sufficiency)
+        assertEquals(Sufficiency.CALIBRATING, EstimateInfo.recovery(70, 7, 7.9, true, true, true).sufficiency)
+        assertEquals(Sufficiency.CALIBRATED, EstimateInfo.recovery(70, 7, 8.0, true, true, true).sufficiency)
+    }
+
+    @Test fun confidenceDependsOnCoverageNotOnScore() {
+        assertEquals(Confidence.HIGH, EstimateInfo.recovery(20, 7, 6.0, true, true, true).confidence)
+        assertEquals(Confidence.HIGH, EstimateInfo.recovery(95, 7, 6.0, true, true, true).confidence)
+        assertEquals(Confidence.MEDIUM, EstimateInfo.recovery(70, 7, 0.0, true, false, true).confidence)
+        assertEquals(Confidence.LOW, EstimateInfo.recovery(70, 7, 0.0, false, false, true).confidence)
+    }
+
+    @Test fun noSignalSource() {
+        assertEquals("nessun segnale disponibile", EstimateInfo.sources(false, false, false))
+    }
+}

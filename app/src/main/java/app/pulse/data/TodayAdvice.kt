@@ -36,12 +36,12 @@ object TodayAdvice {
         val hasMuscles = report != null && (ready.isNotEmpty() || resting.isNotEmpty())
         val sleepNote = if (sleepMin != null && sleepMin in 1 until 360) " Hai dormito poco (${sleepMin / 60} h ${"%02d".format(sleepMin % 60)} min): tieni bassa l'intensità." else ""
         return when {
-            recovery < 34 -> Advice(
+            PulseThresholds.band(recovery) == RecoveryBand.LOW -> Advice(
                 "Oggi vai piano",
                 "Recupero $recovery%: meglio riposo o una camminata leggera." +
                     (if (resting.isNotEmpty()) " Ancora in recupero: ${names(resting, 3)}." else "") + sleepNote,
             )
-            recovery < 67 -> Advice(
+            PulseThresholds.band(recovery) == RecoveryBand.FAIR -> Advice(
                 "Allenamento moderato",
                 "Recupero $recovery%: una sessione contenuta va bene." + muscleLine(ready, resting, hasMuscles) + sleepNote,
             )

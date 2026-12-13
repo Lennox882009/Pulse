@@ -11,6 +11,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | Data | Passo spec v2 | Cosa è cambiato | Valori che cambiano per l'utente |
 | --- | --- | --- | --- |
 | 13 dic 2026 | 1 | Test di regressione dei valori attuali e questo documento | nessuno |
+| 13 dic 2026 | 2 | Soglie 34/67 in un'unica fonte (`PulseThresholds`); tipi `EstimateMetadata` con messaggi su sufficienza dei dati; la schermata Oggi mostra se il Recupero è ancora standard | nessun valore; cambia il testo sotto il Recupero (conteggio voti 0/5…) |
 
 ## Dati disponibili
 
@@ -50,7 +51,9 @@ C_S   = sonno / 100
 Recupero = 100 × (0,5 C_HRV + 0,25 C_RHR + 0,25 C_S) / somma dei pesi presenti
 ```
 
-HRV su scala logaritmica contro la propria baseline: prassi generale **[studio]**. Pesi, fattori 4σ / 1,67 / 5, finestre **[scelti]**. Etichette: ≥ 67 «Ottimo», 34–66 «Discreto», < 34 «Basso» **[scelte]**.
+HRV su scala logaritmica contro la propria baseline: prassi generale **[studio]**. Pesi, fattori 4σ / 1,67 / 5, finestre **[scelti]**. Etichette: ≥ 67 «Ottimo», 34–66 «Discreto», < 34 «Basso» **[scelte]**, definite una sola volta in `PulseThresholds` e usate da etichetta, colore, obiettivo di sforzo, tempi dei muscoli, consiglio di Oggi e notifica di stimolo.
+
+Sufficienza (`EstimateInfo.recovery`): con meno di 7 giorni di dati il Recupero non compare e si mostra «Dati non ancora sufficienti (X/7)»; con baseline attiva ma meno di 5 voti del mattino resta il valore standard e si mostra «Baseline sensori attiva · Dati feedback non ancora sufficienti (X/5) per calibrazione personale»; da 5 voti «calibrazione iniziale», da 8 «calibrato». Confidenza (bassa, media, alta) da copertura dei segnali e numero di voti, mai dal valore del punteggio. Oggi la correzione personale si applica comunque da 1 voto (vecchia calibrazione, vedi sotto): la soglia dei 5 voti entra in vigore ai passi 5-6.
 
 ## Sforzo, 0–21 (`Scores.trimp`, `Scores.strain`)
 

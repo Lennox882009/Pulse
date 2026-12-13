@@ -70,9 +70,11 @@ object MuscleRecovery {
     /** Il recupero del giorno (0–100) allunga o accorcia i tempi. */
     fun readinessFactor(recovery: Int?): Double = when {
         recovery == null -> 1.0
-        recovery < 34 -> 1.25
-        recovery < 67 -> 1.0
-        else -> 0.9
+        else -> when (PulseThresholds.band(recovery)) {
+            RecoveryBand.LOW -> 1.25
+            RecoveryBand.FAIR -> 1.0
+            RecoveryBand.GOOD -> 0.9
+        }
     }
 
     private val legs = mapOf("quadriceps" to 1.0, "hamstrings" to 0.8, "calves" to 0.8, "glutes" to 0.8, "adductors" to 0.4, "abductors" to 0.4)

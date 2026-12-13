@@ -157,9 +157,11 @@ object Scores {
     /** Basso recupero: giornata leggera; medio: moderata; alto: impegnativa. Senza recupero: moderata. */
     fun strainGoal(recovery: Int?): StrainGoal = when {
         recovery == null -> StrainGoal(8f, 13f, "moderata")
-        recovery < 34 -> StrainGoal(4f, 8f, "leggera")
-        recovery < 67 -> StrainGoal(8f, 13f, "moderata")
-        else -> StrainGoal(13f, 18f, "impegnativa")
+        else -> when (PulseThresholds.band(recovery)) {
+            RecoveryBand.LOW -> StrainGoal(4f, 8f, "leggera")
+            RecoveryBand.FAIR -> StrainGoal(8f, 13f, "moderata")
+            RecoveryBand.GOOD -> StrainGoal(13f, 18f, "impegnativa")
+        }
     }
 
     /** Stima di Tanaka per la frequenza cardiaca massima. */
@@ -197,9 +199,5 @@ object Scores {
     /** Sforzo su scala 0-21 (curva logaritmica sul TRIMP). */
     fun strain(trimp: Double): Double = 21.0 * (1.0 - exp(-trimp / 200.0))
 
-    fun recoveryLabel(r: Int): String = when {
-        r >= 67 -> "Ottimo"
-        r >= 34 -> "Discreto"
-        else -> "Basso"
-    }
+    fun recoveryLabel(r: Int): String = PulseThresholds.label(r)
 }
