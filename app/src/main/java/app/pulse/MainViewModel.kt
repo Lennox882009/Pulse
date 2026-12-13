@@ -273,7 +273,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun personalDayStrain(standard: Double): Double =
         Calibration.personalStrain(standard, if (usesCalibrationV2) calibrationV2.dayStrainFactor else calibration.strainFactor)
 
-    private fun personalDayRecovery(standard: Int): Int =
+    private fun personalDayRecovery(standard: Int?): Int? =
         Calibration.personalRecovery(standard, if (usesCalibrationV2) calibrationV2.recoveryShift else calibration.recoveryShift)
 
     private val calibrationIsDefault: Boolean
