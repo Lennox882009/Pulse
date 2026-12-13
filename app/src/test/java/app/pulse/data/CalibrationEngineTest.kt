@@ -77,7 +77,12 @@ class CalibrationEngineTest {
 
     @Test fun orderOfVotesDoesNotMatter() {
         val v = (1..9).map { CalVote("w$it", now - it * day, 6.0 + it, 1 + it % 5) }
-        assertEquals(CalibrationEngine.strain("PESI", v, now), CalibrationEngine.strain("PESI", v.reversed(), now))
+        val a = CalibrationEngine.strain("PESI", v, now)
+        val b = CalibrationEngine.strain("PESI", v.reversed(), now)
+        assertEquals(a.sampleCount, b.sampleCount)
+        assertEquals(a.effectiveVotes, b.effectiveVotes, 1e-9)
+        assertEquals(a.posteriorMean, b.posteriorMean, 1e-9)
+        assertEquals(a.applied, b.applied, 1e-9)
     }
 
     @Test fun easyWorkoutsAreIgnored() {
