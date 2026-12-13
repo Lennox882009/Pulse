@@ -78,6 +78,7 @@ private fun TypeChips(types: List<String>, selected: Set<String>, onToggle: (Str
 fun RecoverySection(vm: MainViewModel) {
     var editing by remember { mutableStateOf<RecoverySession?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var timerSetup by remember { mutableStateOf(false) }
     val types = vm.recoveryTypes()
     val favs = vm.recoveryFavourites()
     Column(
@@ -110,6 +111,14 @@ fun RecoverySection(vm: MainViewModel) {
                 }
             }
         }
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Timer guidato", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("Un passo alla volta con il conto alla rovescia. A fine timer la sessione si registra da sola.", color = C.dim, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { timerSetup = true }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Avvia timer", color = C.text) }
+                OutlinedButton(onClick = { vm.askCoachGuidedSession() }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Fallo creare al coach", color = C.text) }
+            }
+        }
         Button(
             onClick = { adding = true },
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp),
@@ -118,6 +127,7 @@ fun RecoverySection(vm: MainViewModel) {
         ) { Text("Nuova sessione", fontWeight = FontWeight.Bold) }
         Box(Modifier.height(24.dp))
     }
+    if (timerSetup) TimerSetupSheet(vm) { timerSetup = false }
     if (adding) RecoveryFormSheet(vm, null) { adding = false }
     editing?.let { e -> RecoveryFormSheet(vm, e) { editing = null } }
 }
@@ -177,5 +187,48 @@ private fun RecoveryFormSheet(vm: MainViewModel, original: RecoverySession?, onD
             confirmButton = { TextButton(onClick = { vm.deleteRecovery(original.id); confirmDelete = false; onDismiss() }) { Text("Elimina", color = C.bad) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annulla") } },
         )
+    }
+}
+
+@Composable
+private fun TimerSetupSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+    var type by remember { mutableStateOf(vm.recoveryFavourites().firstOrNull() ?: vm.recoveryTypes().first()) }
+    var minutes by remember { mutableStateOf("10") }
+    var zones by remember { mutableStateOf(emptySet<String>()) }
+    val mins = minutes.toIntOrNull() ?: 0
+    DetailSheet(onDismiss) {
+        Text("Avvia il timer", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Tipo", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        TypeChips(vm.recoveryTypes(), setOf(type)) { type = it }
+        GlassField(
+            minutes, { minutes = it.filter { c -> c.isDigit() }.take(2) }, Modifier.fillMaxWidth().padding(top = 10.dp),
+            label = { Text("Durata in minuti (1-60)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        Text("Zone (facoltative)", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        ZonePicker(zones, { z -> zones = if (z in zones) zones - z else zones + z })
+        Button(
+            onClick = { if (vm.startSimpleTimer(type, mins, zones.toList())) onDismiss() },
+            enabled = mins in 1..60,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp), shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        ) { Text("Avvia", fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Card in Oggi: proposta di recupero tra i preferiti, solo al mattino e se non l'hai già fatta. */
+@Composable
+fun RecoveryTipCard(vm: MainViewModel) {
+    if (java.time.LocalTime.now().hour >= 12 || vm.selectedDate != null) return
+    val tip = vm.todayAdvice()?.tip ?: return
+    val today = java.time.LocalDate.now()
+    if (vm.recoverySessions.any { java.time.Instant.ofEpochMilli(it.startMs).atZone(ZoneId.systemDefault()).toLocalDate() == today }) return
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Recupero consigliato", color = C.dim, fontSize = 12.sp)
+        Text(tip.text.removePrefix("Se ti va: ").replaceFirstChar { it.uppercase() }, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Button(
+            onClick = { vm.startTip(tip) },
+            modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        ) { Text("Avvia", fontWeight = FontWeight.Bold) }
     }
 }

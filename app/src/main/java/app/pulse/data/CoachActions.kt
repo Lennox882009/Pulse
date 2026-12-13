@@ -414,6 +414,13 @@ object CoachActions {
             doneText = "Sessione corretta ✓",
         ),
         ActionSpec(
+            "RECUPERO_GUIDATO", "Sessione guidata", "Avvia il timer",
+            listOf(ActionField("tipo", "Tipo", numeric = false), ActionField("passi", "Passi (nome e secondi, separati da ;)", numeric = false), ActionField("minuti", "Minuti (se un solo passo)")),
+            onlyPresent = false,
+            summary = { f -> "${f["tipo"] ?: "Recupero"}: ${f["passi"] ?: (f["minuti"] ?: "?") + " min"}" },
+            doneText = "Timer avviato ✓",
+        ),
+        ActionSpec(
             "RECUPERO_ELIMINA", "Elimina una sessione", "Elimina",
             listOf(ActionField("id", "Numero sessione")),
             onlyPresent = false, destructive = true,

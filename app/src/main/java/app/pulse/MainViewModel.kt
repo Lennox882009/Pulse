@@ -486,6 +486,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    // ---- Timer guidato ----
+
+    var timerRun by mutableStateOf<app.pulse.data.TimerRun?>(null)
+        private set
+
+    fun startTimer(plan: app.pulse.data.TimerPlan): Boolean {
+        if (plan.steps.isEmpty()) { error = "Il timer non ha nessun passo."; return false }
+        timerRun = app.pulse.data.TimerRun(plan, runningSince = System.currentTimeMillis())
+        return true
+    }
+
+    fun timerPause() { timerRun = timerRun?.pause(System.currentTimeMillis()) }
+    fun timerResume() { timerRun = timerRun?.resume(System.currentTimeMillis()) }
+    fun timerSkip() { timerRun = timerRun?.skip(System.currentTimeMillis()) }
+
+    /** Fine naturale: registra la sessione una sola volta e lascia il timer fermo a mostrare il risultato. */
+    fun timerComplete() {
+        val r = timerRun ?: return
+        if (r.registered) return
+        val done = r.completed()
+        timerRun = done
+        saveTimerSession(done, System.currentTimeMillis())
+    }
+
+    /** Chiusura da parte dell'utente: se [save] registra i minuti davvero svolti. */
+    fun timerClose(save: Boolean) {
+        val r = timerRun ?: return
+        val now = System.currentTimeMillis()
+        if (save && !r.registered) saveTimerSession(r, now)
+        timerRun = null
+    }
+
+    private fun saveTimerSession(r: app.pulse.data.TimerRun, now: Long) {
+        val min = r.sessionMinutes(now)
+        if (min <= 0) return
+        addRecovery(r.plan.type, now - r.active(now), min, r.doneZones(now), "", app.pulse.data.RecoverySource.GUIDED)
+    }
+
+    /** Timer semplice: un solo passo. */
+    fun startSimpleTimer(type: String, minutes: Int, zones: List<String>): Boolean {
+        val t = addRecoveryType(type) ?: run { error = "Scegli un tipo di recupero."; return false }
+        if (minutes !in 1..60) { error = "La durata del timer va da 1 a 60 minuti."; return false }
+        return startTimer(app.pulse.data.RecoveryPlans.simple(t, minutes, zones))
+    }
+
+    /** Parte dal consiglio del mattino: la durata si divide tra le zone in recupero. */
+    fun startTip(tip: app.pulse.data.TodayAdvice.RecoveryTip): Boolean =
+        startTimer(app.pulse.data.RecoveryPlans.split(tip.type, tip.minutes, tip.zones) { Hevy.muscleName(it) })
+
+    fun askCoachGuidedSession() {
+        openCoachTab = true
+        send("Preparami una sessione di recupero guidata con i miei recuperi preferiti, pensando ai muscoli ancora in recupero. Rispondi con la card RECUPERO_GUIDATO.")
+    }
+
     fun deleteRecovery(id: Long) { viewModelScope.launch { healthRepo.deleteSession(id) } }
 
     fun recoveryById(ref: String?): app.pulse.data.RecoverySession? = ref?.trim()?.toLongOrNull()?.let { id -> recoverySessions.firstOrNull { it.id == id } }
@@ -759,7 +813,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val (report, _) = bodyData(live)
         val zone = java.time.ZoneId.systemDefault(); val today = LocalDate.now()
         val trained = allWorkouts(live).any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == today }
-        return TodayAdvice.compute(m.recovery, m.sleep?.asleepMin, report, trained)
+        return TodayAdvice.compute(m.recovery, m.sleep?.asleepMin, report, trained, recoveryFavourites(), today.dayOfYear)
     }
 
     fun restoreHiddenWorkouts() {
@@ -1801,7 +1855,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     rs.forEach { r -> appendLine("  * id=" + r.id + ": " + r.type + ", " + r.durationMin + " min, " + java.time.Instant.ofEpochMilli(r.startMs).atZone(java.time.ZoneId.systemDefault()).format(zoneFmt) + (if (r.zones.isNotBlank()) ", zone " + r.zones.split(',').joinToString("/") { z -> app.pulse.data.Hevy.muscleName(z) } else "") + ", fonte " + r.source) }
                 }
             }
-            appendLine("""Recupero: registra una sessione con [[RECUPERO_AGGIUNGI {"tipo":"Stretching","minuti":15,"data":"2026-12-12","ora":"20:30","zone":"quadricipiti, polpacci","note":""}]] (data e ora facoltative; zone facoltative, vuote = tutto il corpo). RECUPERO_MODIFICA {"id":123,"minuti":20} (solo i campi da cambiare), RECUPERO_ELIMINA {"id":123}. Preferiti: [[RECUPERI_PREFERITI {"tipi":"Stretching, Yoga / Mobilità"}]] (sostituisce l'elenco). Stretching, yoga e pilates letti da Health Connect finiscono qui e non tra gli allenamenti.""")
+            appendLine("""Recupero: registra una sessione con [[RECUPERO_AGGIUNGI {"tipo":"Stretching","minuti":15,"data":"2026-12-12","ora":"20:30","zone":"quadricipiti, polpacci","note":""}]] (data e ora facoltative; zone facoltative, vuote = tutto il corpo). RECUPERO_MODIFICA {"id":123,"minuti":20} (solo i campi da cambiare), RECUPERO_ELIMINA {"id":123}. Sessione guidata con timer: [[RECUPERO_GUIDATO {"tipo":"Foam roller","passi":"Polpaccio sinistro 60; Polpaccio destro 60; Quadricipiti 2 min"}]] (passi separati da ';', durata in secondi o "2 min", da 10 s a 30 min, al massimo 20; in alternativa "minuti" per un solo passo). Usa solo i preferiti e le zone che non sono bloccate; non promettere effetti sul recupero muscolare. Preferiti: [[RECUPERI_PREFERITI {"tipi":"Stretching, Yoga / Mobilità"}]] (sostituisce l'elenco). Stretching, yoga e pilates letti da Health Connect finiscono qui e non tra gli allenamenti.""")
             appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI (solo se l'utente dice che è guarito), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Stima su richiesta: [[MALANNO_STIMA {"malanno":"Ginocchio dx","giorni":10}]] (salva solo la tua stima accanto alla durata dell'utente), poi l'utente sceglie con MALANNO_DURATA {"malanno":"Ginocchio dx","scelta":"stima"} oppure "scarta". Privacy: se l'utente vuole che tu non veda i dati di salute usa [[PRIVACY_SALUTE {"condividi":"no"}]] (o "si"). Un malanno non si chiude mai senza la conferma dell'utente.""")
             appendLine("""PAGINA CALENDARIO: dall'icona in alto a sinistra l'utente vede il mese con gli allenamenti (pallini per tipo, colore per sforzo, elenco del giorno, allenamenti pianificati) e quanti ne ha fatto per tipo in un periodo. Per aprirla tu: [[APRI_CALENDARIO {"mese":"2026-12"}]] oppure {"giorno":"2026-12-08"}.""")
             appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
@@ -2547,6 +2601,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val time = text("ora")?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() } ?: old.toLocalTime()
                     val zones = if (f.containsKey("zone")) app.pulse.data.HealthRules.parseZones(text("zone"), app.pulse.ui.BodyShapes.zoneIds, app.pulse.data.Hevy::muscleName).joinToString(",") else cur.zones
                     updateRecovery(cur.copy(type = text("tipo") ?: cur.type, durationMin = i("minuti") ?: cur.durationMin, startMs = day.atTime(time).atZone(zone).toInstant().toEpochMilli(), zones = zones, notes = text("note") ?: cur.notes))
+                }
+            }
+            "RECUPERO_GUIDATO" -> {
+                val t = addRecoveryType(text("tipo").orEmpty())
+                val steps = app.pulse.data.RecoveryPlans.parseSteps(text("passi"), app.pulse.ui.BodyShapes.zoneIds, app.pulse.data.Hevy::muscleName)
+                val mins = i("minuti")
+                when {
+                    t == null -> { error = "Serve il tipo di recupero."; false }
+                    steps.isNotEmpty() -> startTimer(app.pulse.data.TimerPlan(t, steps))
+                    mins != null -> startSimpleTimer(t, mins, app.pulse.data.HealthRules.parseZones(text("zone"), app.pulse.ui.BodyShapes.zoneIds, app.pulse.data.Hevy::muscleName))
+                    else -> { error = "Servono i passi (nome e secondi) oppure i minuti."; false }
                 }
             }
             "RECUPERO_ELIMINA" -> recoveryById(text("id"))?.let { deleteRecovery(it.id); true } ?: run { error = "Non trovo quella sessione."; false }

@@ -2,12 +2,34 @@ package app.pulse.data
 
 /** Cosa conviene fare oggi, dalle sole regole: recupero del Fitbit, sonno e muscoli riposati. */
 object TodayAdvice {
-    data class Advice(val title: String, val text: String)
+    /** Proposta di recupero tra i preferiti dell'utente, sulle zone più in recupero. Non promette effetti sul recupero muscolare. */
+    data class RecoveryTip(val type: String, val zones: List<String>, val minutes: Int, val text: String)
+
+    data class Advice(val title: String, val text: String, val tip: RecoveryTip? = null)
+
+    const val TIP_MINUTES = 10
+
+    fun recoveryTip(favourites: List<String>, report: BodyReport?, dayOfYear: Int): RecoveryTip? {
+        if (favourites.isEmpty() || report == null) return null
+        val zones = report.resting.take(3).map { it.muscle }
+        if (zones.isEmpty()) return null
+        val type = favourites[Math.floorMod(dayOfYear, favourites.size)]
+        val where = zones.joinToString(", ") { Hevy.muscleName(it).lowercase() }
+        return RecoveryTip(type, zones, TIP_MINUTES, "Se ti va: $type su $where, $TIP_MINUTES min.")
+    }
 
     private fun names(l: List<MuscleState>, n: Int) = l.take(n).joinToString(", ") { Hevy.muscleName(it.muscle).lowercase() }
 
     /** Null se non c'è niente da dire: manca il recupero o hai già allenato oggi. */
-    fun compute(recovery: Int?, sleepMin: Int?, report: BodyReport?, trainedToday: Boolean): Advice? {
+    fun compute(
+        recovery: Int?, sleepMin: Int?, report: BodyReport?, trainedToday: Boolean,
+        favourites: List<String> = emptyList(), dayOfYear: Int = 0,
+    ): Advice? = computeBase(recovery, sleepMin, report, trainedToday)?.let { a ->
+        val tip = recoveryTip(favourites, report, dayOfYear)
+        if (tip == null) a else a.copy(text = a.text + " " + tip.text, tip = tip)
+    }
+
+    private fun computeBase(recovery: Int?, sleepMin: Int?, report: BodyReport?, trainedToday: Boolean): Advice? {
         if (recovery == null || trainedToday) return null
         val ready = report?.ready.orEmpty()
         val resting = report?.resting.orEmpty()
