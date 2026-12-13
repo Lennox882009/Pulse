@@ -1,0 +1,136 @@
+package app.pulse.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Fotografia dei risultati delle formule PRIMA del refactoring della spec v2 (docs/formule-spec-v2.md).
+ * Se uno di questi valori cambia, la modifica deve essere voluta e descritta in docs/formule.md.
+ */
+class FormulaBaselineTest {
+    private val h = 3_600_000L
+
+    @Test fun sleepScoreGoldenValues() {
+        assertEquals(85, Scores.sleepScore(420, 480, 60, 70, true, 480))
+        assertEquals(89, Scores.sleepScore(420, 480, 0, 0, false, 480))
+        assertEquals(100, Scores.sleepScore(480, 500, 90, 100, true, 480))
+    }
+
+    @Test fun recoveryGoldenValue() {
+        assertEquals(79, Scores.recovery(60.0, 50.0, 55.0, 60.0, 80, hrvLogStdDev = 0.2))
+    }
+
+    @Test fun strainGoldenValues() {
+        assertEquals(8.2628, Scores.strain(100.0), 0.001)
+        assertEquals(13.2745, Scores.strain(200.0), 0.001)
+        assertEquals(0.0, Scores.strain(0.0), 0.0)
+    }
+
+    @Test fun trimpZoneBoundaries() {
+        fun one(bpm: Int) = Scores.trimp(listOf(Instant.EPOCH to bpm), 200)
+        assertEquals(0.0, one(99), 0.0)
+        assertEquals(1.0, one(100), 0.0)
+        assertEquals(2.0, one(120), 0.0)
+        assertEquals(3.0, one(140), 0.0)
+        assertEquals(4.0, one(160), 0.0)
+        assertEquals(5.0, one(180), 0.0)
+    }
+
+    @Test fun trimpGapIsCappedAtFiveMinutes() {
+        val s = listOf(Instant.EPOCH to 100, Instant.EPOCH.plusSeconds(600) to 100)
+        assertEquals(6.0, Scores.trimp(s, 200), 0.0)
+    }
+
+    @Test fun strainGoalAndLabelThresholds() {
+        assertEquals("leggera", Scores.strainGoal(33).label)
+        assertEquals("moderata", Scores.strainGoal(34).label)
+        assertEquals("moderata", Scores.strainGoal(66).label)
+        assertEquals("impegnativa", Scores.strainGoal(67).label)
+        assertEquals("moderata", Scores.strainGoal(null).label)
+        assertEquals("Basso", Scores.recoveryLabel(33))
+        assertEquals("Discreto", Scores.recoveryLabel(34))
+        assertEquals("Discreto", Scores.recoveryLabel(66))
+        assertEquals("Ottimo", Scores.recoveryLabel(67))
+    }
+
+    @Test fun tanakaMaxHr() {
+        assertEquals(180, Scores.estimatedMaxHr(40))
+    }
+
+    @Test fun calibrationGoldenValues() {
+        val w = List(8) { WorkoutSample(10.0, 4) }
+        assertEquals(1.1832, Calibration.strainFactor(w), 0.0001)
+        val m = List(8) { MorningSample(50, 4) }
+        assertEquals(10, Calibration.recoveryShift(m))
+        assertEquals(1.0, Calibration.strainFactor(emptyList()), 0.0)
+        assertEquals(0, Calibration.recoveryShift(emptyList()))
+    }
+
+    @Test fun muscleFatigueGoldenValues() {
+        val now = 100 * h
+        val load = MuscleLoad(now - 31 * h, now - 30 * h, "Petto", mapOf("chest" to 10.0))
+        val normal = MuscleRecovery.compute(listOf(load), now, null).states.getValue("chest")
+        assertEquals(0.6875, normal.fatigue, 0.0001)
+        assertEquals(66, normal.hoursLeft)
+        assertEquals("Affaticato", MuscleRecovery.statusText(normal))
+        val good = MuscleRecovery.compute(listOf(load), now, 80).states.getValue("chest")
+        assertEquals(0.6528, good.fatigue, 0.0001)
+        assertEquals(57, good.hoursLeft)
+        val low = MuscleRecovery.compute(listOf(load), now, 20).states.getValue("chest")
+        assertEquals(0.75, low.fatigue, 0.0001)
+        assertEquals(90, low.hoursLeft)
+    }
+
+    @Test fun muscleMapHasSixteenGroupsAndBaseHours() {
+        assertEquals(16, MuscleRecovery.all.size)
+        assertEquals(60.0, MuscleRecovery.baseHours("chest"), 0.0)
+        assertEquals(36.0, MuscleRecovery.baseHours("biceps"), 0.0)
+        assertEquals(48.0, MuscleRecovery.baseHours("shoulders"), 0.0)
+        assertEquals(1.25, MuscleRecovery.readinessFactor(33), 0.0)
+        assertEquals(1.0, MuscleRecovery.readinessFactor(34), 0.0)
+        assertEquals(1.0, MuscleRecovery.readinessFactor(66), 0.0)
+        assertEquals(0.9, MuscleRecovery.readinessFactor(67), 0.0)
+    }
+
+    @Test fun trainingLoadWarning() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 13)
+        fun w(daysBack: Long, strain: Double): WorkoutItem {
+            val start = today.minusDays(daysBack).atTime(12, 0).atZone(zone).toInstant()
+            return WorkoutItem("x", start, start.plusSeconds(3600), null, null, strain, null)
+        }
+        val list = listOf(w(0, 10.0), w(8, 5.0), w(15, 5.0), w(22, 5.0))
+        val s = TrainingLoad.summarize(list, today, 50, zone)
+        assertEquals(5.0, s.baseline, 0.0001)
+        assertEquals(2.0, s.ratio!!, 0.0001)
+        assertTrue(s.warning)
+        assertFalse(TrainingLoad.summarize(list, today, 0, zone).warning)
+    }
+
+    @Test fun sleepPlanGoldenValues() {
+        val p = SleepPlanner.plan(120, 5, 480, 420, null)
+        assertEquals(30, p.extraMin)
+        assertEquals(510, p.needMin)
+        assertEquals(420, p.wakeMin)
+        assertEquals(22 * 60 + 15, p.bedtimeMin)
+        val early = SleepPlanner.plan(120, 5, 480, 420, 480)
+        assertEquals(390, early.wakeMin)
+        assertEquals(21 * 60 + 45, early.bedtimeMin)
+        assertEquals(45, SleepPlanner.plan(1000, 7, 480, 420, null).extraMin)
+    }
+
+    @Test fun goalCalcGoldenValues() {
+        val r = GoalCalc.compute(SetupInput("male", 30, 180, 80f, "maintain", 80f, "normal", "mid", 3, 8f))
+        assertEquals(1780, r.bmr)
+        assertEquals(2532, r.tdee)
+        assertEquals(2530, r.kcal)
+        assertEquals(130, r.protein)
+        assertEquals(70, r.fat)
+        assertEquals(345, r.carbs)
+    }
+}

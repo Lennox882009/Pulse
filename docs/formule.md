@@ -1,0 +1,125 @@
+# Formule e punteggi di Pulse
+
+Documento vivo: elenca ogni calcolo dell'app, da quali dati dipende, con quali numeri e se il numero ha una base (studio) o è stato scelto a mano. **Ogni modifica a una formula aggiorna questo file nello stesso PR** (regola del progetto). Le regole generali stanno in `docs/principi-formule.md`; il piano di refactoring è in `docs/formule-spec-v2.md`. I valori attuali sono bloccati dai test in `FormulaBaselineTest`.
+
+Legenda origine: **[studio]** riferimento noto; **[scelto]** valore scelto a mano, senza base verificabile; **[calibrato]** si adatta ai voti dell'utente.
+
+Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei passi della spec v2).
+
+## Registro delle modifiche
+
+| Data | Passo spec v2 | Cosa è cambiato | Valori che cambiano per l'utente |
+| --- | --- | --- | --- |
+| 13 dic 2026 | 1 | Test di regressione dei valori attuali e questo documento | nessuno |
+
+## Dati disponibili
+
+| Fonte | Cosa fornisce | Note |
+| --- | --- | --- |
+| Health Connect (Fitbit Air) | Sonno e fasi, HRV (RMSSD), FC a riposo, battito, passi, calorie attive, allenamenti, distanza, dislivello, percorso | Distanza, dislivello e percorso solo se la corsa parte dal telefono |
+| Health Connect, permessi aggiunti il 13 dic 2026 | Frequenza respiratoria, temperatura cutanea, SpO2, calorie totali, VO2max, piani, velocità, massa grassa e magra | Solo lettura e diagnostica in Impostazioni: nessun calcolo li usa |
+| Hevy | Esercizi, serie, ripetizioni, carichi, muscolo principale e secondari | |
+| Utente | Cibo, acqua, caffeina, peso, voti, tipi di allenamento, muscoli, malanni, recuperi, obiettivi | |
+| Calendario Google | Eventi e allenamenti pianificati | |
+
+FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
+
+## Sonno, 0–100 (`Scores.sleepScore`)
+
+```
+D = min(1, dormito / obiettivo)
+E = clamp((dormito / a_letto − 0,6) / 0,3)
+R = min(1, (profondo + REM) / (0,4 × dormito))
+con fasi:    S = 100 × (0,5 D + 0,2 E + 0,3 R)
+senza fasi:  S = 100 × (0,75 D + 0,25 E)
+```
+
+Pesi, soglie di efficienza e quota 40 % **[scelti]**. Le fasi di un braccialetto da polso sono stime.
+
+## Recupero, 0–100 (`Scores.recovery`, `Baselines`)
+
+- HRV del giorno: media delle misure RMSSD nella finestra della sessione di sonno; altrimenti mediana del giorno.
+- FC a riposo: mediana del giorno; altrimenti 5° percentile del battito nel sonno (almeno 10 campioni).
+- Baseline: 28 giorni precedenti (giorno in esame escluso). HRV = exp(mediana dei ln HRV), FC = mediana; almeno 3 giorni ciascuna. σ = deviazione standard dei ln HRV.
+- Il punteggio compare con almeno 7 giorni di dati.
+
+```
+C_HRV = clamp(0,5 + (ln HRV − ln HRV_base) / (4 σ))      (senza σ: 0,5 + (HRV/base − 1) × 1,67)
+C_RHR = clamp(0,5 + 5 × (RHR_base − RHR) / RHR_base)
+C_S   = sonno / 100
+Recupero = 100 × (0,5 C_HRV + 0,25 C_RHR + 0,25 C_S) / somma dei pesi presenti
+```
+
+HRV su scala logaritmica contro la propria baseline: prassi generale **[studio]**. Pesi, fattori 4σ / 1,67 / 5, finestre **[scelti]**. Etichette: ≥ 67 «Ottimo», 34–66 «Discreto», < 34 «Basso» **[scelte]**.
+
+## Sforzo, 0–21 (`Scores.trimp`, `Scores.strain`)
+
+Peso di zona sulla % della FC massima: < 50 % → 0; 50–60 → 1; 60–70 → 2; 70–80 → 3; 80–90 → 4; ≥ 90 → 5 (TRIMP di Edwards **[studio]**). Ogni campione pesa per il tempo fino al successivo (massimo 5 minuti; 1 minuto per l'ultimo).
+
+```
+Sforzo = 21 × (1 − exp(−TRIMP / 200))
+```
+
+Curva e costante 200 **[scelte]**. Sforzo del singolo allenamento: solo i campioni della sessione. Sforzo del giorno: tutto il battito dalla mezzanotte. Nota: le 5 zone del dettaglio allenamento partono dal 60 %, le fasce del TRIMP dal 50 % (da unificare, passo 3).
+
+## Calibrazione sui voti (`Calibration`) **[calibrato]**
+
+```
+w(n) = n / (n + 8)
+fattore sforzo = clamp(exp(w × media ln(atteso(voto) / sforzo)), 0,6 … 1,6)       rapporto limitato a 0,4–2,5, solo sforzo ≥ 1
+spostamento Recupero = clamp(round(w × media(atteso(voto) − Recupero)), −15 … 15)
+```
+
+Sforzo atteso per voto 1–5: 3 / 6 / 10 / 14 / 18. Recupero atteso: 10 / 30 / 50 / 70 / 90. Prior 8 e limiti **[scelti]**. Si applica a sforzi, sforzo del giorno e Recupero di tutti i giorni. L'utente può azzerare. Limiti: un solo fattore per tutti gli sport, nessun peso temporale.
+
+## Obiettivo di sforzo e consiglio (`Scores.strainGoal`, `TodayAdvice`)
+
+Recupero < 34 → 4–8 «leggera»; 34–66 → 8–13 «moderata»; ≥ 67 → 13–18 «impegnativa»; assente → 8–13. Fasce **[scelte]**. Il consiglio aggiunge la nota sonno < 6 h, muscoli pronti o in recupero e zone bloccate da infortuni.
+
+## Stato dei muscoli (`MuscleRecovery`)
+
+Carico per allenamento in «serie efficaci» per muscolo:
+- Hevy: 1 per il muscolo principale, 0,5 per ciascun secondario, per ogni serie di lavoro. Carico e ripetizioni non contano.
+- Altri sport: tabella sport → pesi per muscolo; serie efficaci = peso × min(10, minuti/10 × intensità), intensità = sforzo/10 limitata a 0,6–1,4. Sport non in tabella ≥ 10 min: si chiede all'utente.
+
+```
+T = H × clamp(0,6 + serie/10, 0,6 … 1,6) × F_rec
+riposo = Π sui carichi di (1 − clamp(1 − ore_trascorse / T))      affaticamento = 1 − riposo
+```
+
+H: 60 h (quadricipiti, femorali, glutei, petto, dorsali, alto e basso dorso), 36 h (bicipiti, tricipiti, avambracci, addominali, polpacci), 48 h (altri). F_rec: Recupero < 34 → 1,25; 34–66 → 1,0; ≥ 67 → 0,9. Tutti **[scelti]**. Stato: < 0,25 «Riposato», < 0,6 «In recupero», altrimenti «Affaticato». «Pronto» = non bloccato, affaticamento < 0,25 e meno di 10 serie in 7 giorni. Le ore rimanenti non si mostrano (principio 3). Infortuni in corso bloccano le zone. Le sessioni di recupero non cambiano il calcolo (principio 5).
+
+## Carico settimanale (`TrainingLoad`)
+
+Somma degli sforzi su finestre di 7 giorni; confronto tra la corrente e la media delle 3 precedenti. Avviso se rapporto > 1 + soglia (default 50 %, 0 = spento) e carico corrente ≥ 6. Volume pesi: avviso analogo con carico corrente ≥ 1000 kg. Idea ispirata al rapporto acuto/cronico **[studio, dibattuto]**; il resto **[scelto]**.
+
+## Avvisi, correlazioni, tendenze (`Insights`) — tutte le soglie **[scelte]**
+
+| Avviso | Condizione |
+| --- | --- |
+| Recupero basso | almeno 2 degli ultimi 3 giorni con Recupero, tutti < 50 |
+| Poco sonno | 3 notti su 3 sotto (obiettivo − 60 min) |
+| Affaticamento | FC a riposo ultimi 3 giorni ≥ media giorni −16…−3 + 4 bpm e HRV ≤ 85 % |
+| Carico in aumento | vedi sopra |
+| Inattività | 0 allenamenti in 7 giorni e almeno 2 nelle 3 settimane prima |
+| Caffeina | ≥ 3 giorni su 7 oltre 400 mg |
+| Tutto bene | nessun avviso rosso e Recupero medio ≥ 70 |
+
+Correlazioni (120 giorni): confronto di medie tra due gruppi con numerosità e differenza minime, senza test statistico.
+
+## Piano del sonno (`SleepPlanner`)
+
+Debito = somma su 7 giorni di (obiettivo − sonno), non negativo. Extra = debito / 4 arrotondato per difetto a 5 min, massimo 45. Sveglia = abituale (5:00–10:00), anticipata se il primo evento richiede 90 min di preparazione (minimo 4:30). Ora di letto = sveglia − (obiettivo + extra) − 15 min. Tutti **[scelti]**.
+
+## Nutrizione (`GoalCalc`, `GoalAdjust`)
+
+- BMR: Mifflin–St Jeor **[studio]**.
+- Fabbisogno = BMR × fattore (1,2 / 1,35 / 1,5) + sessioni a settimana × 300 / 7 **[scelti]**.
+- Variazione: dimagrire −275 / −550 / −750 (massimo 20 % del fabbisogno), aumentare +150 / +300 / +450; minimo 1500 / 1200 / 1350 kcal **[scelti, prassi]**.
+- Proteine 2,0 / 1,8 / 1,6 g/kg **[in linea con la letteratura]**; grassi 25 %; carboidrati il resto; acqua 35 ml/kg tra 1,5 e 4 L.
+- Giorni di allenamento (opzionale): + 60 % delle calorie attive del Fitbit, massimo 600; pesi: + 15 g di proteine.
+- **Noto:** le 300 kcal a seduta e il 60 % delle calorie attive contano due volte l'allenamento (da correggere, passo 9).
+
+## Salute e recupero
+
+Malanni, dolori e sessioni di recupero sono registri dell'utente, senza formula. Effetti: zone bloccate nello stato muscolare, nota sul Recupero, etichetta «Durante: infortunio». Nessun effetto numerico.
