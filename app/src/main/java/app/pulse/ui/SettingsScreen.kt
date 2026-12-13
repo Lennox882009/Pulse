@@ -419,6 +419,10 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             CategoryDivider()
             NotifSwitchRow("Diario del dolore", "Una volta al giorno, se hai un malanno aperto senza voce di oggi", p.notifyHealthDiary) { vm.setNotifications(healthDiary = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
+            NotifSwitchRow("Recupero dopo l'allenamento", "Subito dopo un allenamento, un recupero tra i tuoi preferiti (serve almeno un preferito)", p.notifyRecoveryAfter) { vm.setNotifications(recoveryAfter = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
+            NotifSwitchRow("Recupero della sera", "La sera, se oggi non hai ancora fatto recupero", p.notifyRecoveryEvening) { vm.setNotifications(recoveryEvening = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
             NotifSwitchRow("Verifica dei malanni", "A fine periodo ti chiedo se sei guarito, e ripeto finché non rispondi", p.notifyHealthVerify) { vm.setNotifications(healthVerify = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
@@ -433,6 +437,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             NotifTimeRow("Riepilogo della domenica alle", p.weeklyMinute) { vm.setNotifications(weeklyMin = it) }
             CategoryDivider()
             NotifTimeRow("Diario del dolore dalle", p.diaryMinute) { vm.setNotifications(diaryMin = it) }
+            CategoryDivider()
+            NotifTimeRow("Recupero della sera dalle", p.recoveryEveningMinute) { vm.setNotifications(recoveryEveningMin = it) }
             CategoryDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Ripeti la verifica ogni", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(end = 12.dp))

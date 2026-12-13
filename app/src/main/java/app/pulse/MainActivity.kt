@@ -80,6 +80,9 @@ class MainActivity : ComponentActivity() {
 
         /** Le notifiche di Salute aprono la sezione Malanni. */
         const val EXTRA_OPEN_HEALTH = "open_health"
+
+        /** Le notifiche di recupero aprono la sezione Recupero. */
+        const val EXTRA_OPEN_RECOVERY = "open_recovery"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -87,6 +90,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false)) vm.openInsights = true
         if (intent.getBooleanExtra(EXTRA_OPEN_HEALTH, false)) vm.healthRequest = 1
+        if (intent.getBooleanExtra(EXTRA_OPEN_RECOVERY, false)) vm.healthRequest = 2
     }
 
     private val vm: MainViewModel by viewModels()
@@ -100,6 +104,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false) == true) vm.openInsights = true
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_HEALTH, false) == true) vm.healthRequest = 1
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_RECOVERY, false) == true) vm.healthRequest = 2
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

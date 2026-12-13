@@ -23,6 +23,9 @@ data class TimerRun(
     fun active(now: Long): Long = activeMs + (runningSince?.let { (now - it).coerceAtLeast(0) } ?: 0L)
     fun position(now: Long): Long = (active(now) + skippedMs).coerceAtMost(totalMs)
     fun finished(now: Long): Boolean = position(now) >= totalMs
+
+    /** Secondi che mancano alla fine di tutta la sessione. */
+    fun remainingSec(now: Long): Int = ((totalMs - position(now) + 999) / 1000).toInt().coerceAtLeast(0)
     val running: Boolean get() = runningSince != null
 
     private fun stepStartMs(index: Int): Long = plan.steps.take(index).sumOf { it.seconds * 1000L }

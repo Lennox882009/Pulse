@@ -256,6 +256,24 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("coachSeesHealth", true)
         set(v) = sp.edit().putBoolean("coachSeesHealth", v).apply()
 
+    /** Consigli di recupero: subito dopo un allenamento e la sera all'ora scelta (21:30 di default). */
+    var notifyRecoveryAfter: Boolean
+        get() = sp.getBoolean("notifyRecoveryAfter", true)
+        set(v) = sp.edit().putBoolean("notifyRecoveryAfter", v).apply()
+
+    var notifyRecoveryEvening: Boolean
+        get() = sp.getBoolean("notifyRecoveryEvening", true)
+        set(v) = sp.edit().putBoolean("notifyRecoveryEvening", v).apply()
+
+    var recoveryEveningMinute: Int
+        get() = sp.getInt("recoveryEveningMinute", RecoveryNudges.DEFAULT_EVENING_MIN)
+        set(v) = sp.edit().putInt("recoveryEveningMinute", v.coerceIn(0, 1439)).apply()
+
+    /** Il timer guidato imposta anche il timer dell'app Orologio del telefono. */
+    var phoneTimer: Boolean
+        get() = sp.getBoolean("phoneTimer", true)
+        set(v) = sp.edit().putBoolean("phoneTimer", v).apply()
+
     var notifyHealthDiary: Boolean
         get() = sp.getBoolean("notifyHealthDiary", true)
         set(v) = sp.edit().putBoolean("notifyHealthDiary", v).apply()
