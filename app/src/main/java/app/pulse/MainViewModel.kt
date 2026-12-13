@@ -260,7 +260,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return app.pulse.data.CalibrationEngine.compute(workouts, mornings, System.currentTimeMillis(), prefs.calibrationResets)
         }
 
+    /** Vero se i valori mostrati usano la calibrazione per categoria (v2) al posto della v1. */
+    val usesCalibrationV2: Boolean get() = prefs.calibrationV2Active
+
+    /** Sforzo di un allenamento con la calibrazione attiva (v1: un fattore unico; v2: fattore della sua categoria). */
+    fun personalWorkoutStrain(w: WorkoutItem, v2: app.pulse.data.CalibrationV2State? = null): Double {
+        if (!usesCalibrationV2) return Calibration.personalStrain(w.standardStrain, calibration.strainFactor)
+        val f = (v2 ?: calibrationV2).strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source))
+        return Calibration.personalStrain(w.standardStrain, f)
+    }
+
+    private fun personalDayStrain(standard: Double): Double =
+        Calibration.personalStrain(standard, if (usesCalibrationV2) calibrationV2.dayStrainFactor else calibration.strainFactor)
+
+    private fun personalDayRecovery(standard: Int): Int =
+        Calibration.personalRecovery(standard, if (usesCalibrationV2) calibrationV2.recoveryShift else calibration.recoveryShift)
+
+    private val calibrationIsDefault: Boolean
+        get() = if (usesCalibrationV2) calibrationV2.let { v -> v.strain.values.all { it.applied == 1.0 } && v.recoveryShift == 0 } else calibration.isDefault
+
     /** Azzera una categoria della calibrazione v2: i voti precedenti smettono di contare, ma restano salvati. */
+    fun setCalibrationV2(on: Boolean) {
+        prefs.calibrationV2Active = on
+        settingsRev++
+        loadWorkoutDays()
+    }
+
     fun resetCalibrationCategory(category: String) {
         prefs.calibrationResets = prefs.calibrationResets + (category to System.currentTimeMillis())
         settingsRev++
@@ -775,14 +800,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Applica la calibrazione personale ai valori standard del giorno. */
     fun personalize(m: DayMetrics): DayMetrics {
-        val c = calibration
         val hidden = prefs.hiddenWorkouts
+        val v2Snapshot = if (usesCalibrationV2) calibrationV2 else null
         // Stretching, yoga e pilates sono recupero: non compaiono tra gli allenamenti.
-        if (c.isDefault) return m.copy(workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) })
+        if (calibrationIsDefault) return m.copy(workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) })
         return m.copy(
-            strain = Calibration.personalStrain(m.standardStrain, c.strainFactor),
-            recovery = Calibration.personalRecovery(m.standardRecovery, c.recoveryShift),
-            workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }.map { it.copy(strain = Calibration.personalStrain(it.standardStrain, c.strainFactor)) },
+            strain = personalDayStrain(m.standardStrain),
+            recovery = personalDayRecovery(m.standardRecovery),
+            workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }.map { it.copy(strain = personalWorkoutStrain(it, v2Snapshot)) },
         )
     }
 
@@ -893,12 +918,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun personalHistory(): List<DailyPoint> {
-        val c = calibration
-        if (c.isDefault) return history
+        if (calibrationIsDefault) return history
         return history.map {
             it.copy(
-                strain = Calibration.personalStrain(it.strain, c.strainFactor),
-                recovery = Calibration.personalRecovery(it.recovery, c.recoveryShift),
+                strain = personalDayStrain(it.strain),
+                recovery = personalDayRecovery(it.recovery),
             )
         }
     }
@@ -1188,9 +1212,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val stored = runCatching { healthHistoryStore.allWorkoutItems() }.getOrDefault(emptyList())
             val live = metrics?.workouts.orEmpty().filter { it.id !in hidden }
             runCatching { importRecovery(stored.filter { it.id !in hidden } + live) }
+            val v2Snapshot = if (usesCalibrationV2) calibrationV2 else null
             workoutArchive = stored
                 .filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }
-                .map { w -> if (calibration.isDefault) w else w.copy(strain = Calibration.personalStrain(w.standardStrain, calibration.strainFactor)) }
+                .map { w -> if (calibrationIsDefault) w else w.copy(strain = personalWorkoutStrain(w, v2Snapshot)) }
         }
     }
 
@@ -2018,6 +2043,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             calibration.let { c ->
                 appendLine("- Calibrazione personale: ${c.workoutCount} voti sugli allenamenti (fattore sforzo ${"%.2f".format(c.strainFactor)}), ${c.morningCount} voti del mattino (spostamento recupero ${c.recoveryShift}).")
+            }
+            if (usesCalibrationV2) calibrationV2.let { v ->
+                appendLine("- Calibrazione per categoria attiva: " + v.strain.values.joinToString("; ") { e -> app.pulse.data.CalibrationCategory.label(e.category) + " " + (if (e.active) "×${"%.2f".format(e.applied)}" else "standard (${e.sampleCount} voti)") } + "; recupero ${v.recoveryShift}.")
             }
             val dg = dayGoals()
             appendLine("- Obiettivi: sonno ${prefs.sleepTargetH} h, proteine ${prefs.proteinGoal} g, carboidrati ${prefs.carbsGoal} g, grassi ${prefs.fatGoal} g (di base; gli obiettivi di cibo salgono nei giorni di allenamento, opzione ${if (prefs.adaptiveGoals) "attiva" else "spenta"})")

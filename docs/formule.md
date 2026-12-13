@@ -15,6 +15,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 13 dic 2026 | 3 | Zone cardio con una sola definizione (`HeartRateZones`) per sforzo e dettaglio allenamento; battiti con lo stesso istante contati una volta | Dettaglio allenamento: Z1 ora è 50–60 % (prima «sotto il 60 %»), i minuti sotto il 50 % non compaiono più; Z2–Z5 invariate. Lo sforzo non cambia, salvo battiti duplicati. Gli allenamenti più vecchi di 30 giorni, già salvati, restano con le vecchie zone |
 | 13 dic 2026 | 4 | Coda del feedback: pagina unica con le domande aperte (voto del mattino e voto agli allenamenti), tetto di 10 domande e 5 minuti al giorno, scadenze, «più tardi / non ricordo / salta». Nuove tabelle nel database (versione 11) | nessun valore. I voti restano dove erano e calibrano come prima |
 | 13 dic 2026 | 5 | Motore di calibrazione v2 per categoria (pesi, cardio, altri sport, sforzo della giornata, recupero), calcolato sempre dai voti attivi; in Impostazioni «Cosa ho imparato» con «Azzera» per categoria. **Solo mostrato: non cambia ancora nessun valore** (l'attivazione è il passo 6) | nessuno |
+| 13 dic 2026 | 6 | Interruttore «Usa la calibrazione per categoria» (spento di base): acceso, ogni allenamento usa il fattore della sua categoria, lo sforzo del giorno quello di «Sforzo della giornata», il Recupero lo spostamento v2 (±10). Il valore standard resta sempre nel dettaglio; spegnendo si torna al v1 | solo se acceso: sforzo, Recupero, storico |
 
 ## Dati disponibili
 
@@ -70,7 +71,7 @@ Curva e costante 200 **[scelte]**. Sforzo del singolo allenamento: solo i campio
 
 ## Calibrazione sui voti **[calibrato]**
 
-Due motori. Oggi è **applicato il motore v1** (sotto); il **motore v2** è calcolato e mostrato in «Cosa ho imparato» ma non cambia i valori finché non viene attivato (passo 6).
+Due motori. È **applicato il motore v1** (sotto) finché in Impostazioni non si accende «Usa la calibrazione per categoria»; il **motore v2** è sempre calcolato e mostrato in «Cosa ho imparato». Acceso, il v2 sostituisce il v1 su sforzo dei singoli allenamenti, sforzo del giorno, Recupero e storico.
 
 ### Motore v1 (`Calibration`, applicato)
 
