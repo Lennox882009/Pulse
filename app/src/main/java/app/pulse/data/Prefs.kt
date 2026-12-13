@@ -256,6 +256,19 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("coachSeesHealth", true)
         set(v) = sp.edit().putBoolean("coachSeesHealth", v).apply()
 
+    /** Se vero, sforzo e Recupero usano il motore di calibrazione v2 (per categoria); se falso, solo la vecchia calibrazione. */
+    var calibrationV2Active: Boolean
+        get() = sp.getBoolean("calibrationV2Active", false)
+        set(v) = sp.edit().putBoolean("calibrationV2Active", v).apply()
+
+    /** Per categoria, il momento dell'ultimo azzeramento: i voti precedenti non contano più (restano salvati). */
+    var calibrationResets: Map<String, Long>
+        get() = (sp.getString("calibrationResets", "") ?: "").split(';').mapNotNull { p ->
+            val i = p.indexOf(':')
+            if (i <= 0) null else p.substring(0, i) to (p.substring(i + 1).toLongOrNull() ?: return@mapNotNull null)
+        }.toMap()
+        set(v) = sp.edit().putString("calibrationResets", v.entries.joinToString(";") { "${it.key}:${it.value}" }).apply()
+
     /** Consigli di recupero: subito dopo un allenamento e la sera all'ora scelta (21:30 di default). */
     var notifyRecoveryAfter: Boolean
         get() = sp.getBoolean("notifyRecoveryAfter", true)

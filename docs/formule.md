@@ -14,6 +14,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 13 dic 2026 | 2 | Soglie 34/67 in un'unica fonte (`PulseThresholds`); tipi `EstimateMetadata` con messaggi su sufficienza dei dati; la schermata Oggi mostra se il Recupero è ancora standard | nessun valore; cambia il testo sotto il Recupero (conteggio voti 0/5…) |
 | 13 dic 2026 | 3 | Zone cardio con una sola definizione (`HeartRateZones`) per sforzo e dettaglio allenamento; battiti con lo stesso istante contati una volta | Dettaglio allenamento: Z1 ora è 50–60 % (prima «sotto il 60 %»), i minuti sotto il 50 % non compaiono più; Z2–Z5 invariate. Lo sforzo non cambia, salvo battiti duplicati. Gli allenamenti più vecchi di 30 giorni, già salvati, restano con le vecchie zone |
 | 13 dic 2026 | 4 | Coda del feedback: pagina unica con le domande aperte (voto del mattino e voto agli allenamenti), tetto di 10 domande e 5 minuti al giorno, scadenze, «più tardi / non ricordo / salta». Nuove tabelle nel database (versione 11) | nessun valore. I voti restano dove erano e calibrano come prima |
+| 13 dic 2026 | 5 | Motore di calibrazione v2 per categoria (pesi, cardio, altri sport, sforzo della giornata, recupero), calcolato sempre dai voti attivi; in Impostazioni «Cosa ho imparato» con «Azzera» per categoria. **Solo mostrato: non cambia ancora nessun valore** (l'attivazione è il passo 6) | nessuno |
 
 ## Dati disponibili
 
@@ -67,7 +68,11 @@ Sforzo = 21 × (1 − exp(−TRIMP / 200))
 
 Curva e costante 200 **[scelte]**. Sforzo del singolo allenamento: solo i campioni della sessione. Sforzo del giorno: tutto il battito dalla mezzanotte. Le zone sono definite una sola volta in `HeartRateZones`: indice 0 = sotto il 50 % (non conta), 1–5 = 50–60, 60–70, 70–80, 80–90, ≥ 90 %; il peso di Edwards è l'indice. Il dettaglio allenamento mostra le zone 1–5. Campioni con lo stesso istante (due fonti) valgono una volta. Non fatto: indicatore di copertura del battito per sessione.
 
-## Calibrazione sui voti (`Calibration`) **[calibrato]**
+## Calibrazione sui voti **[calibrato]**
+
+Due motori. Oggi è **applicato il motore v1** (sotto); il **motore v2** è calcolato e mostrato in «Cosa ho imparato» ma non cambia i valori finché non viene attivato (passo 6).
+
+### Motore v1 (`Calibration`, applicato)
 
 ```
 w(n) = n / (n + 8)
@@ -75,8 +80,23 @@ fattore sforzo = clamp(exp(w × media ln(atteso(voto) / sforzo)), 0,6 … 1,6)  
 spostamento Recupero = clamp(round(w × media(atteso(voto) − Recupero)), −15 … 15)
 ```
 
-Sforzo atteso per voto 1–5: 3 / 6 / 10 / 14 / 18. Recupero atteso: 10 / 30 / 50 / 70 / 90. Prior 8 e limiti **[scelti]**. Si applica a sforzi, sforzo del giorno e Recupero di tutti i giorni. L'utente può azzerare. Limiti: un solo fattore per tutti gli sport, nessun peso temporale.
+Sforzo atteso per voto 1–5: 3 / 6 / 10 / 14 / 18. Recupero atteso: 10 / 30 / 50 / 70 / 90. Prior 8 e limiti **[scelti]**. Un solo fattore per tutti gli sport, nessun peso temporale.
 
+### Motore v2 (`CalibrationEngine`, in prova)
+
+Categorie: Pesi, Cardio, Altri sport, Sforzo della giornata (tutti i voti agli allenamenti insieme) e Recupero. Un voto vale solo per la sua categoria (la categoria viene dal tipo di Health Connect, dall'app di origine o dalle parole del titolo). Le tabelle del voto atteso sono le stesse del v1 (restano il punto più arbitrario).
+
+Per ogni categoria: residuo per voto (sforzo: ln(atteso / sforzo), con rapporto 0,4–2,5; Recupero: atteso − Recupero standard), limitato a ±2 MAD (MAD minimo 0,1 in log e 8 punti), peso per età con emivita 90 giorni, un solo voto per allenamento o giorno.
+
+```
+a_i = exp(−ln2 × età_giorni / 90)            ESS = (Σa)² / Σa²
+precisione = 1/τ² + Σa_i / σ²                μ = (Σ a_i r_i / σ²) / precisione           SD = 1 / √precisione
+sforzo: τ = 0,15, σ = 0,35 (log), μ limitato a ln 0,8 … ln 1,25        Recupero: τ = 6, σ = 18 punti, μ limitato a ±10
+ESS < 5            → nessuna correzione (valore standard)
+ESS ≥ 5            → ramp = clamp((ESS − 4) / 8, 0…1); sforzo × exp(ramp × μ); Recupero + ramp × μ
+```
+
+τ, σ, limiti e rampa sono prior tecnici **[scelti]**, non studi: «bayesiano» non vuol dire certo. Il risultato si ricalcola sempre dai voti attivi, quindi «Azzera» (per categoria) esclude i voti precedenti senza cancellarli. Con 8 voti coerenti (sforzo 10, voto 4) il v1 darebbe ×1,18 e +10 punti, il v2 ×1,11 e +5: il v2 è più prudente.
 ## Obiettivo di sforzo e consiglio (`Scores.strainGoal`, `TodayAdvice`)
 
 Recupero < 34 → 4–8 «leggera»; 34–66 → 8–13 «moderata»; ≥ 67 → 13–18 «impegnativa»; assente → 8–13. Fasce **[scelte]**. Il consiglio aggiunge la nota sonno < 6 h, muscoli pronti o in recupero e zone bloccate da infortuni.
