@@ -5,25 +5,17 @@ import java.time.Instant
 
 /** Calcoli sui dati di un allenamento, senza dipendenze da Health Connect. */
 object WorkoutStats {
-    /** Zona cardio da 0 (sotto il 60 % della FC massima) a 4 (oltre il 90 %). */
-    fun zoneOf(bpm: Int, maxHr: Int): Int {
-        val p = bpm.toDouble() / maxHr.coerceAtLeast(1)
-        return when {
-            p < 0.60 -> 0
-            p < 0.70 -> 1
-            p < 0.80 -> 2
-            p < 0.90 -> 3
-            else -> 4
-        }
-    }
-
-    /** Minuti passati in ognuna delle 5 zone (campioni distanti più di 5 minuti contano al massimo 5). */
+    /**
+     * Minuti passati in ognuna delle 5 zone (50-60, 60-70, 70-80, 80-90, oltre il 90 % della FC massima, come nello sforzo).
+     * Sotto il 50 % non conta. Campioni distanti più di 5 minuti contano al massimo 5.
+     */
     fun zoneMinutes(samples: List<Pair<Instant, Int>>, maxHr: Int): IntArray {
         val sec = DoubleArray(5)
-        val s = samples.sortedBy { it.first }
+        val s = HeartRateZones.dedupe(samples)
         for (i in s.indices) {
             val dt = if (i < s.lastIndex) Duration.between(s[i].first, s[i + 1].first).seconds.coerceIn(0L, 300L).toDouble() else 60.0
-            sec[zoneOf(s[i].second, maxHr)] += dt
+            val z = HeartRateZones.index(s[i].second, maxHr)
+            if (z >= 1) sec[z - 1] += dt
         }
         return IntArray(5) { Math.round(sec[it] / 60.0).toInt() }
     }

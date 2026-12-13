@@ -168,22 +168,10 @@ object Scores {
     fun estimatedMaxHr(age: Int): Int =
         (208.0 - 0.7 * age.coerceIn(10, 100)).roundToInt()
 
-    private fun zoneWeight(bpm: Int, maxHr: Int): Double {
-        val pct = bpm.toDouble() / max(maxHr, 1)
-        return when {
-            pct < 0.5 -> 0.0
-            pct < 0.6 -> 1.0
-            pct < 0.7 -> 2.0
-            pct < 0.8 -> 3.0
-            pct < 0.9 -> 4.0
-            else -> 5.0
-        }
-    }
-
     /** TRIMP di Edwards: minuti nelle zone cardio pesati 1-5. */
     fun trimp(samples: List<Pair<Instant, Int>>, maxHr: Int): Double {
         if (samples.isEmpty()) return 0.0
-        val s = samples.sortedBy { it.first }
+        val s = HeartRateZones.dedupe(samples)
         var total = 0.0
         for (i in s.indices) {
             val dtMin = if (i < s.lastIndex) {
@@ -191,7 +179,7 @@ object Scores {
             } else {
                 1.0
             }
-            total += zoneWeight(s[i].second, maxHr) * max(dtMin, 0.0)
+            total += HeartRateZones.weight(HeartRateZones.index(s[i].second, maxHr)) * max(dtMin, 0.0)
         }
         return total
     }

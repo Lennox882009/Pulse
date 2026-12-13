@@ -12,6 +12,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | --- | --- | --- | --- |
 | 13 dic 2026 | 1 | Test di regressione dei valori attuali e questo documento | nessuno |
 | 13 dic 2026 | 2 | Soglie 34/67 in un'unica fonte (`PulseThresholds`); tipi `EstimateMetadata` con messaggi su sufficienza dei dati; la schermata Oggi mostra se il Recupero è ancora standard | nessun valore; cambia il testo sotto il Recupero (conteggio voti 0/5…) |
+| 13 dic 2026 | 3 | Zone cardio con una sola definizione (`HeartRateZones`) per sforzo e dettaglio allenamento; battiti con lo stesso istante contati una volta | Dettaglio allenamento: Z1 ora è 50–60 % (prima «sotto il 60 %»), i minuti sotto il 50 % non compaiono più; Z2–Z5 invariate. Lo sforzo non cambia, salvo battiti duplicati. Gli allenamenti più vecchi di 30 giorni, già salvati, restano con le vecchie zone |
 
 ## Dati disponibili
 
@@ -63,7 +64,7 @@ Peso di zona sulla % della FC massima: < 50 % → 0; 50–60 → 1; 60–70 → 
 Sforzo = 21 × (1 − exp(−TRIMP / 200))
 ```
 
-Curva e costante 200 **[scelte]**. Sforzo del singolo allenamento: solo i campioni della sessione. Sforzo del giorno: tutto il battito dalla mezzanotte. Nota: le 5 zone del dettaglio allenamento partono dal 60 %, le fasce del TRIMP dal 50 % (da unificare, passo 3).
+Curva e costante 200 **[scelte]**. Sforzo del singolo allenamento: solo i campioni della sessione. Sforzo del giorno: tutto il battito dalla mezzanotte. Le zone sono definite una sola volta in `HeartRateZones`: indice 0 = sotto il 50 % (non conta), 1–5 = 50–60, 60–70, 70–80, 80–90, ≥ 90 %; il peso di Edwards è l'indice. Il dettaglio allenamento mostra le zone 1–5. Campioni con lo stesso istante (due fonti) valgono una volta. Non fatto: indicatore di copertura del battito per sessione.
 
 ## Calibrazione sui voti (`Calibration`) **[calibrato]**
 
