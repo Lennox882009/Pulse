@@ -27,6 +27,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 13c | Sforzo dei pesi anche dalle serie di Hevy: ibrido 0,60 serie + 0,40 battito (se il battito copre almeno metà della seduta), solo serie senza battito, etichetta «Cardio mancante (stima da serie Hevy)» | gli allenamenti di Hevy senza battito non valgono più 0; sforzo di giornata più alto in quei giorni |
 | 14 dic 2026 | 13d | Baseline HRV: media mobile esponenziale del log(RMSSD) con restringimento verso una dispersione tipica; la notte del giorno non entra nella propria baseline; meno di 5 notti = nessuna componente HRV con messaggio «in costruzione (X/5 notti)»; 5-13 notti «preliminare» | i valori di Recupero cambiano: la norma segue di più le ultime settimane e la dispersione è meno ballerina; Recupero senza HRV nelle prime 5 notti (prima 3) |
 | 14 dic 2026 | 13e | Calibrazione V2 accesa di base (se spenta: valori grezzi, mai più la V1); mappa del voto atteso adattiva (fino a metà, da 10 voti effettivi); etichette 1-5 sotto i tasti; chip «Valori ricalibrati sul tuo profilo (V2)» con confronto coi grezzi; avviso una tantum sull'obiettivo giornaliero | sforzo e Recupero calibrati subito da 5 voti effettivi; la V1 non si applica più; avviso al primo avvio se l'obiettivo era già salvato |
+| 14 dic 2026 | 13f | Diario: segno «giornata completa / incompleta» (nuova tabella nella migrazione 10 -> 11) e regola di completezza; tendenza del peso con media mobile (alfa 0,15); fabbisogno osservato con confidenza e carta di conferma (passi da 100 kcal, al massimo 300 in 28 giorni); azioni del Coach DIARIO_GIORNATA e TDEE_AGGIORNA | il fabbisogno osservato cambia (soglie 10 pesate su 18 giorni e 16 giorni completi, arrotondato a 25 kcal); compare una carta che propone un piccolo cambio dell'obiettivo, mai applicato senza conferma |
 
 ## Dati disponibili
 
@@ -303,3 +304,16 @@ M(v) = (1 − lambda) M0(v) + lambda × limitato(M_rel(v), min M0, max M0)
   dove s_v e s_y sono la dispersione (pesata per età) dei voti e dei valori standard della stessa categoria. Costanti **[scelta]**. Il resto del motore (tau, sigma, MAD, rampa (ESS − 4)/8) non cambia.
 - **Etichette** sotto i tasti 1-5. Sforzo: «1 Molto leggero · 2 Leggero · 3 Moderato · 4 Duro · 5 Massimale». Recupero: «1 Esausto · 2 Stanco · 3 Normale · 4 Riposato · 5 Al top».
 - **Avviso una tantum** (finestra): solo per chi ha già salvato gli obiettivi prima della media degli allenamenti e non ha mai toccato l'interruttore «Seguono l'allenamento». Il Coach mantiene l'azione CALIBRAZIONE_CATEGORIE (stesso interruttore, con conferma).
+
+## Passo 13f: diario completo e fabbisogno osservato
+
+Costanti **[scelta]** della revisione, non validate da uno studio.
+
+- **Giorno completo.** Segnato completo dall'utente (serve almeno una voce: non si contano mai zero calorie); oppure, se non è segnato incompleto, calorie >= 0,65 x metabolismo a riposo **e** (voci in almeno 2 fasce orarie con >= 4 ore tra la prima e l'ultima, **oppure** almeno 3 alimenti). Fasce: prima delle 11, 11-17, dalle 17. Metabolismo a riposo: Mifflin-St Jeor dal profilo; se il profilo è incompleto la soglia è 800 kcal. «Giorno incompleto» esclude sempre. I segni stanno nella tabella `diary_day_flags` (stessa migrazione 10 -> 11, test dello schema).
+- **Tendenza del peso.** Media mobile esponenziale alfa = 0,15, una pesata al giorno (l'ultima), nei giorni senza pesata resta l'ultima tendenza. Pendenza al giorno = (tendenza all'ultima pesata − tendenza alla prima) / giorni tra le due. Servono 10 pesate su un arco di almeno 18 giorni nella finestra di 28 giorni. Il vecchio metodo (retta dei minimi quadrati con esclusione di valori anomali) non si usa più.
+```
+TDEE osservato = media delle calorie dei giorni completi − 7700 x variazione di peso al giorno       (arrotondato a 25 kcal)
+```
+  Servono almeno 16 giorni completi su 28. Confidenza **alta** con almeno 22 giorni completi e 12 pesate; **media** altrimenti.
+- **Aggiornamento del fabbisogno (carta di conferma).** Proposta solo se la confidenza è alta da almeno 7 giorni di fila e la differenza dal valore attuale è di almeno 100 kcal. Il passo è al massimo 100 kcal e il totale in 28 giorni al massimo 300 kcal (in valore assoluto, per direzione). L'applicazione cambia **l'obiettivo di calorie e il fabbisogno di riferimento dello stesso passo**, solo dopo il tocco (carta nella schermata Cibo o azione del Coach TDEE_AGGIORNA). Il fabbisogno di riferimento parte dal setup (o, per chi non l'ha salvato, dal calcolo del profilo: metabolismo x attività + media degli allenamenti). Limite noto: se cambi a mano le calorie, il riferimento non cambia.
+- Non dipende mai dalle calorie dell'orologio.

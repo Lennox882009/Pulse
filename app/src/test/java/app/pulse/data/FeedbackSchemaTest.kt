@@ -47,6 +47,10 @@ class FeedbackSchemaTest {
         assertEquals(createSql(entity("feedback_daily_budget")), norm(FeedbackSql.BUDGET))
     }
 
+    @Test fun diaryFlagsTableMatchesRoom() {
+        assertEquals(createSql(entity("diary_day_flags")), norm(DiarySql.FLAGS))
+    }
+
     @Test fun dailySensorColumnsMatchRoom() {
         SensorSql.ADD_COLUMNS.forEach { sql ->
             val table = Regex("ALTER TABLE `(\\w+)`").find(sql)!!.groupValues[1]

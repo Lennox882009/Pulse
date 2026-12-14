@@ -177,6 +177,18 @@ object CoachActions {
             doneText = "Risposta salvata ✓",
         ),
         ActionSpec(
+            "DIARIO_GIORNATA", "Giornata di diario", "Applica",
+            listOf(ActionField("data", "Data (AAAA-MM-GG)", numeric = false), ActionField("stato", "Stato (completa, incompleta o automatica)", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "${f["data"] ?: "Oggi"}: " + when (f["stato"]?.lowercase()) { "completa" -> "giornata completa"; "incompleta" -> "giornata incompleta, non conta per il fabbisogno"; else -> "decide il calcolo" } },
+            doneText = "Diario aggiornato ✓",
+        ),
+        ActionSpec(
+            "TDEE_AGGIORNA", "Aggiorna il fabbisogno", "Applica", emptyList(), onlyPresent = true,
+            summary = { "Cambia obiettivo di calorie e fabbisogno di riferimento di un piccolo passo (al massimo 100 kcal), calcolato sui tuoi dati di peso e diario" },
+            doneText = "Obiettivo aggiornato ✓",
+        ),
+        ActionSpec(
             "CALIBRAZIONE_CATEGORIE", "Calibrazione personale (V2)", "Applica",
             listOf(ActionField("attiva", "Attiva (si/no)", numeric = false)), onlyPresent = true,
             summary = { f -> if (f["attiva"]?.lowercase() in listOf("si", "sì", "true")) "Sforzo e Recupero usano la correzione per categoria (pesi, cardio, altri sport)" else "Sforzo e Recupero tornano grezzi (scala standard, senza calibrazione)" },

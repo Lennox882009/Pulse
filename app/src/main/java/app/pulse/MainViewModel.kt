@@ -10,6 +10,7 @@ import app.pulse.data.HealthWriter
 import app.pulse.data.HevyRoutine
 import app.pulse.data.MonthlyReport
 import app.pulse.data.ReportPdf
+import app.pulse.data.PulseDatabaseProvider
 import app.pulse.data.PulseDatabaseProviderAccess
 import app.pulse.data.Backup
 import app.pulse.data.DayGoals
@@ -110,6 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val appContext = app.applicationContext
     private val store = NutritionStore(app)
     private val bodyStore = BodyStore(app)
+    private val diaryFlagDao = PulseDatabaseProvider.get(app).diaryFlagDao()
     private val ratingStore = RatingStore(app)
     private val feedbackRepo = FeedbackRepository(app)
     private val chatStore = ChatStore(app)
@@ -325,6 +327,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             bodyStore.observeWeights().collect { weights = it }
+        }
+        viewModelScope.launch {
+            diaryFlagDao.observeAll().collect { list -> diaryFlags = list.mapNotNull { f -> runCatching { LocalDate.parse(f.date) to f.status }.getOrNull() }.toMap() }
         }
         viewModelScope.launch { ratingStore.observeWorkout().collect { workoutRatings = it; syncFeedback() } }
         viewModelScope.launch { feedbackRepo.observeOpen().collect { feedbackOpen = it } }
@@ -907,7 +912,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Giorni di diario completi, tendenza del peso e fabbisogno osservato (solo in prova). */
     fun tdeeEstimate(): app.pulse.data.TdeeEstimate =
-        app.pulse.data.NutritionTrend.estimate(food, weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() }, LocalDate.now())
+        app.pulse.data.NutritionTrend.estimate(
+            food, weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() }, LocalDate.now(),
+            flags = diaryFlags, bmr = profileBmr(),
+        )
+
+    /** Segni «completo / incompleto» dell'utente sui giorni di diario. */
+    var diaryFlags by mutableStateOf<Map<LocalDate, String>>(emptyMap())
+        private set
+
+    fun diaryFlag(date: LocalDate): String? = diaryFlags[date]
+
+    /** Imposta o toglie (null) il segno di un giorno di diario. */
+    fun setDiaryFlag(date: LocalDate, status: String?) {
+        viewModelScope.launch {
+            runCatching {
+                if (status == null) diaryFlagDao.delete(date.toString()) else diaryFlagDao.upsert(app.pulse.data.DiaryDayFlag(date.toString(), status))
+            }.onFailure { error = "Impossibile salvare il segno sul diario." }
+        }
+    }
+
+    private fun profileBmr(): Int? =
+        app.pulse.data.NutritionTrend.bmr(prefs.sex, prefs.age, prefs.heightCm, (latestWeight()?.kg ?: prefs.weightKg.toDouble()))
+
+    /** Proposta sul fabbisogno: [step] kcal da aggiungere (o togliere) all'obiettivo e al fabbisogno di riferimento. */
+    data class TdeeProposal(val step: Int, val observed: Int, val reference: Int)
+
+    /** Fabbisogno di riferimento: quello già aggiornato, oppure il calcolo del profilo (metabolismo × attività + media degli allenamenti). */
+    private fun tdeeReference(): Int? {
+        if (prefs.tdeeReference > 0) return prefs.tdeeReference
+        val bmr = profileBmr() ?: return null
+        return (bmr * app.pulse.data.GoalCalc.activityFactor(prefs.activityLevel) + prefs.baseSessionKcal).roundToInt()
+    }
+
+    /** Registra il giorno se la confidenza è alta e restituisce la proposta di oggi, se c'è. */
+    fun tdeeProposal(): TdeeProposal? {
+        val t = tdeeEstimate()
+        val today = LocalDate.now()
+        val high = prefs.tdeeHighDays.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.filter { !it.isBefore(today.minusDays(40)) }.toMutableSet()
+        if (t.confidence == app.pulse.data.TdeeConfidence.HIGH) high += today else high -= today
+        val newSet = high.map { it.toString() }.toSet()
+        if (newSet != prefs.tdeeHighDays) prefs.tdeeHighDays = newSet
+        val observed = t.observedKcal ?: return null
+        val ref = tdeeReference() ?: return null
+        val applied = prefs.tdeeApplied.mapNotNull { s -> s.split(":").takeIf { it.size == 2 }?.let { p -> runCatching { LocalDate.parse(p[0]) to p[1].toInt() }.getOrNull() } }
+            .filter { it.first.isAfter(today.minusDays(28)) }.sumOf { it.second }
+        val step = app.pulse.data.TdeeUpdate.step(ref, observed, app.pulse.data.TdeeUpdate.consecutiveHigh(high, today), applied) ?: return null
+        return TdeeProposal(step, observed, ref)
+    }
+
+    /** Applica la proposta di oggi (dopo la conferma): cambia l'obiettivo e il riferimento dello stesso passo. */
+    fun applyTdeeProposal(): Boolean {
+        val p = tdeeProposal() ?: return false
+        prefs.kcalGoal = (prefs.kcalGoal + p.step).coerceAtLeast(800)
+        prefs.tdeeReference = p.reference + p.step
+        prefs.tdeeApplied = prefs.tdeeApplied + "${LocalDate.now()}:${p.step}"
+        settingsRev++
+        return true
+    }
 
     /** Obiettivi di cibo di oggi: quelli di base, più un extra se ti sei allenato (se l'opzione è attiva). */
     fun dayGoals(): DayGoals {
@@ -1920,6 +1982,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.sleepTargetH = result.sleepH
         prefs.waterGoalMl = result.waterMl
         prefs.weightGoalKg = result.targetKg
+        prefs.tdeeReference = result.tdee
         whoTexts.forEach { (cat, text) -> app.pulse.data.WhoCats.split(text).forEach { addWho(cat, it) } }
         setWeight(input.weightKg.toDouble())
         prefs.setupDone = true
@@ -1969,6 +2032,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Acqua: [[ACQUA {"ml":500}]]""")
             appendLine("""- Caffeina: [[CAFFEINA {"nome":"Espresso","mg":80}]] (circa 80 mg un espresso, 40 un tè, 80 un energy drink)""")
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
+            appendLine("""- Giornata di diario: [[DIARIO_GIORNATA {"data":"2026-12-14","stato":"completa"}]] (stato: completa, incompleta oppure automatica). Un giorno incompleto non conta per il fabbisogno osservato; non contare mai zero calorie per un giorno non scritto.""")
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","diario":"si","ora_diario":"20:00","verifica":"si","ore_verifica":2,"silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
@@ -2111,6 +2175,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!usesCalibrationV2) appendLine("- Calibrazione personale spenta: sforzo e recupero sono mostrati con la scala standard (grezzi).")
             if (usesCalibrationV2) calibrationV2.let { v ->
                 appendLine("- Calibrazione per categoria attiva: " + v.strain.values.joinToString("; ") { e -> app.pulse.data.CalibrationCategory.label(e.category) + " " + (if (e.active) "×${"%.2f".format(e.applied)}" else "standard (${e.sampleCount} voti)") } + "; recupero ${v.recoveryShift}.")
+            }
+            tdeeProposal()?.let { p ->
+                appendLine("- Proposta sul fabbisogno: osservato ${p.observed} kcal, riferimento ${p.reference}; puoi proporre una card [[TDEE_AGGIORNA {}]] che cambia obiettivo e riferimento di ${"%+d".format(p.step)} kcal (solo con la conferma dell'utente).")
             }
             tdeeEstimate().let { t ->
                 appendLine("- Peso e diario (ultimi 28 giorni): " + (t.weightTrend.kgPerWeek?.let { "tendenza ${"%.2f".format(java.util.Locale.ITALY, it)} kg a settimana su ${t.weightTrend.weighIns} pesate" } ?: "pesate non ancora sufficienti (${t.weightTrend.weighIns}/${app.pulse.data.NutritionTrend.MIN_WEIGH_INS})") + "; " + t.message(prefs.kcalGoal))
@@ -2655,6 +2722,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val id = text("id"); val voto = i("voto")
                 if (id == null || voto == null) false else answerFeedback(id, voto, text("nota").orEmpty())
             }
+            "DIARIO_GIORNATA" -> {
+                val date = runCatching { LocalDate.parse(text("data") ?: LocalDate.now().toString()) }.getOrNull()
+                val st = when (text("stato")?.lowercase()) { "completa" -> app.pulse.data.DiaryStatus.COMPLETE; "incompleta" -> app.pulse.data.DiaryStatus.INCOMPLETE; "automatica" -> "" ; else -> null }
+                if (date == null || st == null) false else { setDiaryFlag(date, st.ifEmpty { null }); true }
+            }
+            "TDEE_AGGIORNA" -> applyTdeeProposal()
             "CALIBRAZIONE_CATEGORIE" -> text("attiva")?.lowercase()?.let { setCalibrationV2(it == "si" || it == "sì" || it == "true"); true } ?: false
             "CALIBRAZIONE_AZZERA" -> text("categoria")?.uppercase()?.takeIf { it in app.pulse.data.CalibrationCategory.all }?.let { resetCalibrationCategory(it); true } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }

@@ -6,82 +6,139 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Tendenza del peso: pendenza della retta sulle pesate degli ultimi giorni, solo se i dati bastano. */
-data class WeightTrend(val weighIns: Int, val days: Int, val kgPerWeek: Double?, val outliers: Int) {
+/** Tendenza del peso: media mobile esponenziale delle pesate; [kgPerWeek] solo se i dati bastano. */
+data class WeightTrend(val weighIns: Int, val days: Int, val kgPerWeek: Double?, val outliers: Int = 0) {
     val sufficient get() = kgPerWeek != null
 }
 
-/** Giorni di diario completi e fabbisogno osservato (in prova: non cambia gli obiettivi). */
-data class TdeeEstimate(val completeDays: Int, val weightTrend: WeightTrend, val observedKcal: Int?, val meanLoggedKcal: Int?) {
+enum class TdeeConfidence(val label: String) { HIGH("alta"), MEDIUM("media") }
+
+/** Giorni di diario completi e fabbisogno osservato (non cambia da solo gli obiettivi: serve una conferma). */
+data class TdeeEstimate(
+    val completeDays: Int, val weightTrend: WeightTrend, val observedKcal: Int?, val meanLoggedKcal: Int?,
+    val confidence: TdeeConfidence? = null,
+) {
     val sufficient get() = observedKcal != null
     fun message(setupKcal: Int?): String = when {
         completeDays < NutritionTrend.MIN_COMPLETE_DAYS ->
             "Dati diario non ancora sufficienti ($completeDays/${NutritionTrend.MIN_COMPLETE_DAYS} giorni completi) — obiettivo standard"
         !weightTrend.sufficient ->
-            "Pesate non ancora sufficienti (${weightTrend.weighIns}/${NutritionTrend.MIN_WEIGH_INS}, su ${weightTrend.days}/${NutritionTrend.MIN_WEIGH_DAYS} giorni) — obiettivo standard"
-        else -> "Fabbisogno osservato circa $observedKcal kcal" + (setupKcal?.let { " (dal setup: $it)" } ?: "") + ". In prova: non cambia i tuoi obiettivi."
+            "Pesate non ancora sufficienti (${weightTrend.weighIns}/${NutritionTrend.MIN_WEIGH_INS}, su un arco di ${weightTrend.days}/${NutritionTrend.MIN_WEIGH_SPAN_DAYS} giorni) — obiettivo standard"
+        else -> "Fabbisogno osservato circa $observedKcal kcal" + (confidence?.let { ", confidenza ${it.label}" } ?: "") + (setupKcal?.let { " (obiettivo attuale: $it)" } ?: "") + ". Non cambia i tuoi obiettivi senza una tua conferma."
     }
 }
 
+/**
+ * Fabbisogno osservato da peso e diario. Costanti **[scelta]** della revisione: alfa 0,15, finestra 28 giorni, almeno 10 pesate
+ * su 18 giorni di arco e 16 giorni completi; confidenza alta da 22 giorni completi e 12 pesate.
+ */
 object NutritionTrend {
     const val WINDOW_DAYS = 28
-    const val MIN_WEIGH_INS = 14
-    const val MIN_WEIGH_DAYS = 10
-    const val MIN_COMPLETE_DAYS = 21
+    const val MIN_WEIGH_INS = 10
+    const val MIN_WEIGH_SPAN_DAYS = 18
+    const val MIN_COMPLETE_DAYS = 16
+    const val HIGH_COMPLETE_DAYS = 22
+    const val HIGH_WEIGH_INS = 12
+    const val ALPHA = 0.15
     const val KCAL_PER_KG = 7700.0
+    const val MIN_KCAL_SHARE_OF_BMR = 0.65
+    /** Senza profilo (sesso, età, altezza, peso) non si conosce il metabolismo a riposo: soglia minima fissa. */
+    const val FALLBACK_MIN_KCAL = 800
 
     /**
-     * Retta dei minimi quadrati sui [WINDOW_DAYS] giorni che finiscono a [today] (un'ultima pesata per giorno).
-     * I valori troppo lontani dalla retta (oltre 3 MAD) si escludono dal secondo calcolo ma si contano e si dichiarano.
+     * Media mobile esponenziale sulle pesate dei [WINDOW_DAYS] giorni che finiscono a [today] (una pesata al giorno, l'ultima).
+     * Nei giorni senza pesata la tendenza resta quella dell'ultimo giorno pesato. Pendenza = (tendenza all'ultima pesata −
+     * tendenza alla prima) / giorni tra le due. Servono 10 pesate su un arco di almeno 18 giorni.
      */
     fun weightTrend(weights: List<Pair<LocalDate, Double>>, today: LocalDate): WeightTrend {
         val from = today.minusDays(WINDOW_DAYS - 1L)
-        val pts = weights.filter { it.first in from..today && it.second > 0 }.groupBy { it.first }.map { (d, v) -> d to v.last().second }
-        val daysCovered = pts.size
-        if (pts.size < MIN_WEIGH_INS || daysCovered < MIN_WEIGH_DAYS) return WeightTrend(pts.size, daysCovered, null, 0)
-        val xs = pts.map { it.first.toEpochDay().toDouble() }; val ys = pts.map { it.second }
-        val first = slope(xs, ys)
-        val resid = ys.indices.map { ys[it] - (first.second + first.first * xs[it]) }
-        val med = median(resid)
-        val mad = median(resid.map { abs(it - med) })
-        val keep = if (mad <= 1e-9) ys.indices.toList() else ys.indices.filter { abs(resid[it] - med) <= 3 * 1.4826 * mad }
-        val outliers = ys.size - keep.size
-        val s = if (outliers == 0 || keep.size < MIN_WEIGH_INS) first.first else slope(keep.map { xs[it] }, keep.map { ys[it] }).first
-        val used = if (outliers == 0 || keep.size < MIN_WEIGH_INS) 0 else outliers
-        return WeightTrend(pts.size, daysCovered, 7.0 * s, used)
+        val pts = weights.filter { it.first in from..today && it.second > 0 }.groupBy { it.first }.map { (d, v) -> d to v.last().second }.sortedBy { it.first }
+        if (pts.isEmpty()) return WeightTrend(0, 0, null)
+        val span = (pts.last().first.toEpochDay() - pts.first().first.toEpochDay()).toInt()
+        if (pts.size < MIN_WEIGH_INS || span < MIN_WEIGH_SPAN_DAYS) return WeightTrend(pts.size, span, null)
+        var trend = pts.first().second
+        val firstTrend = trend
+        for (i in 1 until pts.size) trend += ALPHA * (pts[i].second - trend)
+        return WeightTrend(pts.size, span, 7.0 * (trend - firstTrend) / span)
     }
 
-    private fun slope(x: List<Double>, y: List<Double>): Pair<Double, Double> {
-        val mx = x.average(); val my = y.average()
-        val sxx = x.sumOf { (it - mx) * (it - mx) }
-        val b = if (sxx == 0.0) 0.0 else x.indices.sumOf { (x[it] - mx) * (y[it] - my) } / sxx
-        return b to (my - b * mx)
+    /** Metabolismo a riposo (Mifflin-St Jeor) dal profilo, se è completo. */
+    fun bmr(sex: String, age: Int, heightCm: Int, weightKg: Double): Int? {
+        if (age <= 0 || heightCm <= 0 || weightKg <= 0) return null
+        val base = 10.0 * weightKg + 6.25 * heightCm - 5.0 * age
+        return (base + when (sex) { "male" -> 5.0; "female" -> -161.0; else -> -78.0 }).roundToInt()
     }
 
-    private fun median(v: List<Double>): Double {
-        if (v.isEmpty()) return 0.0
-        val s = v.sorted(); val n = s.size
-        return if (n % 2 == 1) s[n / 2] else (s[n / 2 - 1] + s[n / 2]) / 2
+    /**
+     * Un giorno è completo se: l'utente lo ha segnato completo; oppure (se non lo ha segnato incompleto) le calorie sono almeno
+     * 0,65 del metabolismo a riposo **e** ci sono voci in almeno 2 fasce orarie con 4 ore o più tra la prima e l'ultima, oppure
+     * almeno 3 alimenti. Le fasce: prima delle 11, 11-17, dalle 17.
+     */
+    fun isComplete(entries: List<FoodEntry>, flag: String?, bmr: Int?, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        if (flag == DiaryStatus.INCOMPLETE) return false
+        if (flag == DiaryStatus.COMPLETE) return entries.isNotEmpty()
+        if (entries.isEmpty()) return false
+        val kcal = entries.sumOf { it.kcal }
+        val minKcal = bmr?.let { it * MIN_KCAL_SHARE_OF_BMR } ?: FALLBACK_MIN_KCAL.toDouble()
+        if (kcal < minKcal) return false
+        val times = entries.map { Instant.ofEpochMilli(it.time).atZone(zone) }
+        val slots = times.map { t -> when { t.hour < 11 -> 0; t.hour < 17 -> 1; else -> 2 } }.toSet()
+        val spanMs = entries.maxOf { it.time } - entries.minOf { it.time }
+        return (slots.size >= 2 && spanMs >= 4 * 3_600_000L) || entries.size >= 3
     }
 
-    /** Un giorno è «completo» se ci sono voci a colazione (prima delle 11), pranzo (11-17) e cena (dalle 17). */
-    fun completeDays(food: List<FoodEntry>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Map<LocalDate, Int> {
+    /** Giorni completi nella finestra, con le calorie del giorno. */
+    fun completeDays(
+        food: List<FoodEntry>, today: LocalDate, flags: Map<LocalDate, String> = emptyMap(), bmr: Int? = null, zone: ZoneId = ZoneId.systemDefault(),
+    ): Map<LocalDate, Int> {
         val from = today.minusDays(WINDOW_DAYS - 1L)
-        val byDay = food.map { Instant.ofEpochMilli(it.time).atZone(zone) to it }.filter { it.first.toLocalDate() in from..today }.groupBy { it.first.toLocalDate() }
-        return byDay.filter { (_, v) ->
-            val slots = v.map { (t, _) -> when { t.hour < 11 -> 0; t.hour < 17 -> 1; else -> 2 } }.toSet()
-            slots.size == 3
-        }.mapValues { (_, v) -> v.sumOf { it.second.kcal } }
+        val byDay = food.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }.filterKeys { it in from..today }
+        // anche un giorno segnato completo senza voci non vale: non si conta zero calorie
+        return byDay.filter { (d, v) -> isComplete(v, flags[d], bmr, zone) }.mapValues { (_, v) -> v.sumOf { it.kcal } }
     }
 
-    /** TDEE osservato = introito medio dei giorni completi − 7700/7 × tendenza (kg/settimana), arrotondato a 50 kcal. */
-    fun estimate(food: List<FoodEntry>, weights: List<Pair<LocalDate, Double>>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): TdeeEstimate {
-        val complete = completeDays(food, today, zone)
+    /** TDEE osservato = introito medio dei giorni completi − 7700 × variazione di peso al giorno, arrotondato a 25 kcal. */
+    fun estimate(
+        food: List<FoodEntry>, weights: List<Pair<LocalDate, Double>>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(),
+        flags: Map<LocalDate, String> = emptyMap(), bmr: Int? = null,
+    ): TdeeEstimate {
+        val complete = completeDays(food, today, flags, bmr, zone)
         val trend = weightTrend(weights, today)
         if (complete.size < MIN_COMPLETE_DAYS) return TdeeEstimate(complete.size, trend, null, null)
         val mean = complete.values.average()
-        val slope = trend.kgPerWeek ?: return TdeeEstimate(complete.size, trend, null, mean.roundToInt())
-        val observed = ((mean - KCAL_PER_KG / 7.0 * slope) / 50).roundToInt() * 50
-        return TdeeEstimate(complete.size, trend, observed, mean.roundToInt())
+        val perWeek = trend.kgPerWeek ?: return TdeeEstimate(complete.size, trend, null, mean.roundToInt())
+        val observed = ((mean - KCAL_PER_KG / 7.0 * perWeek) / 25).roundToInt() * 25
+        val high = complete.size >= HIGH_COMPLETE_DAYS && trend.weighIns >= HIGH_WEIGH_INS
+        return TdeeEstimate(complete.size, trend, observed, mean.roundToInt(), if (high) TdeeConfidence.HIGH else TdeeConfidence.MEDIUM)
+    }
+}
+
+/**
+ * Proposta di aggiornamento del fabbisogno: solo con confidenza alta per almeno 7 giorni di fila e una differenza di almeno
+ * 100 kcal dal valore attuale. Ogni aggiornamento cambia al massimo di 100 kcal, e in 28 giorni al massimo di 300 in totale.
+ */
+object TdeeUpdate {
+    const val MIN_HIGH_DAYS = 7
+    const val MIN_DIFFERENCE = 100
+    const val MAX_STEP = 100
+    const val MAX_IN_28_DAYS = 300
+
+    /** Giorni consecutivi, fino a [today], con confidenza alta. */
+    fun consecutiveHigh(days: Set<LocalDate>, today: LocalDate): Int {
+        var n = 0
+        var d = today
+        while (d in days) { n++; d = d.minusDays(1) }
+        return n
+    }
+
+    /** Variazione da proporre in kcal (positiva o negativa), o null se non c'è nulla da proporre. [appliedIn28]: somma degli aggiornamenti dei 28 giorni. */
+    fun step(current: Int, observed: Int, highDays: Int, appliedIn28: Int): Int? {
+        if (highDays < MIN_HIGH_DAYS) return null
+        val diff = observed - current
+        if (kotlin.math.abs(diff) < MIN_DIFFERENCE) return null
+        var step = diff.coerceIn(-MAX_STEP, MAX_STEP)
+        // limite cumulativo: il totale dei 28 giorni resta dentro ±300
+        step = step.coerceIn(-MAX_IN_28_DAYS - appliedIn28, MAX_IN_28_DAYS - appliedIn28)
+        return step.takeIf { it != 0 }
     }
 }

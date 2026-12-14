@@ -98,6 +98,8 @@ fun NutritionScreen(vm: MainViewModel) {
         Box(Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader("Pasti di oggi", if (today.isNotEmpty()) "tocca per i dettagli" else null)
+                DiaryDayToggles(vm)
+                TdeeCard(vm)
                 if (today.isEmpty()) {
                     Text("Ancora nessun pasto registrato.", color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp))
                 } else {
@@ -233,4 +235,55 @@ private fun AddFoodDialog(onDismiss: () -> Unit, onSave: (String, Int, Int, Int,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla", color = C.dim) } },
     )
+}
+
+
+/** Segna la giornata di oggi come completa o incompleta: serve al calcolo del fabbisogno, mai a contare zero calorie. */
+@Composable
+private fun DiaryDayToggles(vm: MainViewModel) {
+    val day = java.time.LocalDate.now()
+    val flag = vm.diaryFlag(day)
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Segna giornata come completa", color = C.text, fontSize = 14.sp)
+                Text("Ho scritto tutto quello che ho mangiato oggi", color = C.dim, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(
+                checked = flag == app.pulse.data.DiaryStatus.COMPLETE,
+                onCheckedChange = { vm.setDiaryFlag(day, if (it) app.pulse.data.DiaryStatus.COMPLETE else null) },
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Giorno incompleto", color = C.text, fontSize = 14.sp)
+                Text("Non conta per il fabbisogno osservato", color = C.dim, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(
+                checked = flag == app.pulse.data.DiaryStatus.INCOMPLETE,
+                onCheckedChange = { vm.setDiaryFlag(day, if (it) app.pulse.data.DiaryStatus.INCOMPLETE else null) },
+            )
+        }
+    }
+}
+
+/** Carta di conferma: il fabbisogno osservato propone un piccolo passo sull'obiettivo; non cambia nulla senza il tocco. */
+@Composable
+private fun TdeeCard(vm: MainViewModel) {
+    @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
+    val proposal = remember(vm.food, vm.weights, vm.diaryFlags, rev) { vm.tdeeProposal() } ?: return
+    var dismissed by remember(proposal) { mutableStateOf(false) }
+    if (dismissed) return
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Fabbisogno osservato", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Dal tuo peso e dal diario degli ultimi 28 giorni il fabbisogno risulta circa ${proposal.observed} kcal (ora ${proposal.reference}). " +
+                "Propongo di cambiare l'obiettivo di ${"%+d".format(proposal.step)} kcal al giorno.",
+            color = C.dim, fontSize = 13.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.applyTdeeProposal() }, colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent)) { Text("Applica") }
+            TextButton(onClick = { dismissed = true }) { Text("Non ora", color = C.dim) }
+        }
+    }
 }
