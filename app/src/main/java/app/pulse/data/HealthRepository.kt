@@ -208,9 +208,7 @@ class HealthRepository(private val context: Context) {
     /** Battito, calorie, zone e sforzo in una fascia oraria qualunque (per allenamenti non registrati dal Fitbit). */
     suspend fun slotStats(start: Instant, end: Instant, maxHr: Int): SlotStats {
         val samples: List<Pair<Instant, Int>> = try {
-            readAll<HeartRateRecord>(start, end)
-                .flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
-                .filter { !it.first.isBefore(start) && !it.first.isAfter(end) }
+            HeartRateZones.clip(readAll<HeartRateRecord>(start, end).flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }, start, end)
         } catch (e: Exception) {
             emptyList()
         }
@@ -227,9 +225,7 @@ class HealthRepository(private val context: Context) {
 
     private suspend fun workoutItem(s: ExerciseSessionRecord, maxHr: Int): WorkoutItem {
         val samples: List<Pair<Instant, Int>> = try {
-            readAll<HeartRateRecord>(s.startTime, s.endTime)
-                .flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
-                .filter { !it.first.isBefore(s.startTime) && !it.first.isAfter(s.endTime) }
+            HeartRateZones.clip(readAll<HeartRateRecord>(s.startTime, s.endTime).flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }, s.startTime, s.endTime)
         } catch (e: Exception) {
             emptyList()
         }
@@ -287,19 +283,10 @@ class HealthRepository(private val context: Context) {
 
         // --- HRV ---
         val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(start28, now)
-        val hrvByDay = hrvRecs
-            .groupBy { it.time.atZone(zone).toLocalDate() }
-            .mapValues { e -> Scores.median(e.value.map { it.heartRateVariabilityMillis }) ?: 0.0 }
-        val hrvLastNight: Double? = if (sleep != null) {
-            hrvRecs
-                .filter { !it.time.isBefore(sleep.start) && !it.time.isAfter(sleep.end) }
-                .map { it.heartRateVariabilityMillis }
-                .average()
-                .takeIf { !it.isNaN() }
-        } else {
-            null
-        }
-        val hrv: Double? = hrvLastNight ?: hrvByDay[today]
+        // Solo HRV notturna da sonni di almeno 3 ore (HrvNights): niente HRV di giorno e niente valori ripetuti.
+        val hrvPairs = hrvRecs.map { it.time to it.heartRateVariabilityMillis }
+        val hrvByDay = HrvNights.byDay(hrvPairs, summaries)
+        val hrv: Double? = hrvByDay[today]
         val hrvPast = hrvByDay.filterKeys { it != today }.values.toList()
         val hrvLogHistory = hrvPast.filter { it > 0 }.map { ln(it) }
         val hrvBase: Double? = if (hrvLogHistory.size >= 3) {
@@ -408,9 +395,7 @@ class HealthRepository(private val context: Context) {
             .groupBy { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { summarize(it.value, targetMin) }
         val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(readStart, readEnd)
-        val hrvByDay = hrvRecs
-            .groupBy { it.time.atZone(zone).toLocalDate() }
-            .mapValues { e -> Scores.median(e.value.map { it.heartRateVariabilityMillis }) ?: 0.0 }
+        val hrvByDay = HrvNights.byDay(hrvRecs.map { it.time to it.heartRateVariabilityMillis }, summaries)
         val rhrByDay = readAll<RestingHeartRateRecord>(readStart, readEnd)
             .groupBy { it.time.atZone(zone).toLocalDate() }
             .mapValues { e -> Scores.median(e.value.map { it.beatsPerMinute.toDouble() }) ?: 0.0 }
@@ -425,13 +410,7 @@ class HealthRepository(private val context: Context) {
             val sleep = summaries[day]
             val base = Baselines.forDate(day, hrvByDay, rhrByDay, summaries.keys)
 
-            val hrvNight: Double? = sleep?.let { s ->
-                hrvRecs.filter { !it.time.isBefore(s.start) && !it.time.isAfter(s.end) }
-                    .map { it.heartRateVariabilityMillis }
-                    .average()
-                    .takeIf { !it.isNaN() }
-            }
-            val hrv: Double? = hrvNight ?: hrvByDay[day]
+            val hrv: Double? = hrvByDay[day]
 
             val hrStart = if (sleep != null && sleep.start.isBefore(dayStart)) sleep.start else dayStart
             val hrSamples: List<Pair<Instant, Int>> = readAll<HeartRateRecord>(hrStart, dayEnd)
