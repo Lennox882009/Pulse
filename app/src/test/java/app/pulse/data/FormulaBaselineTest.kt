@@ -219,3 +219,70 @@ class SleepFeedbackTest {
         org.junit.Assert.assertEquals(25, SleepPlanner.plan(119, 5, 480, null, null).extraMin)
     }
 }
+
+class DomsTest {
+    private val h = 3_600_000L
+    private val now = 1_000_000L * h
+
+    private fun load(id: String?, endAgoH: Long, sets: Map<String, Double>) = MuscleLoad(now - (endAgoH + 1) * h, now - endAgoH * h, "Gambe", sets, id)
+
+    @org.junit.Test fun askedOnlyBetween24And72HoursAndOnTheMostWorkedMuscle() {
+        val q = FeedbackQueue.planDoms(listOf(
+            load("a", 30, mapOf("quadriceps" to 6.0, "calves" to 2.0)),
+            load("b", 10, mapOf("chest" to 6.0)),
+            load("c", 80, mapOf("chest" to 6.0)),
+            load("d", 30, mapOf("chest" to 2.0)),
+            load(null, 30, mapOf("chest" to 6.0)),
+        ), emptySet(), now)
+        org.junit.Assert.assertEquals(listOf("doms:a"), q.map { it.dedupeKey })
+        org.junit.Assert.assertTrue(q[0].contextJson.contains("\"muscle\":\"quadriceps\""))
+        org.junit.Assert.assertEquals("MUSCOLO:quadriceps", q[0].category)
+        org.junit.Assert.assertEquals(q[0].dueAt + 48 * h, q[0].expiresAt)
+    }
+
+    @org.junit.Test fun injuredMuscleIsSkipped() {
+        val l = load("a", 30, mapOf("quadriceps" to 6.0, "calves" to 4.0))
+        org.junit.Assert.assertTrue(FeedbackQueue.planDoms(listOf(l), setOf("quadriceps"), now)[0].contextJson.contains("calves"))
+        org.junit.Assert.assertTrue(FeedbackQueue.planDoms(listOf(l.copy(sets = mapOf("quadriceps" to 6.0))), setOf("quadriceps"), now).isEmpty())
+    }
+
+    @org.junit.Test fun atMostTwoDomsVisible() {
+        val items = (1..4).map { i ->
+            FeedbackItemEntity("d$i", FeedbackKind.DOMS, "MUSCOLO:chest", "w$i", 0, 0, 100L + i, FeedbackStatus.OPEN, 50, 10, "k$i", 1, 1, "{}", null, null, null, null, 0)
+        }
+        org.junit.Assert.assertEquals(2, FeedbackQueue.visible(items, null, 50).size)
+    }
+
+    private fun answers(vararg s: Int, muscle: String = "chest") = s.mapIndexed { i, v -> DomsAnswer(muscle, "w$i", v, now - i * 24 * h) }
+
+    @org.junit.Test fun fewerThanFiveAnswersChangeNothing() {
+        org.junit.Assert.assertEquals(1.0, DomsCalibration.forMuscle("chest", answers(5, 5, 5, 5), now).factor, 0.0)
+        org.junit.Assert.assertTrue(DomsCalibration.factors(answers(5, 5, 5, 5), now).isEmpty())
+    }
+
+    @org.junit.Test fun highSorenessLengthensAndLowShortensWithinTwentyPercent() {
+        val up = DomsCalibration.forMuscle("chest", answers(4, 4, 5, 3, 4, 4, 5, 4, 4, 4, 5, 4), now).factor
+        val down = DomsCalibration.forMuscle("chest", answers(0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0), now).factor
+        org.junit.Assert.assertEquals(1.2, up, 0.001)
+        org.junit.Assert.assertEquals(1 / 1.2, down, 0.001)
+        org.junit.Assert.assertEquals(1.0, DomsCalibration.forMuscle("chest", answers(2, 2, 2, 2, 2, 2), now).factor, 1e-9)
+    }
+
+    @org.junit.Test fun rampAndMuscleIsolation() {
+        val five = DomsCalibration.forMuscle("chest", answers(5, 5, 5, 5, 5), now).factor
+        org.junit.Assert.assertTrue(five > 1.0 && five < 1.1)
+        val mixed = answers(5, 5, 5, 5, 5, muscle = "chest") + answers(0, 0, 0, 0, 0, muscle = "calves")
+        val f = DomsCalibration.factors(mixed, now)
+        org.junit.Assert.assertTrue(f.getValue("chest") > 1.0)
+        org.junit.Assert.assertTrue(f.getValue("calves") < 1.0)
+    }
+
+    @org.junit.Test fun hFactorLengthensRecoveryAndNoLoadIsDeclared() {
+        val l = MuscleLoad(now - 30 * h, now - 29 * h, "Petto", mapOf("chest" to 6.0))
+        val base = MuscleRecovery.compute(listOf(l), now, null).states.getValue("chest").fatigue
+        val slower = MuscleRecovery.compute(listOf(l), now, null, hFactors = mapOf("chest" to 1.2)).states.getValue("chest").fatigue
+        org.junit.Assert.assertTrue(slower > base)
+        org.junit.Assert.assertFalse(MuscleRecovery.compute(emptyList(), now, null).hasLoads)
+        org.junit.Assert.assertTrue(MuscleRecovery.compute(listOf(l), now, null).hasLoads)
+    }
+}

@@ -37,6 +37,8 @@ data class BodyReport(
     /** 1,0 = normale; più alto = il recupero dura di più. */
     val readinessFactor: Double,
     val blocked: List<MuscleState> = emptyList(),
+    /** Falso se negli ultimi giorni non c'è nessun carico muscolare registrato: allora «riposato» non vuol dire niente. */
+    val hasLoads: Boolean = true,
 )
 
 object MuscleRecovery {
@@ -123,7 +125,17 @@ object MuscleRecovery {
         hevy: List<HevyWorkout>, templates: Map<String, HevyTemplate>, others: List<WorkoutItem>,
         overrides: Map<String, List<String>>, hidden: Set<String>, now: Long, recovery: Int?,
         blocked: Map<String, List<String>> = emptyMap(), sessions: List<RecoverySession> = emptyList(),
+        hFactors: Map<String, Double> = emptyMap(),
     ): Pair<BodyReport, List<WorkoutItem>> {
+        val (loads, pending) = loadsFor(hevy, templates, others, overrides, hidden, now)
+        return compute(loads, now, recovery, blocked, sessions, hFactors) to pending
+    }
+
+    /** I carichi muscolari degli ultimi 8 giorni (pesi di Hevy e altri sport) e gli allenamenti a cui chiedere i muscoli. */
+    fun loadsFor(
+        hevy: List<HevyWorkout>, templates: Map<String, HevyTemplate>, others: List<WorkoutItem>,
+        overrides: Map<String, List<String>>, hidden: Set<String>, now: Long,
+    ): Pair<List<MuscleLoad>, List<WorkoutItem>> {
         val from = now - 8 * 24 * 3_600_000L
         val loads = ArrayList<MuscleLoad>()
         hevy.filter { it.startMs >= from }.forEach { w -> loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates), HevyRepository.PREFIX + w.id) }
@@ -133,7 +145,7 @@ object MuscleRecovery {
             if (l != null) loads += l
             else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
         }
-        return compute(loads, now, recovery, blocked, sessions) to pending
+        return loads to pending
     }
 
     /** Muscoli a cui vale una sessione (zone vuote = tutto il corpo). */
@@ -149,6 +161,7 @@ object MuscleRecovery {
     fun compute(
         loads: List<MuscleLoad>, nowMs: Long, recovery: Int?,
         blocked: Map<String, List<String>> = emptyMap(), sessions: List<RecoverySession> = emptyList(),
+        hFactors: Map<String, Double> = emptyMap(),
     ): BodyReport {
         val factor = readinessFactor(recovery)
         val weekAgo = nowMs - 7 * 24 * 3_600_000L
@@ -160,7 +173,7 @@ object MuscleRecovery {
                 if (l.endMs >= weekAgo) weekly += s
                 if (last == null || l.endMs > last!!.endMs) last = l
                 val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0)
-                val needed = baseHours(m) * (0.6 + s / 10.0).coerceIn(0.6, 1.6) * factor
+                val needed = baseHours(m) * (0.6 + s / 10.0).coerceIn(0.6, 1.6) * factor * (hFactors[m] ?: 1.0)
                 rest *= 1.0 - (1.0 - hours / needed).coerceIn(0.0, 1.0)
                 left = maxOf(left, needed - hours)
             }
@@ -175,7 +188,7 @@ object MuscleRecovery {
         val anyLoad = loads.isNotEmpty()
         val ready = if (!anyLoad) emptyList() else list.filter { !it.blocked && it.fatigue < 0.25 && it.weeklySets < WEEKLY_GOAL }.sortedBy { it.weeklySets }
         val resting = list.filter { !it.blocked && it.fatigue >= 0.25 }.sortedByDescending { it.fatigue }
-        return BodyReport(states, ready, resting, recovery, factor, list.filter { it.blocked })
+        return BodyReport(states, ready, resting, recovery, factor, list.filter { it.blocked }, hasLoads = anyLoad)
     }
 
     // ---- scelte dell'utente (quali gruppi ha affaticato un allenamento) ----
@@ -193,6 +206,8 @@ object MuscleRecovery {
     fun parseGroups(text: String): List<String> =
         text.split(',', ';', '/').map { it.trim() }.filter { it.isNotBlank() }
             .mapNotNull { t -> groups.keys.firstOrNull { it.equals(t, ignoreCase = true) } }.distinct()
+
+    const val NO_LOAD_TEXT = "Nessun carico muscolare registrato di recente."
 
     fun statusText(s: MuscleState): String = when {
         s.blocked -> "Bloccato · " + s.injuries.joinToString(", ")

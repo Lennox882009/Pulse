@@ -33,12 +33,14 @@ import org.json.JSONObject
 private fun title(item: FeedbackItemEntity): String = when (item.kind) {
     FeedbackKind.MORNING -> "Come ti senti oggi?"
     FeedbackKind.SLEEP -> "Com'è stato il sonno?"
+    FeedbackKind.DOMS -> "Quanto sono indolenziti ${runCatching { app.pulse.data.Hevy.muscleName(JSONObject(item.contextJson).getString("muscle")).lowercase() }.getOrDefault("i muscoli")} dopo ${runCatching { JSONObject(item.contextJson).getString("title").lowercase() }.getOrDefault("l'allenamento")}?"
     FeedbackKind.WORKOUT -> "Com'è andato ${runCatching { JSONObject(item.contextJson).getString("title") }.getOrDefault("l'allenamento").lowercase()}?"
     else -> "Domanda"
 }
 
 private fun hint(item: FeedbackItemEntity): String = when (item.kind) {
     FeedbackKind.MORNING -> "Da 1 (distrutto) a 5 (al top). Serve a tarare il Recupero su di te."
+    FeedbackKind.DOMS -> "Da 0 (niente) a 5 (molto dolenti). Non è una diagnosi: dopo almeno 5 risposte sullo stesso muscolo aggiusto di poco i suoi tempi di recupero, solo se attivi la calibrazione per categoria. Se senti dolore acuto o hai un infortunio, usa la sezione Salute."
     FeedbackKind.SLEEP -> "Da 1 (pessimo) a 5 (ottimo). Per ora la risposta è solo raccolta per capire se il punteggio del sonno ti somiglia: non lo cambia."
     FeedbackKind.WORKOUT -> {
         val strain = runCatching { JSONObject(item.contextJson).getString("strain") }.getOrNull()
@@ -103,7 +105,7 @@ private fun FeedbackQuestion(vm: MainViewModel, item: FeedbackItemEntity) {
     var note by remember(item.id) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title(item), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        RatingButtons(null) { vm.answerFeedback(item.id, it, note) }
+        RatingButtons(null, range = if (item.kind == FeedbackKind.DOMS) 0..5 else 1..5) { vm.answerFeedback(item.id, it, note) }
         Text(hint(item), color = C.dim, fontSize = 12.sp)
         GlassField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Nota (facoltativa)") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

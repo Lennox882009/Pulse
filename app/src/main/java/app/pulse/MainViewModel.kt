@@ -850,6 +850,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MuscleRecovery.build(
             hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery,
             if (withHealth) MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()) else emptyMap(), if (withHealth) recoverySessions else emptyList(),
+            if (usesCalibrationV2) app.pulse.data.DomsCalibration.factors(domsAnswers, now) else emptyMap(),
         )
 
     /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
@@ -939,13 +940,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Aggiorna la coda del feedback: scade le vecchie, chiude quelle già risposte altrove, aggiunge le nuove. */
+    /** Risposte sul dolore muscolare date finora (per «Cosa ho imparato» e per i tempi di recupero per muscolo). */
+    var domsAnswers by mutableStateOf<List<app.pulse.data.DomsAnswer>>(emptyList())
+        private set
+
     fun syncFeedback() {
         viewModelScope.launch {
             runCatching {
                 feedbackRepo.sync(
                     metrics?.workouts.orEmpty(), workoutRatings.map { it.workoutId }.toSet(), morningRatings.map { it.date }.toSet(),
                     sleepEnd = metrics?.sleep?.end, sleepAsleepMin = metrics?.sleep?.asleepMin, sleepScore = metrics?.sleep?.score,
+                    domsLoads = MuscleRecovery.loadsFor(hevyWorkouts, hevyTemplates, allWorkouts(metrics?.workouts.orEmpty()), muscleOverrides, prefs.hiddenWorkouts, System.currentTimeMillis()).first,
+                    blockedMuscles = MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()).keys,
                 )
+                domsAnswers = feedbackRepo.domsAnswers()
                 feedbackBudget = feedbackRepo.budgetToday()
             }
         }
@@ -953,8 +961,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Risposta a una domanda della coda: segna la domanda e salva il voto dove già vive (calibrazione invariata). */
     fun answerFeedback(id: String, rating: Int, note: String = ""): Boolean {
-        if (rating !in 1..5) return false
         val item = feedbackOpen.firstOrNull { it.id == id } ?: return false
+        if (rating !in (if (item.kind == app.pulse.data.FeedbackKind.DOMS) 0..5 else 1..5)) return false
         val workout = if (item.kind == app.pulse.data.FeedbackKind.WORKOUT) {
             (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).firstOrNull { it.id == item.sourceId }
                 ?: run { error = "Non trovo l'allenamento di questa domanda."; return false }
@@ -963,9 +971,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 feedbackRepo.answered(id, "{\"rating\":$rating}")
-                if (item.kind == app.pulse.data.FeedbackKind.SLEEP) Unit
+                if (item.kind == app.pulse.data.FeedbackKind.SLEEP || item.kind == app.pulse.data.FeedbackKind.DOMS) Unit
                 else if (workout != null) rateWorkout(workout, rating, note) else rateMorning(rating, note)
                 feedbackBudget = feedbackRepo.budgetToday()
+                domsAnswers = feedbackRepo.domsAnswers()
             }.onFailure { error = "Impossibile salvare la risposta." }
         }
         return true
