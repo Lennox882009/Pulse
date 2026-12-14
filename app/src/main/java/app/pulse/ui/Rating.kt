@@ -58,3 +58,7 @@ fun feelingWord(n: Int?): String = when (n) {
     5 -> "al top"
     else -> ""
 }
+
+/** Spiegazione dei cinque voti, mostrata sotto i tasti. */
+const val EFFORT_LEGEND = "1 Molto leggero · 2 Leggero · 3 Moderato · 4 Duro · 5 Massimale"
+const val RECOVERY_LEGEND = "1 Esausto · 2 Stanco · 3 Normale · 4 Riposato · 5 Al top"

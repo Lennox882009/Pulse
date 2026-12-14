@@ -26,6 +26,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 13b | Statistica degli insight: bootstrap a blocchi di 3 giorni, intervallo corretto per 3 confronti, minimo 7 giorni per gruppo, etichetta «Evidenza rilevante» solo con |g| ≥ 0,35 e intervallo senza zero | meno correlazioni mostrate; testo degli insight |
 | 14 dic 2026 | 13c | Sforzo dei pesi anche dalle serie di Hevy: ibrido 0,60 serie + 0,40 battito (se il battito copre almeno metà della seduta), solo serie senza battito, etichetta «Cardio mancante (stima da serie Hevy)» | gli allenamenti di Hevy senza battito non valgono più 0; sforzo di giornata più alto in quei giorni |
 | 14 dic 2026 | 13d | Baseline HRV: media mobile esponenziale del log(RMSSD) con restringimento verso una dispersione tipica; la notte del giorno non entra nella propria baseline; meno di 5 notti = nessuna componente HRV con messaggio «in costruzione (X/5 notti)»; 5-13 notti «preliminare» | i valori di Recupero cambiano: la norma segue di più le ultime settimane e la dispersione è meno ballerina; Recupero senza HRV nelle prime 5 notti (prima 3) |
+| 14 dic 2026 | 13e | Calibrazione V2 accesa di base (se spenta: valori grezzi, mai più la V1); mappa del voto atteso adattiva (fino a metà, da 10 voti effettivi); etichette 1-5 sotto i tasti; chip «Valori ricalibrati sul tuo profilo (V2)» con confronto coi grezzi; avviso una tantum sull'obiettivo giornaliero | sforzo e Recupero calibrati subito da 5 voti effettivi; la V1 non si applica più; avviso al primo avvio se l'obiettivo era già salvato |
 
 ## Dati disponibili
 
@@ -289,3 +290,16 @@ sigma_eff = max(0,06, √(((n−1) v + 7 sigma0²) / ((n−1) + 7)))      n = no
 Recupero (HRV) = 0,5 + (ln(HRV di oggi) − mu_(t−1)) / (4 sigma_eff), limitato a 0-1
 ```
 Il Recupero di un giorno usa la baseline calcolata **prima** di quella notte. Con meno di 5 notti valide la componente HRV non c'è (pesi ridistribuiti, come per l'HRV mancante) e l'app scrive «Baseline HRV in costruzione (X/5 notti)»; da 5 a 13 notti la baseline è «preliminare», da 14 «stabile». La mediana su 28 giorni e la deviazione standard semplice non si usano più per l'HRV. I giorni senza notte valida non contano come notti. Si usano le notti lette da Health Connect (finestra di 28 giorni): una finestra più lunga sarebbe possibile ma non è stata cambiata.
+
+## Passo 13e: calibrazione V2 di base, mappa adattiva, etichette
+
+- **Interruttore** «Applica calibrazione personale (V2)»: acceso di base. Spento, sforzo e Recupero sono **grezzi** (scala standard); la calibrazione V1 (fattore unico) non si applica più da nessuna parte e resta solo nei test di regressione. Le correzioni restano a zero sotto 5 voti effettivi.
+- **Chip** sui grafici di Sforzo e Recupero quando la calibrazione è accesa e almeno una categoria ha 5 voti effettivi: «Valori ricalibrati sul tuo profilo (V2). Tocca per confrontare i grezzi»; un tocco passa ai valori grezzi, un altro torna ai calibrati.
+- **Mappa del voto atteso adattiva.** Di partenza M0: Sforzo 3 / 6 / 10 / 14 / 18, Recupero 10 / 30 / 50 / 70 / 90. Con N_eff < 10 voti effettivi, o dispersione dei voti s_v < 0,35, si usa M0. Altrimenti lambda = limitato(0, 0,5) di (N_eff − 10)/20 e
+```
+M_rel(v) = M0(3) + (v − 3) / s_v × s_y             (centrata su v = 3 e M0(3), non sulle medie)
+M(v) = (1 − lambda) M0(v) + lambda × limitato(M_rel(v), min M0, max M0)
+```
+  dove s_v e s_y sono la dispersione (pesata per età) dei voti e dei valori standard della stessa categoria. Costanti **[scelta]**. Il resto del motore (tau, sigma, MAD, rampa (ESS − 4)/8) non cambia.
+- **Etichette** sotto i tasti 1-5. Sforzo: «1 Molto leggero · 2 Leggero · 3 Moderato · 4 Duro · 5 Massimale». Recupero: «1 Esausto · 2 Stanco · 3 Normale · 4 Riposato · 5 Al top».
+- **Avviso una tantum** (finestra): solo per chi ha già salvato gli obiettivi prima della media degli allenamenti e non ha mai toccato l'interruttore «Seguono l'allenamento». Il Coach mantiene l'azione CALIBRAZIONE_CATEGORIE (stesso interruttore, con conferma).

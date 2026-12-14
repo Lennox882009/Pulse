@@ -176,6 +176,14 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("goal", v).apply()
 
     /** Le domande iniziali sugli obiettivi sono state completate. */
+    /** L'interruttore degli obiettivi che seguono l'allenamento è mai stato toccato (o scritto dal setup)? */
+    val adaptiveGoalsTouched: Boolean get() = sp.contains("adaptiveGoals")
+
+    /** Avviso una tantum sul nuovo obiettivo che include già la media degli allenamenti. */
+    var adaptiveNoticeSeen: Boolean
+        get() = sp.getBoolean("adaptiveNoticeSeen", false)
+        set(v) = sp.edit().putBoolean("adaptiveNoticeSeen", v).apply()
+
     var setupDone: Boolean
         get() = sp.getBoolean("setupDone", false)
         set(v) = sp.edit().putBoolean("setupDone", v).apply()
@@ -272,7 +280,7 @@ class Prefs(context: Context) {
 
     /** Se vero, sforzo e Recupero usano il motore di calibrazione v2 (per categoria); se falso, solo la vecchia calibrazione. */
     var calibrationV2Active: Boolean
-        get() = sp.getBoolean("calibrationV2Active", false)
+        get() = sp.getBoolean("calibrationV2Active", true)
         set(v) = sp.edit().putBoolean("calibrationV2Active", v).apply()
 
     /** Per categoria, il momento dell'ultimo azzeramento: i voti precedenti non contano più (restano salvati). */

@@ -1,5 +1,8 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +54,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
     val maxOffset = if (picked < 0) 0 else app.pulse.data.HistoryRange.maxOffset(today, oldest, days)
     val end = app.pulse.data.HistoryRange.windowEnd(today, offset.coerceAtMost(maxOffset), days)
     val calibration = vm.calibration
-    val series = remember(vm.history, calibration, metric, days, end) { trendSeries(vm.personalHistory(), metric, days, end) }
+    val series = remember(vm.history, calibration, vm.showRawHistory, metric, days, end) { trendSeries(vm.personalHistory(), metric, days, end) }
     val summary = ChartMath.summary(series.map { it.value })
     val m = vm.metrics
     val latest = series.lastOrNull { it.value != null }?.value
@@ -67,6 +70,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", onBack)
             Text(metric.label, color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
         }
+        if (metric == TrendMetric.STRAIN || metric == TrendMetric.RECOVERY) CalibrationChip(vm)
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
             val shown = latest?.let { rememberSpringValue(it.toFloat(), "detail-num-${metric.name}") }
             Text(
@@ -120,7 +124,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
         }
         if (m != null) Box(Modifier) { Explanation(metric, m, vm.recoveryNote()) }
         if (explore) {
-            val full = remember(vm.history, calibration, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
+            val full = remember(vm.history, calibration, vm.showRawHistory, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
             HistoryExplorer(metric.label, metric.color, full, metric.fmt, bars = metric.bars, sum = false, onDismiss = { explore = false })
         }
         Spacer(Modifier.height(12.dp))
@@ -195,4 +199,20 @@ private fun Line(label: String, value: String) {
 private fun Note(text: String) {
     Spacer(Modifier.height(8.dp))
     Text(text, color = C.dim, fontSize = 12.sp)
+}
+
+/** Avvisa che i valori dello storico sono ricalibrati sul profilo e permette di confrontarli con i grezzi. */
+@Composable
+fun CalibrationChip(vm: MainViewModel) {
+    if (!vm.calibrationShown) return
+    Text(
+        if (vm.showRawHistory) "Valori grezzi, senza calibrazione. Tocca per tornare ai valori calibrati"
+        else "Valori ricalibrati sul tuo profilo (V2). Tocca per confrontare i grezzi",
+        color = C.dim, fontSize = 12.sp,
+        modifier = Modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(C.cardHi)
+            .clickable { vm.showRawHistory = !vm.showRawHistory }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }

@@ -509,15 +509,15 @@ private fun ColumnScope.LearnedSection(vm: MainViewModel) {
     val active = vm.prefs.calibrationV2Active
     Text("Cosa ho imparato dai tuoi voti", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
     Text(
-        if (active) "La calibrazione per categoria è attiva: correzioni piccole, solo da 5 voti effettivi; con «Azzera» si torna alla scala standard."
-        else "Il nuovo calcolo per categoria è mostrato qui; si applica ai valori solo se lo attivi. Sotto 5 voti effettivi non fa nessuna correzione.",
+        if (active) "La calibrazione personale è attiva: correzioni piccole, solo da 5 voti effettivi; con «Azzera» una categoria torna alla scala standard."
+        else "La calibrazione è spenta: sforzo e Recupero sono mostrati grezzi (scala standard). Qui sotto vedi cosa correggerebbe.",
         color = C.dim, fontSize = 12.sp,
     )
     val all = v2.strain.values.toList() + v2.recovery
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Usa la calibrazione per categoria", color = C.text, fontSize = 14.sp)
-            Text("Spenta: valgono la calibrazione di prima (un fattore unico). I valori standard restano sempre nel dettaglio.", color = C.dim, fontSize = 12.sp)
+            Text("Applica calibrazione personale (V2)", color = C.text, fontSize = 14.sp)
+            Text("Spenta: valori grezzi, senza nessuna correzione. I valori standard restano sempre nel dettaglio.", color = C.dim, fontSize = 12.sp)
         }
         Switch(checked = active, onCheckedChange = { vm.setCalibrationV2(it) })
     }

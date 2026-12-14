@@ -106,6 +106,11 @@ private fun FeedbackQuestion(vm: MainViewModel, item: FeedbackItemEntity) {
     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title(item), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         RatingButtons(null, range = if (item.kind == FeedbackKind.DOMS) 0..5 else 1..5) { vm.answerFeedback(item.id, it, note) }
+        when (item.kind) {
+            FeedbackKind.WORKOUT -> Text(EFFORT_LEGEND, color = C.dim, fontSize = 12.sp)
+            FeedbackKind.MORNING -> Text(RECOVERY_LEGEND, color = C.dim, fontSize = 12.sp)
+            else -> {}
+        }
         Text(hint(item), color = C.dim, fontSize = 12.sp)
         GlassField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Nota (facoltativa)") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

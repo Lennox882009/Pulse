@@ -177,9 +177,9 @@ object CoachActions {
             doneText = "Risposta salvata ✓",
         ),
         ActionSpec(
-            "CALIBRAZIONE_CATEGORIE", "Calibrazione per categoria", "Applica",
+            "CALIBRAZIONE_CATEGORIE", "Calibrazione personale (V2)", "Applica",
             listOf(ActionField("attiva", "Attiva (si/no)", numeric = false)), onlyPresent = true,
-            summary = { f -> if (f["attiva"]?.lowercase() in listOf("si", "sì", "true")) "Sforzo e Recupero usano la correzione per categoria (pesi, cardio, altri sport)" else "Si torna alla calibrazione di prima (un fattore unico)" },
+            summary = { f -> if (f["attiva"]?.lowercase() in listOf("si", "sì", "true")) "Sforzo e Recupero usano la correzione per categoria (pesi, cardio, altri sport)" else "Sforzo e Recupero tornano grezzi (scala standard, senza calibrazione)" },
             doneText = "Impostazione cambiata ✓",
         ),
         ActionSpec(
