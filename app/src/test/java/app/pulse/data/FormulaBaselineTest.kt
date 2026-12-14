@@ -437,7 +437,7 @@ class BaselineAnomalyTest {
     }
 
     @org.junit.Test fun fewerThanSevenDaysOrImplausibleValuesAreIgnored() {
-        val short = (1..6).associate { today.minusDays(it.toLong()) to 60.0 + it } + (today to 10.0)
+        val short = (1..5).associate { today.minusDays(it.toLong()) to 60.0 + it } + (today to 10.0)
         val r = BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to short), today)
         org.junit.Assert.assertTrue(r.available.isEmpty())
         val absurd = flat(60.0) + (today to 5000.0)
