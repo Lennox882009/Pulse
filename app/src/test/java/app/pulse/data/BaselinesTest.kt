@@ -25,14 +25,24 @@ class BaselinesTest {
     }
 
     @Test
-    fun needsThreeDaysForBaselines() {
-        val two = (1L..2L).associate { day.minusDays(it) to 50.0 }
-        assertNull(Baselines.forDate(day, two, two, emptySet()).hrvBase)
-        val three = (1L..3L).associate { day.minusDays(it) to 50.0 }
-        val b = Baselines.forDate(day, three, three, emptySet())
+    fun needsFiveValidNightsForTheHrvBaseline() {
+        val four = (1L..4L).associate { day.minusDays(it) to 50.0 }
+        val b4 = Baselines.forDate(day, four, four, emptySet())
+        assertNull(b4.hrvBase)
+        assertEquals(4, b4.hrvNights)
+        assertEquals(HrvBaselineStatus.BUILDING, b4.hrvStatus)
+        val five = (1L..5L).associate { day.minusDays(it) to 50.0 }
+        val b = Baselines.forDate(day, five, five, emptySet())
         assertNotNull(b.hrvBase)
         assertEquals(50.0, b.hrvBase!!, 0.001)
         assertEquals(50.0, b.rhrBase!!, 0.001)
+        assertEquals(HrvBaselineStatus.PRELIMINARY, b.hrvStatus)
+    }
+
+    @Test
+    fun stableFromFourteenNights() {
+        val n = (1L..14L).associate { day.minusDays(it) to 50.0 }
+        assertEquals(HrvBaselineStatus.STABLE, Baselines.forDate(day, n, emptyMap(), emptySet()).hrvStatus)
     }
 
     @Test

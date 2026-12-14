@@ -296,14 +296,9 @@ class HealthRepository(private val context: Context) {
         val hrvPairs = hrvRecs.map { it.time to it.heartRateVariabilityMillis }
         val hrvByDay = HrvNights.byDay(hrvPairs, summaries)
         val hrv: Double? = hrvByDay[today]
-        val hrvPast = hrvByDay.filterKeys { it != today }.values.toList()
-        val hrvLogHistory = hrvPast.filter { it > 0 }.map { ln(it) }
-        val hrvBase: Double? = if (hrvLogHistory.size >= 3) {
-            Scores.median(hrvLogHistory)?.let(::exp)
-        } else {
-            null
-        }
-        val hrvLogStdDev = Scores.standardDeviation(hrvLogHistory)
+        val hrvBaseline = HrvBaseline.before(today, hrvByDay)
+        val hrvBase: Double? = hrvBaseline.base
+        val hrvLogStdDev: Double? = hrvBaseline.sigma
 
         // --- FC a riposo ---
         val rhrRecs = readAll<RestingHeartRateRecord>(start28, now)
@@ -366,6 +361,8 @@ class HealthRepository(private val context: Context) {
             sleep = sleep,
             sleepHistory = history,
             hrv = hrv,
+            hrvNights = hrvBaseline.nights,
+            hrvBaselineStatus = hrvBaseline.status,
             hrvBase = hrvBase,
             rhr = rhr,
             rhrBase = rhrBase,
@@ -460,6 +457,8 @@ class HealthRepository(private val context: Context) {
                 sleep = sleep,
                 sleepHistory = emptyList(),
                 hrv = hrv,
+                hrvNights = base.hrvNights,
+                hrvBaselineStatus = base.hrvStatus,
                 hrvBase = base.hrvBase,
                 rhr = rhr,
                 rhrBase = base.rhrBase,

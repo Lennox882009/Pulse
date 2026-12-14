@@ -115,6 +115,8 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     )
                 }
                 if (m.recovery != null && m.hrv == null) Text(app.pulse.data.HrvNights.MISSING_TEXT, color = C.dim, fontSize = 12.sp)
+                else if (m.hrv != null && m.hrvBase == null && m.hrvNights != null) Text(app.pulse.data.HrvBaseline.buildingText(m.hrvNights), color = C.dim, fontSize = 12.sp)
+                else if (m.hrv != null && m.hrvBaselineStatus == app.pulse.data.HrvBaselineStatus.PRELIMINARY) Text(app.pulse.data.HrvBaseline.PRELIMINARY_TEXT, color = C.dim, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
             }
         }

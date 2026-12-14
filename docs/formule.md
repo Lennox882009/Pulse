@@ -25,6 +25,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 13a | DOMS fuori dai calcoli (solo informazione), categoria GIORNATA tolta, tre colonne sensori nello storico | Sforzo di giornata e Recupero muscolare non usano più il dolore segnalato; lo sforzo di giornata somma i carichi già calibrati per categoria |
 | 14 dic 2026 | 13b | Statistica degli insight: bootstrap a blocchi di 3 giorni, intervallo corretto per 3 confronti, minimo 7 giorni per gruppo, etichetta «Evidenza rilevante» solo con |g| ≥ 0,35 e intervallo senza zero | meno correlazioni mostrate; testo degli insight |
 | 14 dic 2026 | 13c | Sforzo dei pesi anche dalle serie di Hevy: ibrido 0,60 serie + 0,40 battito (se il battito copre almeno metà della seduta), solo serie senza battito, etichetta «Cardio mancante (stima da serie Hevy)» | gli allenamenti di Hevy senza battito non valgono più 0; sforzo di giornata più alto in quei giorni |
+| 14 dic 2026 | 13d | Baseline HRV: media mobile esponenziale del log(RMSSD) con restringimento verso una dispersione tipica; la notte del giorno non entra nella propria baseline; meno di 5 notti = nessuna componente HRV con messaggio «in costruzione (X/5 notti)»; 5-13 notti «preliminare» | i valori di Recupero cambiano: la norma segue di più le ultime settimane e la dispersione è meno ballerina; Recupero senza HRV nelle prime 5 notti (prima 3) |
 
 ## Dati disponibili
 
@@ -276,3 +277,15 @@ TRIMP_mecc = 6,5 S + 0,35 D
 - **Caso C** (seduta di pesi di Health Connect senza serie di Hevy): resta lo sforzo cardio se c'è, altrimenti 0 con l'etichetta «Dati insufficienti (né serie né battiti)».
 - Sforzo = 21 (1 − exp(−TRIMP/200)). La fonte è salvata nella seduta (colonna nulla `strainSource`, stessa migrazione 10 → 11). Se più tardi arriva la copia di Health Connect con il battito, una seduta solo-serie diventa ibrida (copertura presa per piena: limite noto).
 - Sforzo di giornata: l'allenamento solo-serie non è dentro il battito della giornata, quindi si **somma** (scalato dal fattore della categoria) e non si toglie dal carico libero; quello ibrido segue la regola del passo 13a (può togliere un po' più del suo carico cardio: la sottrazione è limitata a zero).
+
+## Passo 13d: baseline HRV (media mobile e restringimento)
+
+Costanti **[scelta]**: alfa = 2/29, dispersione tipica sigma0 = 0,15, prior 7 notti, minimo 0,06.
+```
+x_t = ln(RMSSD della notte t)        (solo notti valide: passo 12, sonno >= 180 minuti)
+mu_1 = x_1, v_1 = 0
+per t >= 2:  delta = x_t − mu_(t−1);  mu_t = mu_(t−1) + alfa delta;  v_t = (1 − alfa)(v_(t−1) + alfa delta²)
+sigma_eff = max(0,06, √(((n−1) v + 7 sigma0²) / ((n−1) + 7)))      n = notti valide precedenti
+Recupero (HRV) = 0,5 + (ln(HRV di oggi) − mu_(t−1)) / (4 sigma_eff), limitato a 0-1
+```
+Il Recupero di un giorno usa la baseline calcolata **prima** di quella notte. Con meno di 5 notti valide la componente HRV non c'è (pesi ridistribuiti, come per l'HRV mancante) e l'app scrive «Baseline HRV in costruzione (X/5 notti)»; da 5 a 13 notti la baseline è «preliminare», da 14 «stabile». La mediana su 28 giorni e la deviazione standard semplice non si usano più per l'HRV. I giorni senza notte valida non contano come notti. Si usano le notti lette da Health Connect (finestra di 28 giorni): una finestra più lunga sarebbe possibile ma non è stata cambiata.
