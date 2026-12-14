@@ -125,6 +125,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("proteinGoal", v).apply()
 
     /** Nei giorni di allenamento gli obiettivi di cibo salgono (calorie, carboidrati, proteine). */
+    /** Calorie al giorno di «media allenamenti» comprese nell'obiettivo di base (0 se non ci sono o se l'hai scritto tu a mano). */
+    var baseSessionKcal: Int
+        get() = sp.getInt("baseSessionKcal", 0)
+        set(v) = sp.edit().putInt("baseSessionKcal", v.coerceAtLeast(0)).apply()
+
     var adaptiveGoals: Boolean
         get() = sp.getBoolean("adaptiveGoals", true)
         set(v) = sp.edit().putBoolean("adaptiveGoals", v).apply()

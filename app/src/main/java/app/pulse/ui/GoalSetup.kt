@@ -162,7 +162,7 @@ fun GoalSetupFlow(vm: MainViewModel, pad: androidx.compose.ui.unit.Dp = 20.dp, o
                 Text("Puoi cambiarlo quando vuoi in Impostazioni → Chi sei, e il Coach lo aggiorna mentre parlate.", color = C.dim, fontSize = 12.sp)
             }
             else -> {
-                val computed: SetupResult? = remember(input) { input?.let { GoalCalc.compute(it) } }
+                val computed: SetupResult? = remember(input, p.adaptiveGoals) { input?.let { GoalCalc.compute(it, includeSessions = !p.adaptiveGoals) } }
                 if (computed == null) {
                     Title("I tuoi obiettivi", "Torna indietro e completa i dati.")
                 } else {

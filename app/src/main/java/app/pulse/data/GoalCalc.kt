@@ -30,6 +30,8 @@ data class SetupResult(
     val targetKg: Float,
     /** Come sono stati calcolati i numeri, in frasi brevi. */
     val notes: List<String>,
+    /** Vero se il fabbisogno comprende la media di 300 kcal a seduta. */
+    val includesSessions: Boolean = true,
 )
 
 /** Calcolo degli obiettivi con formule fisse: stessi dati, stessi numeri. */
@@ -76,11 +78,17 @@ object GoalCalc {
 
     private fun round5(v: Double) = ((v / 5.0).roundToInt() * 5)
 
-    fun compute(i: SetupInput): SetupResult {
+    /**
+     * [includeSessions]: aggiunge al fabbisogno la media di 300 kcal a seduta. Va spento se i giorni di allenamento
+     * ricevono già un extra (opzione «Seguono l'allenamento»), altrimenti la stessa spesa si conta due volte.
+     */
+    fun sessionKcal(i: SetupInput): Double = i.sessionsPerWeek.coerceIn(0, 14) * KCAL_PER_SESSION / 7.0
+
+    fun compute(i: SetupInput, includeSessions: Boolean = true): SetupResult {
         val notes = mutableListOf<String>()
         val bmr = bmr(i)
-        val tdee = bmr * activityFactor(i.activity) + i.sessionsPerWeek.coerceIn(0, 14) * KCAL_PER_SESSION / 7.0
-        notes += "Metabolismo a riposo circa ${bmr.roundToInt()} kcal; con le tue attività il fabbisogno è circa ${tdee.roundToInt()} kcal al giorno."
+        val tdee = bmr * activityFactor(i.activity) + if (includeSessions) sessionKcal(i) else 0.0
+        notes += "Metabolismo a riposo circa ${bmr.roundToInt()} kcal; con le tue attività il fabbisogno è circa ${tdee.roundToInt()} kcal al giorno" + (if (includeSessions) "." else " (senza gli allenamenti: nei giorni in cui ti alleni si aggiungono).")
 
         var delta = dailyDelta(i.direction, i.pace)
         if (delta < 0 && -delta > tdee * 0.20) {
@@ -113,6 +121,6 @@ object GoalCalc {
             val weeks = kotlin.math.abs(target - i.weightKg) / (kotlin.math.abs(delta) * 7.0 / KCAL_PER_KG)
             if (weeks.isFinite() && weeks > 0) notes += "A questo ritmo arrivi a ${"%.1f".format(target).replace('.', ',')} kg in circa ${weeks.roundToInt().coerceAtLeast(1)} settimane."
         }
-        return SetupResult(bmr.roundToInt(), tdee.roundToInt(), kcal, protein, carbs, fat, sleep, water, target, notes)
+        return SetupResult(bmr.roundToInt(), tdee.roundToInt(), kcal, protein, carbs, fat, sleep, water, target, notes, includeSessions)
     }
 }

@@ -18,6 +18,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 13 dic 2026 | 6 | Interruttore «Usa la calibrazione per categoria» (spento di base): acceso, ogni allenamento usa il fattore della sua categoria, lo sforzo del giorno quello di «Sforzo della giornata», il Recupero lo spostamento v2 (±10). Il valore standard resta sempre nel dettaglio; spegnendo si torna al v1 | solo se acceso: sforzo, Recupero, storico |
 | 14 dic 2026 | 7 | Piano sonno: senza notti registrate negli ultimi 7 giorni mostra l'orario standard dichiarato come tale (prima la scheda spariva); nota fissa «stima basata su obiettivo, sonno registrato e primo evento; la compensazione è indicativa». Nuova domanda facoltativa «Com'è stato il sonno?» (1-5, una al giorno, dopo una notte registrata finita oggi), solo raccolta in prova | scheda «Stanotte» senza dati; punteggio sonno invariato |
 | 14 dic 2026 | 8 | Muscoli: senza carichi recenti dice «Nessun carico muscolare registrato di recente» (non «riposato»). Nuova domanda DOMS 0-5 sul muscolo più lavorato (24-72 h dopo, max 2 visibili, mai su muscoli con infortunio). Tempi di recupero per muscolo corretti dai DOMS **solo se la calibrazione per categoria è accesa** | testo della mappa muscoli; con interruttore acceso, tempi per muscolo |
+| 14 dic 2026 | 9 | Nutrizione: tolto il doppio conteggio (media 300 kcal/seduta nella base + bonus allenamento): i nuovi setup con «Seguono l'allenamento» acceso calcolano la base senza allenamenti; per le basi già con la media, il bonus la toglie. Tendenza del peso con retta ai minimi quadrati su 28 giorni (min. 14 pesate su 10 giorni). Stima del fabbisogno osservato dal diario, solo in prova | obiettivi calorie dei nuovi setup; giorni di allenamento/riposo se la media è nota |
 
 ## Dati disponibili
 
@@ -190,3 +191,14 @@ rampa = min(1, (ESS − 4) / 8)
 H' = H × exp(ln(1,2) × m × rampa)         →  tra ×0,83 e ×1,20
 ```
 Il DOMS è indolenzimento percepito, non misura della riparazione muscolare. Si applica solo con «Usa la calibrazione per categoria» acceso; le risposte sono comunque raccolte.
+
+
+## Calorie, peso e diario (passo 9)
+
+**Doppio conteggio tolto.** Prima: base = BMR × fattore attività + sedute settimanali × 300 / 7, e nei giorni di allenamento si aggiungeva anche il 60 % delle calorie bruciate (max 600). Ora, con «Seguono l'allenamento» acceso (di base), il setup calcola la base **senza** la media delle sedute (fattore attività 1,2/1,35/1,5 = vita quotidiana fuori dagli allenamenti) e le sedute entrano solo nei giorni in cui ti alleni. Se la base già contiene la media (setup fatto con l'opzione spenta, memorizzata come «baseSessionKcal»), quando l'opzione è accesa la media viene tolta dalla base e il bonus la rimpiazza. Una base scritta a mano non viene toccata. Obiettivi già salvati non cambiano da soli.
+
+**Tendenza del peso.** Retta ai minimi quadrati sulle pesate degli ultimi 28 giorni (una per giorno), solo con almeno 14 pesate su 10 giorni diversi; i valori oltre 3 MAD dalla retta si escludono dal secondo calcolo e si dichiarano. Liquidi e sale muovono il peso: è una tendenza, non un peso previsto.
+
+**Giorno di diario completo:** voci a colazione (prima delle 11), pranzo (11-17) e cena (dalle 17). Un giorno senza voci non vale 0 kcal.
+
+**Fabbisogno osservato (solo in prova).** Con almeno 21 giorni completi su 28 e una tendenza valida: `TDEE osservato = introito medio dei giorni completi − 7700/7 × tendenza (kg a settimana)`, arrotondato a 50 kcal; 7700 kcal/kg è approssimato. Mostrato in Impostazioni → Obiettivi; **non cambia gli obiettivi**. Messaggi: «Dati diario non ancora sufficienti (X/21 giorni completi) — obiettivo standard».
