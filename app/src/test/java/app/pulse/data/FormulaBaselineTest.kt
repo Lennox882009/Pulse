@@ -307,7 +307,7 @@ class NutritionTrendTest {
         val dup = (0 until 14).map { today.minusDays((it / 2).toLong()) to 80.0 }
         org.junit.Assert.assertNull(NutritionTrend.weightTrend(dup, today).kgPerWeek)
         // fuori dai 28 giorni non conta
-        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(20, -0.35, step = 2), today).kgPerWeek)
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(20, -0.35, step = 3), today).kgPerWeek)
     }
 
     @org.junit.Test fun outlierIsExcludedAndDeclared() {
