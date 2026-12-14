@@ -1935,8 +1935,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
             feedbackVisible.takeIf { it.isNotEmpty() }?.let { list ->
-                appendLine("""- Pagina Feedback, domande aperte adesso (rispondere con i voti qui sopra le chiude): ${list.joinToString("; ") { "${it.id} (${it.kind.lowercase()})" }}. Per saltarne una: [[FEEDBACK_SALTA {"id":"${list.first().id}"}]]""")
+                appendLine("""- Pagina Feedback, domande aperte adesso (rispondere con i voti qui sopra le chiude): ${list.joinToString("; ") { "${it.id} (${it.kind.lowercase()})" }}. Per saltarne una: [[FEEDBACK_SALTA {"id":"${list.first().id}"}]]; per rispondere a nome dell'utente (solo se te l'ha detto lui, e lui conferma): [[FEEDBACK_RISPOSTA {"id":"${list.first().id}","voto":3}]] (voto 1-5; per le domande sul dolore muscolare 0-5)""")
             }
+            appendLine("""- Calibrazione: «Usa la calibrazione per categoria» (pesi, cardio, altri sport, giornata, recupero; correzioni piccole, solo da 5 voti effettivi) si accende o spegne con [[CALIBRAZIONE_CATEGORIE {"attiva":"si"}]]; per far smettere di contare i voti di una categoria: [[CALIBRAZIONE_AZZERA {"categoria":"PESI"}]] (PESI, CARDIO, ALTRO, GIORNATA, RECUPERO). Ogni modifica passa dalla conferma dell'utente.""")
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
             appendLine("Non puoi toccare la chiave API di Gemini né altre cose che l'utente non può modificare.")
             appendLine()
@@ -2604,6 +2605,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "COPIA_STORICO_HC" -> { copyHistoryToHc(); true }
             "ALLENAMENTO_ELIMINA" -> text("id")?.let { deleteOwnWorkout(it) } ?: false
             "FEEDBACK_SALTA" -> text("id")?.let { skipFeedback(it, "coach") } ?: false
+            "FEEDBACK_RISPOSTA" -> {
+                val id = text("id"); val voto = i("voto")
+                if (id == null || voto == null) false else answerFeedback(id, voto, text("nota").orEmpty())
+            }
+            "CALIBRAZIONE_CATEGORIE" -> text("attiva")?.lowercase()?.let { setCalibrationV2(it == "si" || it == "sì" || it == "true"); true } ?: false
+            "CALIBRAZIONE_AZZERA" -> text("categoria")?.uppercase()?.takeIf { it in app.pulse.data.CalibrationCategory.all }?.let { resetCalibrationCategory(it); true } ?: false
             "VALUTAZIONE_MATTINA" -> (i("voto") ?: 0).let { if (it in 1..5) { rateMorning(it, text("nota").orEmpty()); true } else false }
             "MUSCOLI_ALLENAMENTO" -> {
                 val id = text("id").orEmpty(); val g = MuscleRecovery.parseGroups(text("gruppi").orEmpty())

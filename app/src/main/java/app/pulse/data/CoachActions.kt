@@ -170,6 +170,25 @@ object CoachActions {
             doneText = "Domanda saltata ✓",
         ),
         ActionSpec(
+            "FEEDBACK_RISPOSTA", "Rispondi a una domanda di feedback", "Salva risposta",
+            listOf(ActionField("id", "id", numeric = false, hidden = true), ActionField("voto", "Voto (1-5, per il dolore muscolare 0-5)"), ActionField("nota", "Nota", numeric = false)),
+            onlyPresent = false,
+            summary = { f -> "Voto ${f["voto"] ?: "?"}" + (num(f["nota"])?.let { " · $it" } ?: "") },
+            doneText = "Risposta salvata ✓",
+        ),
+        ActionSpec(
+            "CALIBRAZIONE_CATEGORIE", "Calibrazione per categoria", "Applica",
+            listOf(ActionField("attiva", "Attiva (si/no)", numeric = false)), onlyPresent = true,
+            summary = { f -> if (f["attiva"]?.lowercase() in listOf("si", "sì", "true")) "Sforzo e Recupero usano la correzione per categoria (pesi, cardio, altri sport)" else "Si torna alla calibrazione di prima (un fattore unico)" },
+            doneText = "Impostazione cambiata ✓",
+        ),
+        ActionSpec(
+            "CALIBRAZIONE_AZZERA", "Azzera una categoria della calibrazione", "Azzera",
+            listOf(ActionField("categoria", "Categoria (PESI, CARDIO, ALTRO, GIORNATA, RECUPERO)", numeric = false)), onlyPresent = true, destructive = true,
+            summary = { f -> "I voti già dati a «${f["categoria"] ?: "?"}» smettono di contare (restano salvati)" },
+            doneText = "Categoria azzerata ✓",
+        ),
+        ActionSpec(
             "VALUTAZIONE_MATTINA", "Come ti senti", "Salva voto",
             listOf(ActionField("voto", "Voto (1-5)"), ActionField("nota", "Nota", numeric = false)), onlyPresent = false,
             summary = { f -> "Mattina ${f["voto"] ?: "?"}/5" + (num(f["nota"])?.let { " · $it" } ?: "") },
