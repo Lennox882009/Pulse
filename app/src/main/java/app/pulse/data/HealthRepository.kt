@@ -228,6 +228,7 @@ class HealthRepository(private val context: Context) {
             kcal = activeKcal(start, end),
             zones = if (samples.isNotEmpty()) WorkoutStats.zoneMinutes(samples, maxHr) else null,
             strain = if (samples.isNotEmpty()) Scores.strain(Scores.trimp(samples, maxHr)) else null,
+            coverage = MechanicalStrain.coverage(samples.map { it.first }, start, end),
         )
     }
 

@@ -137,6 +137,9 @@ fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit)
             "sforzo su 21 · ${fmt.format(w.start)}" +
                 if (kotlin.math.abs(w.standardStrain - w.strain) >= 0.05) " · standard ${"%.1f".format(w.standardStrain)}" else "",
         )
+        app.pulse.data.MechanicalStrain.badge(w.strainSource, w.standardStrain, w.type == androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING)?.let {
+            Text(it, color = C.dim, fontSize = 12.sp)
+        }
         AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "workout-${w.id}", height = 8.dp)
         androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
         DataList {

@@ -53,6 +53,8 @@ data class WorkoutItem(
     val route: List<Pair<Double, Double>> = emptyList(),
     /** Health Connect ha un percorso per questa sessione ma serve il consenso per leggerlo. */
     val routeNeedsConsent: Boolean = false,
+    /** Fonte dello sforzo dei pesi di Hevy (MechanicalStrain); nulla per gli altri. */
+    val strainSource: String? = null,
 )
 
 data class DayMetrics(

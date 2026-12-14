@@ -107,13 +107,25 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
         val recent = w.endMs >= System.currentTimeMillis() - ENRICH_DAYS * 86_400_000L
         val stats = if (recent) runCatching { health.slotStats(Instant.ofEpochMilli(w.startMs), Instant.ofEpochMilli(w.endMs), prefs.maxHr) }.getOrNull() else null
         val hasHr = stats != null && stats.samples > 0
+        // Sforzo dei pesi: battito e serie insieme (caso A), solo serie (caso B). Una seduta già salvata e non riletta resta com'è.
+        val mech = MechanicalStrain.trimp(w)
+        val strainPair: Pair<Double, String?> = when {
+            mech <= 0.0 -> (if (hasHr) stats!!.strain ?: 0.0 else old?.strain ?: 0.0) to old?.strainSource
+            stats == null && old != null -> old.strain to old.strainSource
+            else -> {
+                val cardio = if (hasHr) stats!!.strain?.let { StrainSpace.trimpOf(it) } else null
+                val r = MechanicalStrain.combine(mech, cardio, if (hasHr) stats!!.coverage else 0.0)
+                StrainSpace.strainOf(r.trimp) to r.source
+            }
+        }
         hh.upsertWorkouts(
             listOf(
                 WorkoutEntity(
                     id = id, title = w.title, startMs = w.startMs, endMs = w.endMs,
                     avgHr = if (hasHr) stats!!.avgHr else old?.avgHr,
                     maxHr = if (hasHr) stats!!.maxHr else old?.maxHr,
-                    strain = if (hasHr) stats!!.strain ?: 0.0 else old?.strain ?: 0.0,
+                    strain = strainPair.first,
+                    strainSource = strainPair.second,
                     kcal = if (hasHr) stats!!.kcal else old?.kcal,
                     type = androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
                     source = SOURCE,
@@ -137,7 +149,12 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
                 .map { it to overlap(h.startMs, h.endMs, it.startMs, it.endMs) }.filter { it.second >= 0.5 }.maxByOrNull { it.second }?.first ?: continue
             hidden += twin.id
             if (h.avgHr == null && twin.avgHr != null) {
-                updates += h.copy(avgHr = twin.avgHr, maxHr = twin.maxHr, strain = twin.strain, kcal = twin.kcal ?: h.kcal, zones = twin.zones)
+                // Il gemello di Health Connect porta il battito: una seduta solo meccanica diventa ibrida (0,60 serie + 0,40 cardio).
+                val strain = if (h.strainSource == MechanicalStrain.SOURCE_MECH_ONLY && h.strain > 0.0)
+                    StrainSpace.strainOf(MechanicalStrain.combine(StrainSpace.trimpOf(h.strain), StrainSpace.trimpOf(twin.strain), 1.0).trimp)
+                else twin.strain
+                val source = if (h.strainSource == MechanicalStrain.SOURCE_MECH_ONLY && h.strain > 0.0) MechanicalStrain.SOURCE_HYBRID else h.strainSource
+                updates += h.copy(avgHr = twin.avgHr, maxHr = twin.maxHr, strain = strain, strainSource = source, kcal = twin.kcal ?: h.kcal, zones = twin.zones)
             }
         }
         if (hidden != prefs.hiddenWorkouts) prefs.hiddenWorkouts = hidden

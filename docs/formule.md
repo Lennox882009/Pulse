@@ -24,6 +24,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 12 | Fitbit Air: HRV solo notturna da sonni di almeno 3 ore (niente HRV di giorno, niente valori ripetuti, giorno senza HRV fuori dalla baseline, messaggio «HRV: dati non ancora sufficienti»); temperatura cutanea solo come scostamento; riletti ogni giorno gli ultimi 7 giorni; extra calorie dall'orologio spento di base (l'obiettivo include la media degli allenamenti) | Recupero dei giorni senza sonno lungo o con HRV solo di giorno; baseline HRV; obiettivi calorici |
 | 14 dic 2026 | 13a | DOMS fuori dai calcoli (solo informazione), categoria GIORNATA tolta, tre colonne sensori nello storico | Sforzo di giornata e Recupero muscolare non usano più il dolore segnalato; lo sforzo di giornata somma i carichi già calibrati per categoria |
 | 14 dic 2026 | 13b | Statistica degli insight: bootstrap a blocchi di 3 giorni, intervallo corretto per 3 confronti, minimo 7 giorni per gruppo, etichetta «Evidenza rilevante» solo con |g| ≥ 0,35 e intervallo senza zero | meno correlazioni mostrate; testo degli insight |
+| 14 dic 2026 | 13c | Sforzo dei pesi anche dalle serie di Hevy: ibrido 0,60 serie + 0,40 battito (se il battito copre almeno metà della seduta), solo serie senza battito, etichetta «Cardio mancante (stima da serie Hevy)» | gli allenamenti di Hevy senza battito non valgono più 0; sforzo di giornata più alto in quei giorni |
 
 ## Dati disponibili
 
@@ -246,7 +247,7 @@ Ogni funzione nuova ha un'azione nell'interfaccia e una del Coach; il Coach prop
 
 ## Fitbit Air (passo 12)
 
-- **Pesi: finestra di Hevy.** Il battito dei pesi si legge solo tra inizio e fine della seduta di Hevy (`HeartRateZones.clip`); la copia di Health Connect della stessa seduta viene nascosta. Lo sforzo dei pesi si calcola dai minuti nelle zone, non dal picco di seduta (che resta solo un dato mostrato): un singolo picco di 2 secondi sposta lo sforzo di meno di 0,05. **Non esiste ancora una componente «meccanica» di Hevy per lo sforzo** (era l'ibrido 0,6/0,4 rimandato): senza battiti nella finestra lo sforzo della seduta resta 0 e non è segnalato come «cardio mancante». Da fare, se serve.
+- **Pesi: finestra di Hevy.** Il battito dei pesi si legge solo tra inizio e fine della seduta di Hevy (`HeartRateZones.clip`); la copia di Health Connect della stessa seduta viene nascosta. Lo sforzo dei pesi si calcola dai minuti nelle zone, non dal picco di seduta (che resta solo un dato mostrato): un singolo picco di 2 secondi sposta lo sforzo di meno di 0,05. La componente «meccanica» di Hevy è nel passo 13c.
 - **HRV.** Una sola misura a notte, sul sonno più lungo di almeno 3 ore (`HrvNights`). Sonno più corto o nessuna misura nel sonno: HRV assente, mai stimata, mai presa da giorni prima o da misure di giorno. Il giorno senza HRV non entra nella baseline (che ora si calcola solo su notti valide: i valori di Recupero possono cambiare rispetto a prima). Il Recupero di quel giorno usa solo frequenza a riposo e sonno e lo dice. La Readiness di Google non è importata né usata.
 - **Calorie.** Il fabbisogno osservato (passo 9) usa solo peso e diario, mai le calorie dell'orologio. L'extra giornaliero per l'allenamento che si basa su quelle calorie è **spento di base**: l'obiettivo include la media degli allenamenti (300 kcal a seduta / 7). Si può riaccendere in Impostazioni → Obiettivi; in quel caso la media si toglie dalla base (passo 9).
 - **Temperatura cutanea** solo come scostamento dalla norma personale (intervallo plausibile −5…+5 °C); SpO2, respirazione e temperatura sono tre segnali indipendenti e opzionali: se mancano, quel segnale non partecipa e non c'è nessun errore né falso allarme. Oggi non sono ancora salvati nello storico (vedi `docs/da-fare.md`).
@@ -259,3 +260,19 @@ Ogni funzione nuova ha un'azione nell'interfaccia e una del Coach; il Coach prop
 - **GIORNATA tolta.** Le categorie calibrate sono PESI, CARDIO, ALTRO, RECUPERO. Sforzo di giornata = 21 (1 - exp(-(TRIMP libero + somma f_c * TRIMP_k) / 200)): il carico libero (quello non spiegato dagli allenamenti) non è scalato; ogni allenamento k è scalato dal fattore della sua categoria.
 - **Segnali secondari.** Respirazione (media), scostamento della temperatura cutanea (media, -5...+5 °C) e SpO2 (media, 80-100 %) si salvano nello storico giornaliero (colonne nulle nella stessa migrazione 10 -> 11) e alimentano `BaselineAnomaly`; se Health Connect non li ha o manca il permesso la colonna resta nulla, senza errori. Nessuno entra in Recupero o Sforzo.
 - **Diagnostica.** Impostazioni -> Diagnostica elenca anche i record degli ultimi 7 giorni per tipo (battito, frequenza a riposo, HRV, sonno, respirazione, temperatura, SpO2, allenamenti).
+
+## Passo 13c: sforzo meccanico dei pesi (Hevy)
+
+Le costanti sono **[scelta]**, non validate da uno studio; si correggono con i voti come ogni altro sforzo.
+```
+peso serie w = 0,5 + 0,7 (RPE − 6) / 4, limitato a 0,4-1,3   se RPE tra 6 e 10
+             = 1,15 (cedimento) | 0,90 (drop set) | 0,85 (normale)   altrimenti
+S = somma dei pesi delle serie di lavoro (riscaldamento escluso)
+D = durata in minuti, limitata a 10-120
+TRIMP_mecc = 6,5 S + 0,35 D
+```
+- **Caso A** (battito su almeno il 50 % della seduta, con buchi di al massimo 5 minuti): TRIMP = 0,60 TRIMP_mecc + 0,40 TRIMP_cardio; fonte `IBRIDO_HEVY_CARDIO`.
+- **Caso B** (battito assente o sotto il 50 %): TRIMP = TRIMP_mecc; fonte `SOLO_MECCANICO_CARDIO_MANCANTE`; etichetta «Cardio mancante (stima da serie Hevy)».
+- **Caso C** (seduta di pesi di Health Connect senza serie di Hevy): resta lo sforzo cardio se c'è, altrimenti 0 con l'etichetta «Dati insufficienti (né serie né battiti)».
+- Sforzo = 21 (1 − exp(−TRIMP/200)). La fonte è salvata nella seduta (colonna nulla `strainSource`, stessa migrazione 10 → 11). Se più tardi arriva la copia di Health Connect con il battito, una seduta solo-serie diventa ibrida (copertura presa per piena: limite noto).
+- Sforzo di giornata: l'allenamento solo-serie non è dentro il battito della giornata, quindi si **somma** (scalato dal fattore della categoria) e non si toglie dal carico libero; quello ibrido segue la regola del passo 13a (può togliere un po' più del suo carico cardio: la sottrazione è limitata a zero).
