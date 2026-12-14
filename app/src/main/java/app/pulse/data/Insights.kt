@@ -26,6 +26,8 @@ data class InsightInput(
     /** Allenamenti con i pesi da Hevy e catalogo degli esercizi (per i muscoli). */
     val hevy: List<HevyWorkout> = emptyList(),
     val templates: Map<String, HevyTemplate> = emptyMap(),
+    /** Segnali extra (respirazione, temperatura cutanea, SpO2) per giorno, solo se il dispositivo li fornisce. */
+    val extraSignals: Map<BaselineSignal, Map<LocalDate, Double>> = emptyMap(),
 )
 
 data class InsightResult(val week: List<WeekLine>, val insights: List<Insight>) {
@@ -157,6 +159,7 @@ object Insights {
         if (rhrB != null && rhrN != null && hrvB != null && hrvN != null && rhrN >= rhrB + 4 && hrvN <= hrvB * 0.85) out += Insight("strain-body", InsightKind.ALERT, "Segnali di affaticamento",
             "Frequenza a riposo +${(rhrN - rhrB).roundToInt()} bpm e HRV −${((1 - hrvN / hrvB) * 100).roundToInt()}% rispetto al solito: può essere stanchezza, stress o inizio di malattia.", Mood.WARN)
 
+        baselineShift(i)?.let { out += it }
         load(i)?.let { out += it }
         hevyLoad(i)?.let { out += it }
 
@@ -172,9 +175,30 @@ object Insights {
 
         if (out.none { it.mood == Mood.WARN } && last3.size >= 2) {
             val r = rec.takeIf { it.isNotEmpty() }?.average()
-            if (r != null && r >= 70) out += Insight("all-good", InsightKind.ALERT, "Tutto bene", "Recupero medio ${r.roundToInt()}% negli ultimi giorni: puoi spingere.", Mood.GOOD)
+            if (r != null && r >= 70) out += Insight("all-good", InsightKind.ALERT, "Recupero alto", "Recupero medio ${r.roundToInt()}% negli ultimi giorni: puoi spingere.", Mood.GOOD)
+        }
+        if (out.isEmpty()) {
+            val recent = i.points.between(i.today.minusDays(6), i.today).count { it.recovery != null || (it.asleepMin ?: 0) > 0 }
+            if (recent < 3) out += Insight("insufficient", InsightKind.ALERT, "Dati insufficienti", "Dati insufficienti per un riepilogo affidabile: negli ultimi 7 giorni ho solo $recent giorni con recupero o sonno.", Mood.NEUTRAL)
         }
         return out
+    }
+
+    /** Variazione rispetto alla tua baseline su più segnali insieme (o su uno solo da 3 giorni). Informativa, non una diagnosi. */
+    fun baselineShift(i: InsightInput): Insight? {
+        val series = HashMap<BaselineSignal, Map<LocalDate, Double>>()
+        series[BaselineSignal.HRV] = i.points.mapNotNull { p -> p.hrv?.let { p.date to it } }.toMap()
+        series[BaselineSignal.RHR] = i.points.mapNotNull { p -> p.rhr?.let { p.date to it } }.toMap()
+        series[BaselineSignal.SLEEP] = i.points.mapNotNull { p -> p.asleepMin?.takeIf { it > 0 }?.let { p.date to it.toDouble() } }.toMap()
+        i.extraSignals.forEach { (s, m) -> series[s] = m }
+        val r = BaselineAnomaly.detect(series, i.today)
+        if (!r.alert) return null
+        val what = r.flagged.keys.joinToString(", ") { it.label }
+        return Insight("baseline-shift", InsightKind.ALERT, "Variazione rispetto alla tua baseline",
+            "Negli ultimi giorni si discostano molto dal tuo solito (mediana di 28 giorni): $what. Controlla che il dato sia giusto e come ti senti; non è una diagnosi." +
+                (if (r.preliminary) " Baseline ancora preliminare." else "") +
+                (if (r.missing.isNotEmpty()) " Non disponibili: ${r.missing.joinToString(", ") { it.label }}." else ""),
+            Mood.NEUTRAL)
     }
 
     private fun load(i: InsightInput): Insight? {
@@ -197,6 +221,9 @@ object Insights {
         return if (abs(d) >= minDiff) Triple(yes.average(), no.average(), d) else null
     }
 
+    /** Frase con l'effetto standardizzato e il suo intervallo, o niente se il campione non basta. */
+    private fun effectSuffix(pairs: List<Pair<Boolean, Double>>): String = EffectSize.fromPairs(pairs)?.let { " " + it.text() } ?: ""
+
     fun correlations(i: InsightInput): List<Insight> {
         val out = ArrayList<Insight>()
         val byDate = i.points.associateBy { it.date }
@@ -213,7 +240,7 @@ object Insights {
             }
             compare(pairs, 5, 20.0)?.let { (hi, lo, d) ->
                 out += Insight("corr-caffeine", InsightKind.CORRELATION, "Caffeina e sonno",
-                    "Dopo i giorni con più caffeina (da $median mg) dormi in media ${hm(hi)}, contro ${hm(lo)}: ${if (d < 0) "${abs(d).roundToInt()} min in meno" else "${d.roundToInt()} min in più"}.", if (d < 0) Mood.WARN else Mood.NEUTRAL)
+                    "Dopo i giorni con più caffeina (da $median mg) dormi in media ${hm(hi)}, contro ${hm(lo)}: ${if (d < 0) "${abs(d).roundToInt()} min in meno" else "${d.roundToInt()} min in più"}." + effectSuffix(pairs), if (d < 0) Mood.WARN else Mood.NEUTRAL)
             }
         }
 
@@ -225,9 +252,9 @@ object Insights {
             val y = p.date.minusDays(1)
             if (y !in workDays) null else (y in lateDays) to m.toDouble()
         }
-        compare(late, 4, 20.0)?.let { (l, e, d) ->
+        compare(late, 5, 20.0)?.let { (l, e, d) ->
             out += Insight("corr-late", InsightKind.CORRELATION, "Allenamento serale e sonno",
-                "Dopo un allenamento dalle 20 in poi dormi ${hm(l)}, contro ${hm(e)} dopo uno più presto (${if (d < 0) "−" else "+"}${abs(d).roundToInt()} min).", if (d < 0) Mood.WARN else Mood.GOOD)
+                "Dopo un allenamento dalle 20 in poi dormi ${hm(l)}, contro ${hm(e)} dopo uno più presto (${if (d < 0) "−" else "+"}${abs(d).roundToInt()} min)." + effectSuffix(late), if (d < 0) Mood.WARN else Mood.GOOD)
         }
 
         // Giornata intensa → recupero del giorno dopo
@@ -236,9 +263,9 @@ object Insights {
             val y = byDate[p.date.minusDays(1)] ?: return@mapNotNull null
             if (y.strain <= 0) null else (y.strain >= 14.0) to r.toDouble()
         }
-        compare(hard, 4, 8.0)?.let { (h, e, d) ->
+        compare(hard, 5, 8.0)?.let { (h, e, d) ->
             out += Insight("corr-hard", InsightKind.CORRELATION, "Giornate intense e recupero",
-                "Dopo una giornata con sforzo da 14 in su il recupero è ${h.roundToInt()}%, contro ${e.roundToInt()}% dopo giornate più leggere.", if (d < 0) Mood.NEUTRAL else Mood.GOOD)
+                "Dopo una giornata con sforzo da 14 in su il recupero è ${h.roundToInt()}%, contro ${e.roundToInt()}% dopo giornate più leggere." + effectSuffix(hard), if (d < 0) Mood.NEUTRAL else Mood.GOOD)
         }
         return out
     }
