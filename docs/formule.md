@@ -22,6 +22,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 10 | Insight: ogni correlazione mostra l'effetto standardizzato g di Hedges con intervallo bootstrap e la frase «non dimostra la causa»; minimo 5 giorni per gruppo (prima 4 in due casi). Nuovo avviso informativo «Variazione rispetto alla tua baseline» (solo se due gruppi di segnali diversi sono fuori dal solito, o uno per 3 giorni). «Tutto bene» rinominato «Recupero alto»; senza dati «Dati insufficienti» | testo degli insight; nessuna notifica |
 | 14 dic 2026 | 11 | Azioni del Coach (sempre con conferma) per le novità: `FEEDBACK_RISPOSTA`, `CALIBRAZIONE_CATEGORIE`, `CALIBRAZIONE_AZZERA`, oltre a `FEEDBACK_SALTA`; controllo privacy e backup (sotto) | nessun calcolo |
 | 14 dic 2026 | 12 | Fitbit Air: HRV solo notturna da sonni di almeno 3 ore (niente HRV di giorno, niente valori ripetuti, giorno senza HRV fuori dalla baseline, messaggio «HRV: dati non ancora sufficienti»); temperatura cutanea solo come scostamento; riletti ogni giorno gli ultimi 7 giorni; extra calorie dall'orologio spento di base (l'obiettivo include la media degli allenamenti) | Recupero dei giorni senza sonno lungo o con HRV solo di giorno; baseline HRV; obiettivi calorici |
+| 14 dic 2026 | 13a | DOMS fuori dai calcoli (solo informazione), categoria GIORNATA tolta, tre colonne sensori nello storico | Sforzo di giornata e Recupero muscolare non usano più il dolore segnalato; lo sforzo di giornata somma i carichi già calibrati per categoria |
 
 ## Dati disponibili
 
@@ -32,7 +33,6 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | Hevy | Esercizi, serie, ripetizioni, carichi, muscolo principale e secondari | |
 | Utente | Cibo, acqua, caffeina, peso, voti, tipi di allenamento, muscoli, malanni, recuperi, obiettivi | |
 | Calendario Google | Eventi e allenamenti pianificati | |
-| 14 dic 2026 | 13a | DOMS fuori dai calcoli (solo informazione), categoria GIORNATA tolta, tre colonne sensori nello storico | Sforzo di giornata e Recupero muscolare non usano più il dolore segnalato; lo sforzo di giornata somma i carichi già calibrati per categoria |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
