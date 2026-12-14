@@ -95,9 +95,9 @@ class CalibrationEngineTest {
         assertEquals(8, s.strain.getValue(CalibrationCategory.PESI).sampleCount)
         assertEquals(0, s.strain.getValue(CalibrationCategory.CARDIO).sampleCount)
         assertEquals(1.0, s.strainFactor(CalibrationCategory.CARDIO), 0.0)
-        assertEquals(8, s.strain.getValue(CalibrationCategory.GIORNATA).sampleCount)
-        assertTrue(s.dayStrainFactor > 1.0)
+        assertEquals(8, s.totalVotes)
         assertEquals(0, s.recoveryShift)
+        assertFalse(CalibrationCategory.all.contains("GIORNATA"))
     }
 
     @Test fun resetExcludesOlderVotes() {
@@ -106,7 +106,25 @@ class CalibrationEngineTest {
         assertEquals(0, s.strain.getValue(CalibrationCategory.PESI).sampleCount)
         assertEquals(1.0, s.strainFactor(CalibrationCategory.PESI), 0.0)
         // l'azzeramento di una categoria non tocca le altre
-        assertEquals(8, s.strain.getValue(CalibrationCategory.GIORNATA).sampleCount)
+        assertEquals(0, s.totalVotes)
+    }
+
+    @Test fun dayStrainIsTheSumOfCalibratedLoads() {
+        // un solo allenamento e niente altro: lo sforzo del giorno coincide con quello dell'allenamento calibrato
+        val w = StrainSpace.workout(10.0, 1.2)
+        assertEquals(w, StrainSpace.day(10.0, listOf(10.0 to 1.2)), 1e-9)
+        // fattore 1: nessun cambiamento
+        assertEquals(12.0, StrainSpace.day(12.0, listOf(8.0 to 1.0, 5.0 to 1.0)), 1e-9)
+        // il carico fuori dagli allenamenti non si scala
+        val noWorkouts = StrainSpace.day(6.0, emptyList())
+        assertEquals(6.0, noWorkouts, 1e-9)
+        // due allenamenti con fattori diversi + giornata normale
+        val trimp = StrainSpace.trimpOf(14.0)
+        val free = trimp - StrainSpace.trimpOf(8.0) - StrainSpace.trimpOf(5.0)
+        val expected = StrainSpace.strainOf(free + StrainSpace.trimpOf(8.0) * 1.25 + StrainSpace.trimpOf(5.0) * 0.8)
+        assertEquals(expected, StrainSpace.day(14.0, listOf(8.0 to 1.25, 5.0 to 0.8)), 1e-9)
+        // restano nei limiti della scala
+        assertTrue(StrainSpace.day(20.9, listOf(20.9 to 1.25)) <= 21.0)
     }
 
     @Test fun categoryFromTypeSourceAndTitle() {

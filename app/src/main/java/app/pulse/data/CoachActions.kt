@@ -184,7 +184,7 @@ object CoachActions {
         ),
         ActionSpec(
             "CALIBRAZIONE_AZZERA", "Azzera una categoria della calibrazione", "Azzera",
-            listOf(ActionField("categoria", "Categoria (PESI, CARDIO, ALTRO, GIORNATA, RECUPERO)", numeric = false)), onlyPresent = true, destructive = true,
+            listOf(ActionField("categoria", "Categoria (PESI, CARDIO, ALTRO, RECUPERO)", numeric = false)), onlyPresent = true, destructive = true,
             summary = { f -> "I voti già dati a «${f["categoria"] ?: "?"}» smettono di contare (restano salvati)" },
             doneText = "Categoria azzerata ✓",
         ),

@@ -15,18 +15,15 @@ object CalibrationCategory {
     const val CARDIO = "CARDIO"
     const val ALTRO = "ALTRO"
 
-    /** Correzione dello sforzo della giornata (tutti i voti agli allenamenti insieme). */
-    const val GIORNATA = "GIORNATA"
     const val RECUPERO = "RECUPERO"
 
-    val strainCategories = listOf(PESI, CARDIO, ALTRO, GIORNATA)
+    val strainCategories = listOf(PESI, CARDIO, ALTRO)
     val all = strainCategories + RECUPERO
 
     fun label(c: String) = when (c) {
         PESI -> "Pesi"
         CARDIO -> "Cardio"
         ALTRO -> "Altri sport"
-        GIORNATA -> "Sforzo della giornata"
         RECUPERO -> "Recupero"
         else -> c
     }
@@ -111,9 +108,8 @@ data class CalEstimate(
 
 data class CalibrationV2State(val strain: Map<String, CalEstimate>, val recovery: CalEstimate) {
     fun strainFactor(category: String): Double = strain[category]?.applied ?: 1.0
-    val dayStrainFactor: Double get() = strainFactor(CalibrationCategory.GIORNATA)
     val recoveryShift: Int get() = recovery.applied.roundToInt().coerceIn(-10, 10)
-    val totalVotes: Int get() = strain[CalibrationCategory.GIORNATA]?.sampleCount ?: 0
+    val totalVotes: Int get() = strain.values.sumOf { it.sampleCount }
 }
 
 /**
@@ -185,15 +181,40 @@ object CalibrationEngine {
         workouts: List<Pair<String, CalVote>>, mornings: List<CalVote>, nowMs: Long, resets: Map<String, Long> = emptyMap(),
     ): CalibrationV2State {
         fun alive(category: String, v: CalVote) = v.timeMs > (resets[category] ?: 0L)
-        val byCategory = CalibrationCategory.strainCategories.filter { it != CalibrationCategory.GIORNATA }.associateWith { c ->
+        val byCategory = CalibrationCategory.strainCategories.associateWith { c ->
             strain(c, workouts.filter { it.first == c }.map { it.second }.filter { alive(c, it) }, nowMs)
         }
-        val day = strain(CalibrationCategory.GIORNATA, workouts.map { it.second }.filter { alive(CalibrationCategory.GIORNATA, it) }, nowMs)
         val rec = recovery(mornings.filter { alive(CalibrationCategory.RECUPERO, it) }, nowMs)
-        return CalibrationV2State(byCategory + (CalibrationCategory.GIORNATA to day), rec)
+        return CalibrationV2State(byCategory, rec)
     }
 
     /** Voto del mattino come campione: il tempo è l'inizio della giornata. */
     fun morningVote(date: String, rating: Int, standardRecovery: Int, zone: ZoneId = ZoneId.systemDefault()): CalVote =
         CalVote(date, LocalDate.parse(date).atStartOfDay(zone).toInstant().toEpochMilli(), standardRecovery.toDouble(), rating)
+}
+
+/**
+ * Lo sforzo è una curva saturante del carico (TRIMP): `sforzo = 21 × (1 − exp(−TRIMP/200))`. Le correzioni per categoria
+ * si applicano al carico, non al numero già saturato: così la somma degli allenamenti torna con il totale del giorno.
+ */
+object StrainSpace {
+    const val SCALE = 200.0
+    private const val MAX_STRAIN = 20.99
+
+    fun trimpOf(strain: Double): Double = -SCALE * ln(1 - strain.coerceIn(0.0, MAX_STRAIN) / 21.0)
+    fun strainOf(trimp: Double): Double = 21.0 * (1 - exp(-max(0.0, trimp) / SCALE))
+
+    /** Sforzo di un allenamento con il fattore della sua categoria applicato al carico. */
+    fun workout(standard: Double, factor: Double): Double = strainOf(trimpOf(standard) * factor)
+
+    /**
+     * Sforzo del giorno: il carico fuori dagli allenamenti (giornata normale) non si scala; quello di ogni allenamento si
+     * scala col fattore della sua categoria. [workouts]: sforzo standard e fattore di ciascuno.
+     */
+    fun day(standardDay: Double, workouts: List<Pair<Double, Double>>): Double {
+        val dayLoad = trimpOf(standardDay)
+        val inWorkouts = workouts.sumOf { trimpOf(it.first) }
+        val free = max(0.0, dayLoad - inWorkouts)
+        return strainOf(free + workouts.sumOf { trimpOf(it.first) * it.second })
+    }
 }

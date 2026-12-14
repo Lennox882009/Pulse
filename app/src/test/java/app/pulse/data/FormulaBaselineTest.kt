@@ -253,36 +253,19 @@ class DomsTest {
         org.junit.Assert.assertEquals(2, FeedbackQueue.visible(items, null, 50).size)
     }
 
-    private fun answers(vararg s: Int, muscle: String = "chest") = s.mapIndexed { i, v -> DomsAnswer(muscle, "w$i", v, now - i * 24 * h) }
-
-    @org.junit.Test fun fewerThanFiveAnswersChangeNothing() {
-        org.junit.Assert.assertEquals(1.0, DomsCalibration.forMuscle("chest", answers(5, 5, 5, 5), now).factor, 0.0)
-        org.junit.Assert.assertTrue(DomsCalibration.factors(answers(5, 5, 5, 5), now).isEmpty())
+    @org.junit.Test fun domsIsOnlyInformation() {
+        val a = listOf(
+            DomsAnswer("chest", "w1", 4, now - 30 * h), DomsAnswer("chest", "w2", 2, now - 2 * h),
+            DomsAnswer("calves", "w3", 3, now - 20 * 24 * h),
+        )
+        org.junit.Assert.assertEquals(2, DomsInfo.latest(a, "chest", now)!!.soreness)
+        org.junit.Assert.assertNull(DomsInfo.latest(a, "calves", now)) // troppo vecchia
+        org.junit.Assert.assertEquals(listOf("chest"), DomsInfo.recent(a, now).map { it.muscle })
+        org.junit.Assert.assertEquals("Dolore segnalato: 2/5", DomsInfo.label(DomsInfo.latest(a, "chest", now)!!))
     }
 
-    @org.junit.Test fun highSorenessLengthensAndLowShortensWithinTwentyPercent() {
-        val up = DomsCalibration.forMuscle("chest", answers(4, 4, 5, 3, 4, 4, 5, 4, 4, 4, 5, 4), now).factor
-        val down = DomsCalibration.forMuscle("chest", answers(0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0), now).factor
-        org.junit.Assert.assertEquals(1.2, up, 0.001)
-        org.junit.Assert.assertEquals(1 / 1.2, down, 0.001)
-        org.junit.Assert.assertEquals(1.0, DomsCalibration.forMuscle("chest", answers(2, 2, 2, 2, 2, 2), now).factor, 1e-9)
-    }
-
-    @org.junit.Test fun rampAndMuscleIsolation() {
-        val sameDay = (0 until 6).map { DomsAnswer("chest", "w$it", 5, now) }
-        // 6 risposte effettive: rampa (6-4)/8 = 0,25 -> 1,2^0,25
-        org.junit.Assert.assertEquals(Math.pow(1.2, 0.25), DomsCalibration.forMuscle("chest", sameDay, now).factor, 1e-9)
-        val mixed = sameDay + (0 until 6).map { DomsAnswer("calves", "c$it", 0, now) }
-        val f = DomsCalibration.factors(mixed, now)
-        org.junit.Assert.assertTrue(f.getValue("chest") > 1.0)
-        org.junit.Assert.assertTrue(f.getValue("calves") < 1.0)
-    }
-
-    @org.junit.Test fun hFactorLengthensRecoveryAndNoLoadIsDeclared() {
+    @org.junit.Test fun noLoadIsDeclared() {
         val l = MuscleLoad(now - 30 * h, now - 29 * h, "Petto", mapOf("chest" to 6.0))
-        val base = MuscleRecovery.compute(listOf(l), now, null).states.getValue("chest").fatigue
-        val slower = MuscleRecovery.compute(listOf(l), now, null, hFactors = mapOf("chest" to 1.2)).states.getValue("chest").fatigue
-        org.junit.Assert.assertTrue(slower > base)
         org.junit.Assert.assertFalse(MuscleRecovery.compute(emptyList(), now, null).hasLoads)
         org.junit.Assert.assertTrue(MuscleRecovery.compute(listOf(l), now, null).hasLoads)
     }

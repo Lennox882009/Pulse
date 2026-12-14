@@ -72,6 +72,10 @@ data class DayMetrics(
     /** Valori con la scala standard, prima della calibrazione personale. */
     val standardStrain: Double = strain,
     val standardRecovery: Int? = recovery,
+    /** Segnali secondari del giorno (nulli se il dispositivo non li esporta). Temperatura: scostamento in °C dalla tua norma. */
+    val respiratoryRate: Double? = null,
+    val skinTempDelta: Double? = null,
+    val spo2: Double? = null,
 )
 
 /** Obiettivo di sforzo del giorno sulla scala 0-21, in base al recupero. Intervalli di partenza da calibrare. */

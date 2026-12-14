@@ -32,6 +32,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | Hevy | Esercizi, serie, ripetizioni, carichi, muscolo principale e secondari | |
 | Utente | Cibo, acqua, caffeina, peso, voti, tipi di allenamento, muscoli, malanni, recuperi, obiettivi | |
 | Calendario Google | Eventi e allenamenti pianificati | |
+| 14 dic 2026 | 13a | DOMS fuori dai calcoli (solo informazione), categoria GIORNATA tolta, tre colonne sensori nello storico | Sforzo di giornata e Recupero muscolare non usano più il dolore segnalato; lo sforzo di giornata somma i carichi già calibrati per categoria |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -249,3 +250,11 @@ Ogni funzione nuova ha un'azione nell'interfaccia e una del Coach; il Coach prop
 - **Calorie.** Il fabbisogno osservato (passo 9) usa solo peso e diario, mai le calorie dell'orologio. L'extra giornaliero per l'allenamento che si basa su quelle calorie è **spento di base**: l'obiettivo include la media degli allenamenti (300 kcal a seduta / 7). Si può riaccendere in Impostazioni → Obiettivi; in quel caso la media si toglie dalla base (passo 9).
 - **Temperatura cutanea** solo come scostamento dalla norma personale (intervallo plausibile −5…+5 °C); SpO2, respirazione e temperatura sono tre segnali indipendenti e opzionali: se mancano, quel segnale non partecipa e non c'è nessun errore né falso allarme. Oggi non sono ancora salvati nello storico (vedi `docs/da-fare.md`).
 - **Sincronizzazione.** Solo Health Connect. Una volta al giorno, all'apertura, si rileggono almeno gli ultimi 7 giorni (il Fitbit Air tiene 7 giorni di dati dettagliati). La diagnostica in Impostazioni elenca già permessi e record ricevuti per battito, HRV, frequenza a riposo, sonno, SpO2, respirazione e temperatura cutanea.
+
+
+## Passo 13a: DOMS, GIORNATA, sensori
+
+- **DOMS solo informazione.** Il dolore segnalato (1-5) non entra in nessun calcolo (né nel fattore H del Recupero muscolare né in altro): la schermata del muscolo mostra «Dolore segnalato: n/5» per 7 giorni, con la dicitura «solo informativo». Il Coach lo riceve come riepilogo, solo se il consenso Salute è attivo. Le domande DOMS restano e si salvano.
+- **GIORNATA tolta.** Le categorie calibrate sono PESI, CARDIO, ALTRO, RECUPERO. Sforzo di giornata = 21 (1 - exp(-(TRIMP libero + somma f_c * TRIMP_k) / 200)): il carico libero (quello non spiegato dagli allenamenti) non è scalato; ogni allenamento k è scalato dal fattore della sua categoria.
+- **Segnali secondari.** Respirazione (media), scostamento della temperatura cutanea (media, -5...+5 °C) e SpO2 (media, 80-100 %) si salvano nello storico giornaliero (colonne nulle nella stessa migrazione 10 -> 11) e alimentano `BaselineAnomaly`; se Health Connect non li ha o manca il permesso la colonna resta nulla, senza errori. Nessuno entra in Recupero o Sforzo.
+- **Diagnostica.** Impostazioni -> Diagnostica elenca anche i record degli ultimi 7 giorni per tipo (battito, frequenza a riposo, HRV, sonno, respirazione, temperatura, SpO2, allenamenti).

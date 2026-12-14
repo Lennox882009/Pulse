@@ -76,6 +76,14 @@ class HealthRepository(private val context: Context) {
             client.permissionController.getGrantedPermissions()
     }.getOrDefault(false)
 
+    /** Segnali secondari di un intervallo: respirazione, scostamento della temperatura cutanea, SpO2. Nulli se non esportati o senza permesso. */
+    private suspend fun secondarySignals(start: Instant, end: Instant): Triple<Double?, Double?, Double?> {
+        val resp = runCatching { readAll<RespiratoryRateRecord>(start, end).map { it.rate }.filter { it in 6.0..40.0 } }.getOrDefault(emptyList())
+        val temp = runCatching { readAll<SkinTemperatureRecord>(start, end).flatMap { r -> r.deltas.map { it.delta.inCelsius } }.filter { it in -5.0..5.0 } }.getOrDefault(emptyList())
+        val spo2 = runCatching { readAll<OxygenSaturationRecord>(start, end).map { it.percentage.value }.filter { it in 80.0..100.0 } }.getOrDefault(emptyList())
+        return Triple(resp.takeIf { it.isNotEmpty() }?.average(), temp.takeIf { it.isNotEmpty() }?.average(), spo2.takeIf { it.isNotEmpty() }?.average())
+    }
+
     private suspend inline fun <reified T : Record> readAll(start: Instant, end: Instant): List<T> {
         val out = mutableListOf<T>()
         try {
@@ -351,7 +359,9 @@ class HealthRepository(private val context: Context) {
             null
         }
 
+        val sec = secondarySignals(startToday, now)
         return DayMetrics(
+            respiratoryRate = sec.first, skinTempDelta = sec.second, spo2 = sec.third,
             sleep = sleep,
             sleepHistory = history,
             hrv = hrv,
@@ -443,7 +453,9 @@ class HealthRepository(private val context: Context) {
             } else {
                 null
             }
+            val sec = secondarySignals(dayStart, dayEnd)
             out += day to DayMetrics(
+                respiratoryRate = sec.first, skinTempDelta = sec.second, spo2 = sec.third,
                 sleep = sleep,
                 sleepHistory = emptyList(),
                 hrv = hrv,
@@ -521,6 +533,19 @@ class HealthRepository(private val context: Context) {
         probe("Velocità", HealthPermission.getReadPermission(SpeedRecord::class), { readAll<SpeedRecord>(start1, end) }) { it.endTime }
         probe("Massa grassa", HealthPermission.getReadPermission(BodyFatRecord::class), { readAll<BodyFatRecord>(start30, end) }) { it.time }
         probe("Massa magra", HealthPermission.getReadPermission(LeanBodyMassRecord::class), { readAll<LeanBodyMassRecord>(start30, end) }) { it.time }
+        lines += "Ultimi 7 giorni (record letti):"
+        val start7 = end.minus(Duration.ofDays(7))
+        suspend fun count(name: String, read: suspend () -> Int) {
+            lines += "  $name: " + (runCatching { read().toString() }.getOrElse { "errore ${it.javaClass.simpleName}" })
+        }
+        count("Battito") { readAll<HeartRateRecord>(start7, end).sumOf { it.samples.size } }
+        count("Frequenza a riposo") { readAll<RestingHeartRateRecord>(start7, end).size }
+        count("HRV (RMSSD)") { readAll<HeartRateVariabilityRmssdRecord>(start7, end).size }
+        count("Sonno") { readAll<SleepSessionRecord>(start7, end).size }
+        count("Frequenza respiratoria") { readAll<RespiratoryRateRecord>(start7, end).size }
+        count("Temperatura cutanea") { readAll<SkinTemperatureRecord>(start7, end).size }
+        count("Saturazione di ossigeno") { readAll<OxygenSaturationRecord>(start7, end).size }
+        count("Allenamenti") { readAll<ExerciseSessionRecord>(start7, end).size }
         return lines.joinToString("\n")
     }
 }
