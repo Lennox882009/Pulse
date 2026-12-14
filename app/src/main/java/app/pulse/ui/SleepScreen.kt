@@ -123,10 +123,12 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
+                        if (p.standardOnly) app.pulse.data.SleepPlanner.STANDARD_NOTE else
                         if (p.debtMin == 0) "Nessun debito di sonno negli ultimi ${p.nights} giorni con dati."
                         else "Debito di sonno: ${app.pulse.data.SleepPlanner.debtText(p.debtMin)} rispetto all'obiettivo negli ultimi ${p.nights} giorni con dati.",
                         color = if (p.debtMin >= 120) C.warn else C.dim, fontSize = 13.sp,
                     )
+                    Text(app.pulse.data.SleepPlanner.PLAN_NOTE, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             val target = (vm.prefs.sleepTargetH * 60).toInt()

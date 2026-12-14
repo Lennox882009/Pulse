@@ -871,7 +871,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun sleepPlan(): SleepPlan? {
         val target = (prefs.sleepTargetH * 60).toInt()
         val (debt, nights) = SleepPlanner.debt(sleepMinutes(), LocalDate.now(), target)
-        if (nights == 0) return null
         val wake = metrics?.sleep?.end?.atZone(java.time.ZoneId.systemDefault())?.toLocalTime()?.let { it.hour * 60 + it.minute }
         return SleepPlanner.plan(debt, nights, target, wake, tomorrowFirstEventMin)
     }
@@ -943,7 +942,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun syncFeedback() {
         viewModelScope.launch {
             runCatching {
-                feedbackRepo.sync(metrics?.workouts.orEmpty(), workoutRatings.map { it.workoutId }.toSet(), morningRatings.map { it.date }.toSet())
+                feedbackRepo.sync(
+                    metrics?.workouts.orEmpty(), workoutRatings.map { it.workoutId }.toSet(), morningRatings.map { it.date }.toSet(),
+                    sleepEnd = metrics?.sleep?.end, sleepAsleepMin = metrics?.sleep?.asleepMin, sleepScore = metrics?.sleep?.score,
+                )
                 feedbackBudget = feedbackRepo.budgetToday()
             }
         }
@@ -957,11 +959,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).firstOrNull { it.id == item.sourceId }
                 ?: run { error = "Non trovo l'allenamento di questa domanda."; return false }
         } else null
-        if (item.kind == app.pulse.data.FeedbackKind.MORNING && item.sourceId != LocalDate.now().toString()) return false
+        if ((item.kind == app.pulse.data.FeedbackKind.MORNING || item.kind == app.pulse.data.FeedbackKind.SLEEP) && item.sourceId != LocalDate.now().toString()) return false
         viewModelScope.launch {
             runCatching {
                 feedbackRepo.answered(id, "{\"rating\":$rating}")
-                if (workout != null) rateWorkout(workout, rating, note) else rateMorning(rating, note)
+                if (item.kind == app.pulse.data.FeedbackKind.SLEEP) Unit
+                else if (workout != null) rateWorkout(workout, rating, note) else rateMorning(rating, note)
                 feedbackBudget = feedbackRepo.budgetToday()
             }.onFailure { error = "Impossibile salvare la risposta." }
         }
@@ -1956,7 +1959,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pend.forEach { appendLine("- Allenamento senza muscoli noti: \"${it.title}\" (id ${it.id}): chiedi all'utente quali muscoli ha affaticato e proponi [[MUSCOLI_ALLENAMENTO {\"id\":\"${it.id}\",\"gruppi\":\"Gambe, Spalle\"}]] (gruppi: ${MuscleRecovery.groups.keys.joinToString(", ")}).") }
                 appendLine()
             }
-            sleepPlan()?.let { p -> appendLine("SONNO: debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
+            sleepPlan()?.let { p -> appendLine("SONNO: " + (if (p.standardOnly) "nessuna notte registrata negli ultimi 7 giorni, piano standard senza compensazione; " else "debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; ") + "stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
             appendLine("ALLENAMENTI DAL CALENDARIO: Pulse registra da solo gli eventi del calendario con una parola chiave nel titolo (palestra, basket, corsa…) quando finiscono e avvisa con Annulla. Per accendere/spegnere o cambiare le parole: [[CALENDARIO_ALLENAMENTI {\"auto\":\"si\",\"parole\":\"palestra, basket, corsa\"}]]. La pagina Calendario si apre dall'icona in alto a sinistra.")
             if (!coachSeesHealth) {
                 appendLine("MALANNI: l'utente ha scelto di non condividere con te i dati di salute. Non chiederli e non farne ipotesi.")

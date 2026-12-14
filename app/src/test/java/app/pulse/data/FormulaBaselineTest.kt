@@ -185,3 +185,37 @@ class EstimateInfoTest {
         assertEquals("nessun segnale disponibile", EstimateInfo.sources(false, false, false))
     }
 }
+
+class SleepFeedbackTest {
+    private val zone = java.time.ZoneId.of("Europe/Rome")
+    private val today = java.time.LocalDate.of(2026, 12, 14)
+    private fun at(h: Int) = today.atTime(h, 0).atZone(zone).toInstant()
+
+    @org.junit.Test fun askedOnlyAfterANightEndedToday() {
+        val q = FeedbackQueue.planSleep(today, at(6), 420, 85, at(8).toEpochMilli(), zone)
+        org.junit.Assert.assertNotNull(q)
+        org.junit.Assert.assertEquals("sleep:2026-12-14", q!!.dedupeKey)
+        org.junit.Assert.assertEquals(FeedbackKind.SLEEP, q.kind)
+        org.junit.Assert.assertEquals(FeedbackQueue.endOfDayMs(today, zone), q.expiresAt)
+        org.junit.Assert.assertTrue(q.contextJson.contains("\"asleepMin\":420"))
+    }
+
+    @org.junit.Test fun notAskedWithoutFreshSleepOrBeforeFive() {
+        org.junit.Assert.assertNull(FeedbackQueue.planSleep(today, null, 420, 85, at(8).toEpochMilli(), zone))
+        org.junit.Assert.assertNull(FeedbackQueue.planSleep(today, at(6).minusSeconds(86_400), 420, 85, at(8).toEpochMilli(), zone))
+        org.junit.Assert.assertNull(FeedbackQueue.planSleep(today, at(4), 420, 85, at(4).plusSeconds(600).toEpochMilli(), zone))
+        org.junit.Assert.assertNull(FeedbackQueue.planSleep(today, at(6), 0, 85, at(8).toEpochMilli(), zone))
+    }
+
+    @org.junit.Test fun noNightsMeansStandardPlan() {
+        val p = SleepPlanner.plan(0, 0, 480, null, null)
+        org.junit.Assert.assertTrue(p.standardOnly)
+        org.junit.Assert.assertEquals(0, p.extraMin)
+        org.junit.Assert.assertFalse(SleepPlanner.plan(60, 3, 480, null, null).standardOnly)
+    }
+
+    @org.junit.Test fun extraRoundsDown() {
+        // debito 119 min: 119/4 = 29 -> 25 minuti, mai 30
+        org.junit.Assert.assertEquals(25, SleepPlanner.plan(119, 5, 480, null, null).extraMin)
+    }
+}
