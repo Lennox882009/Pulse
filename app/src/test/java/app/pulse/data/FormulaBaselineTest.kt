@@ -269,8 +269,9 @@ class DomsTest {
     }
 
     @org.junit.Test fun rampAndMuscleIsolation() {
-        val five = DomsCalibration.forMuscle("chest", answers(5, 5, 5, 5, 5), now).factor
-        org.junit.Assert.assertTrue(five > 1.0 && five < 1.1)
+        val sameDay = (0 until 6).map { DomsAnswer("chest", "w$it", 5, now) }
+        // 6 risposte effettive: rampa (6-4)/8 = 0,25 -> 1,2^0,25
+        org.junit.Assert.assertEquals(Math.pow(1.2, 0.25), DomsCalibration.forMuscle("chest", sameDay, now).factor, 1e-9)
         val mixed = answers(5, 5, 5, 5, 5, muscle = "chest") + answers(0, 0, 0, 0, 0, muscle = "calves")
         val f = DomsCalibration.factors(mixed, now)
         org.junit.Assert.assertTrue(f.getValue("chest") > 1.0)
