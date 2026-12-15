@@ -92,7 +92,10 @@ dependencies {
 
 ksp {
     // Room scrive lo schema del database qui: un test lo confronta con le migrazioni scritte a mano.
-    arg("room.schemaLocation", "$projectDir/schemas")
+    // Nelle build release l'esportazione resta spenta: leggere lo schema già scritto dalla build debug
+    // faceva fallire KSP (AbstractMethodError di kotlinx.serialization) e nessuna release usciva più.
+    val releaseBuild = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+    if (!releaseBuild) arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {

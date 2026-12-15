@@ -46,6 +46,11 @@ jobs:
           echo "PULSE_VERSION_NAME=$version" >> "$GITHUB_ENV"
           echo "PULSE_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
+      - name: Check release compile (KSP)
+        # La release si compila dopo i test debug, che hanno già scritto lo schema: qui si prova lo stesso ordine.
+        if: ${{ ! startsWith(github.ref, 'refs/tags/v') }}
+        run: gradle :app:kspReleaseKotlin --no-daemon --stacktrace
+
       - name: Build debug APK
         if: ${{ ! startsWith(github.ref, 'refs/tags/v') }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
