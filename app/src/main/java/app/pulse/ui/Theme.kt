@@ -179,10 +179,10 @@ object C {
     /** Bordo sottile delle card piene. */
     val line get() = palette.text.copy(alpha = if (palette.isLight) 0.08f else 0.07f)
 
-    fun recoveryColor(r: Int): Color = when {
-        r >= 67 -> recovery
-        r >= 34 -> warn
-        else -> bad
+    fun recoveryColor(r: Int): Color = when (app.pulse.data.PulseThresholds.band(r)) {
+        app.pulse.data.RecoveryBand.GOOD -> recovery
+        app.pulse.data.RecoveryBand.FAIR -> warn
+        app.pulse.data.RecoveryBand.LOW -> bad
     }
 }
 

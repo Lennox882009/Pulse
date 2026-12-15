@@ -327,7 +327,7 @@ object Notifier {
         val prefs = Prefs(context)
         val level = prefs.coachIntensity
         if (!prefs.notifyNudge || level < CoachStyle.NUDGE_FROM || !canNotify(context) || quiet(prefs)) return
-        if (recovery != null && recovery < 34) return
+        if (app.pulse.data.PulseThresholds.isLow(recovery)) return
         val zone = java.time.ZoneId.systemDefault()
         val today = LocalDate.now()
         if (workouts.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == today }) return

@@ -98,12 +98,14 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         }
                     }
                 }
+                val recInfo = app.pulse.data.EstimateInfo.recovery(
+                    m.recovery, m.recoveryCalibrationDays, vm.calibration.morningCount.toDouble(),
+                    m.hrv != null, m.rhr != null, m.sleep != null,
+                )
                 if (m.recoveryCalibrationDays in 1..6) {
-                    Text(
-                        "Recupero in calibrazione: ${m.recoveryCalibrationDays}/7 giorni con dati personali.",
-                        color = C.dim,
-                        fontSize = 12.sp,
-                    )
+                    Text(recInfo.displayMessage, color = C.dim, fontSize = 12.sp)
+                } else if (m.recovery != null && recInfo.sufficiency == app.pulse.data.Sufficiency.STANDARD) {
+                    Text(recInfo.displayMessage, color = C.dim, fontSize = 12.sp)
                 } else if (m.recovery == null) {
                     Text(
                         "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo.",
@@ -172,8 +174,8 @@ private fun Hero(m: DayMetrics, onClick: () -> Unit) {
             Text(
                 when {
                     calibrating || rec == null -> "Servono ancora dati."
-                    rec >= 67 -> "Puoi spingere oggi."
-                    rec >= 34 -> "Vai con equilibrio."
+                    app.pulse.data.PulseThresholds.band(rec) == app.pulse.data.RecoveryBand.GOOD -> "Puoi spingere oggi."
+                    app.pulse.data.PulseThresholds.band(rec) == app.pulse.data.RecoveryBand.FAIR -> "Vai con equilibrio."
                     else -> "Oggi punta a recuperare."
                 },
                 color = C.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp,
