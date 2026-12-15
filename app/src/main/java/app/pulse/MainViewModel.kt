@@ -27,6 +27,7 @@ import app.pulse.data.HevyStats
 import app.pulse.data.BodyReport
 import app.pulse.data.MuscleLoad
 import app.pulse.data.MuscleRecovery
+import kotlin.math.roundToInt
 import app.pulse.data.HevyTemplate
 import app.pulse.data.HevyWorkout
 import app.pulse.data.Attachment
@@ -876,6 +877,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return SleepPlanner.plan(debt, nights, target, wake, tomorrowFirstEventMin)
     }
 
+    /** Giorni di diario completi, tendenza del peso e fabbisogno osservato (solo in prova). */
+    fun tdeeEstimate(): app.pulse.data.TdeeEstimate =
+        app.pulse.data.NutritionTrend.estimate(food, weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() }, LocalDate.now())
+
     /** Obiettivi di cibo di oggi: quelli di base, più un extra se ti sei allenato (se l'opzione è attiva). */
     fun dayGoals(): DayGoals {
         @Suppress("UNUSED_VARIABLE") val rev = settingsRev
@@ -885,7 +890,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.id.startsWith(HevyRepository.PREFIX) || it.type == androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING ||
                 it.type == androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING
         }
-        return GoalAdjust.compute(prefs.kcalGoal, prefs.proteinGoal, prefs.carbsGoal, prefs.fatGoal, ws.sumOf { it.kcal ?: 0 }, strength, prefs.adaptiveGoals)
+        return GoalAdjust.compute(prefs.kcalGoal, prefs.proteinGoal, prefs.carbsGoal, prefs.fatGoal, ws.sumOf { it.kcal ?: 0 }, strength, prefs.adaptiveGoals, prefs.baseSessionKcal)
     }
 
     /** Consiglio per oggi: cosa conviene fare in base a recupero, sonno e muscoli riposati. */
@@ -1863,6 +1868,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.bedtimeMinute = bedMin
         prefs.wakeMinute = wakeMin
         prefs.kcalGoal = result.kcal
+        prefs.baseSessionKcal = if (result.includesSessions) app.pulse.data.GoalCalc.sessionKcal(input).roundToInt() else 0
         prefs.proteinGoal = result.protein
         prefs.carbsGoal = result.carbs
         prefs.fatGoal = result.fat
@@ -2058,6 +2064,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (usesCalibrationV2) calibrationV2.let { v ->
                 appendLine("- Calibrazione per categoria attiva: " + v.strain.values.joinToString("; ") { e -> app.pulse.data.CalibrationCategory.label(e.category) + " " + (if (e.active) "×${"%.2f".format(e.applied)}" else "standard (${e.sampleCount} voti)") } + "; recupero ${v.recoveryShift}.")
+            }
+            tdeeEstimate().let { t ->
+                appendLine("- Peso e diario (ultimi 28 giorni): " + (t.weightTrend.kgPerWeek?.let { "tendenza ${"%.2f".format(java.util.Locale.ITALY, it)} kg a settimana su ${t.weightTrend.weighIns} pesate" } ?: "pesate non ancora sufficienti (${t.weightTrend.weighIns}/${app.pulse.data.NutritionTrend.MIN_WEIGH_INS})") + "; " + t.message(prefs.kcalGoal))
             }
             val dg = dayGoals()
             appendLine("- Obiettivi: sonno ${prefs.sleepTargetH} h, proteine ${prefs.proteinGoal} g, carboidrati ${prefs.carbsGoal} g, grassi ${prefs.fatGoal} g (di base; gli obiettivi di cibo salgono nei giorni di allenamento, opzione ${if (prefs.adaptiveGoals) "attiva" else "spenta"})")
@@ -2544,7 +2553,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "PESO" -> d("kg")?.let { if (it in 20.0..400.0) { setWeight(it); true } else false } ?: false
             "OBIETTIVI" -> {
                 text("adattivi")?.lowercase()?.let { prefs.adaptiveGoals = it == "si" || it == "sì" || it == "true" }
-                i("kcal")?.takeIf { it > 0 }?.let { prefs.kcalGoal = it }
+                i("kcal")?.takeIf { it > 0 }?.let { prefs.kcalGoal = it; prefs.baseSessionKcal = 0 }
                 i("proteine")?.takeIf { it > 0 }?.let { prefs.proteinGoal = it }
                 i("carboidrati")?.takeIf { it > 0 }?.let { prefs.carbsGoal = it }
                 i("grassi")?.takeIf { it > 0 }?.let { prefs.fatGoal = it }

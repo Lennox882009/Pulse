@@ -15,7 +15,12 @@ object GoalAdjust {
      * Agli obiettivi di base si aggiunge il 60 % delle calorie bruciate allenandosi (al massimo 600 kcal, a 10 a 10),
      * in gran parte carboidrati; nei giorni di pesi le proteine salgono di 15 g.
      */
-    fun compute(kcal: Int, protein: Int, carbs: Int, fat: Int, workoutKcal: Int, strength: Boolean, enabled: Boolean): DayGoals {
+    fun compute(kcal: Int, protein: Int, carbs: Int, fat: Int, workoutKcal: Int, strength: Boolean, enabled: Boolean, baseSessionKcal: Int = 0): DayGoals {
+        // Se la base già contiene la media degli allenamenti, con l'extra giornaliero si toglie (altrimenti si conterebbe due volte).
+        if (enabled && baseSessionKcal > 0) {
+            val g = compute(kcal - baseSessionKcal, protein, carbs - (baseSessionKcal / 4.0).roundToInt(), fat, workoutKcal, strength, true)
+            return g.copy(note = (g.note?.let { "$it " } ?: "") + "La base di ${kcal - baseSessionKcal} kcal non include gli allenamenti: si aggiungono solo nei giorni in cui ti alleni.")
+        }
         if (!enabled || (workoutKcal < MIN_WORKOUT_KCAL && !strength)) return DayGoals(kcal, protein, carbs, fat, 0, null)
         val bonus = if (workoutKcal >= MIN_WORKOUT_KCAL) ((workoutKcal * SHARE / 10).roundToInt() * 10).coerceAtMost(MAX_BONUS) else 0
         val extraProtein = (if (strength) STRENGTH_PROTEIN_G else 0) + (bonus * 0.15 / 4).roundToInt()

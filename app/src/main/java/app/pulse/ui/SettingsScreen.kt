@@ -299,7 +299,7 @@ private fun GoalsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text("NUTRIZIONE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {
-            GoalRow("Calorie", kcal, "kcal", num) { kcal = it.filter(Char::isDigit).take(5); kcal.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.kcalGoal = v; saved() } }
+            GoalRow("Calorie", kcal, "kcal", num) { kcal = it.filter(Char::isDigit).take(5); kcal.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.kcalGoal = v; p.baseSessionKcal = 0; saved() } }
             CategoryDivider()
             GoalRow("Proteine", prot, "g", num) { prot = it.filter(Char::isDigit).take(4); prot.toIntOrNull()?.takeIf { v -> v > 0 }?.let { v -> p.proteinGoal = v; saved() } }
             CategoryDivider()
@@ -309,6 +309,17 @@ private fun GoalsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             CategoryDivider()
             var adaptive by remember { mutableStateOf(p.adaptiveGoals) }
             NotifSwitchRow("Seguono l'allenamento", "Nei giorni in cui ti alleni calorie, carboidrati e proteine salgono (60 % delle calorie bruciate, +15 g di proteine con i pesi)", adaptive) { adaptive = it; p.adaptiveGoals = it; saved() }
+            CategoryDivider()
+            val t = remember(vm.food, vm.weights) { vm.tdeeEstimate() }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Peso e diario", color = C.text, fontSize = 14.sp)
+                Text(
+                    (t.weightTrend.kgPerWeek?.let { "Tendenza del peso: ${"%+.2f".format(java.util.Locale.ITALY, it)} kg a settimana (${t.weightTrend.weighIns} pesate in 28 giorni" + (if (t.weightTrend.outliers > 0) ", ${t.weightTrend.outliers} pesate anomale escluse" else "") + "). "
+                    } ?: "Tendenza del peso: servono almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_INS} pesate in 28 giorni, su almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_DAYS} giorni diversi (ora ${t.weightTrend.weighIns}). ") + t.message(p.kcalGoal),
+                    color = C.dim, fontSize = 12.sp,
+                )
+                Text("Un giorno di diario è completo con voci a colazione (prima delle 11), pranzo e cena (dalle 17). Se non scrivi, non conto zero calorie.", color = C.dim, fontSize = 11.sp)
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text("SALUTE", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))

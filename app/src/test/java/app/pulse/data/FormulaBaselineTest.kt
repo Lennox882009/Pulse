@@ -287,3 +287,81 @@ class DomsTest {
         org.junit.Assert.assertTrue(MuscleRecovery.compute(listOf(l), now, null).hasLoads)
     }
 }
+
+class NutritionTrendTest {
+    private val today = java.time.LocalDate.of(2026, 12, 14)
+    private val zone = java.time.ZoneId.of("Europe/Rome")
+
+    private fun weights(n: Int, perWeek: Double, step: Int = 1) =
+        (0 until n).map { i -> today.minusDays((n - 1 - i) * step.toLong()) to 80.0 + perWeek / 7.0 * (i * step) }
+
+    @org.junit.Test fun olsRecoversSlope() {
+        val t = NutritionTrend.weightTrend(weights(20, -0.35), today)
+        org.junit.Assert.assertEquals(-0.35, t.kgPerWeek!!, 1e-9)
+        org.junit.Assert.assertEquals(0, t.outliers)
+    }
+
+    @org.junit.Test fun notEnoughWeighInsGivesNoTrend() {
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(13, -0.35), today).kgPerWeek)
+        // 14 pesate ma su meno di 10 giorni distinti (duplicati nello stesso giorno contano una volta)
+        val dup = (0 until 14).map { today.minusDays((it / 2).toLong()) to 80.0 }
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(dup, today).kgPerWeek)
+        // fuori dai 28 giorni non conta
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(20, -0.35, step = 3), today).kgPerWeek)
+    }
+
+    @org.junit.Test fun outlierIsExcludedAndDeclared() {
+        val w = weights(20, 0.0).toMutableList()
+        w[10] = w[10].first to 90.0
+        val t = NutritionTrend.weightTrend(w, today)
+        org.junit.Assert.assertEquals(1, t.outliers)
+        org.junit.Assert.assertEquals(0.0, t.kgPerWeek!!, 1e-9)
+    }
+
+    private fun day(d: java.time.LocalDate, id: Long, kcalPerMeal: Int) = listOf(8, 13, 20).mapIndexed { i, h ->
+        FoodEntry(id * 10 + i, "x", kcalPerMeal, 0, 0, 0, d.atTime(h, 0).atZone(zone).toInstant().toEpochMilli())
+    }
+
+    @org.junit.Test fun incompleteDaysAreNotCountedAndMessageIsExact() {
+        val food = (0 until 10).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) } +
+            FoodEntry(999, "x", 3000, 0, 0, 0, today.minusDays(12).atTime(13, 0).atZone(zone).toInstant().toEpochMilli())
+        val e = NutritionTrend.estimate(food, weights(20, 0.0), today, zone)
+        org.junit.Assert.assertEquals(10, e.completeDays)
+        org.junit.Assert.assertNull(e.observedKcal)
+        org.junit.Assert.assertEquals("Dati diario non ancora sufficienti (10/21 giorni completi) — obiettivo standard", e.message(2500))
+    }
+
+    @org.junit.Test fun observedTdeeSubtractsWeightChange() {
+        val food = (0 until 25).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) } // 2100 kcal al giorno
+        val steady = NutritionTrend.estimate(food, weights(20, 0.0), today, zone)
+        org.junit.Assert.assertEquals(2100, steady.observedKcal)
+        // sto perdendo 0,5 kg/settimana mangiando 2100 -> fabbisogno ~ 2100 + 550 = 2650
+        val losing = NutritionTrend.estimate(food, weights(20, -0.5), today, zone)
+        org.junit.Assert.assertEquals(2650, losing.observedKcal)
+    }
+}
+
+class DoubleCountingTest {
+    private val input = SetupInput("male", 30, 180, 80f, "maintain", 80f, "normal", "mid", 3, 8f)
+
+    @org.junit.Test fun setupWithoutSessionsIsLowerByTheAverage() {
+        val with = GoalCalc.compute(input, includeSessions = true)
+        val without = GoalCalc.compute(input, includeSessions = false)
+        org.junit.Assert.assertEquals(2532, with.tdee)
+        org.junit.Assert.assertEquals(2403, without.tdee) // 1780 x 1,35 = 2403
+        org.junit.Assert.assertTrue(with.includesSessions)
+        org.junit.Assert.assertFalse(without.includesSessions)
+    }
+
+    @org.junit.Test fun bonusDoesNotAddOnTopOfTheAverage() {
+        // base 2530 con 129 kcal di media allenamenti dentro, giorno con 500 kcal bruciate: bonus 300
+        val g = GoalAdjust.compute(2530, 130, 345, 70, 500, false, true, baseSessionKcal = 129)
+        org.junit.Assert.assertEquals(2530 - 129 + 300, g.kcal)
+        org.junit.Assert.assertEquals(345 - 32 + (300 * 0.65 / 4).let { Math.round(it).toInt() }, g.carbs)
+        // giorno di riposo: la base scende della media
+        org.junit.Assert.assertEquals(2530 - 129, GoalAdjust.compute(2530, 130, 345, 70, 0, false, true, 129).kcal)
+        // opzione spenta o base senza media: nessun cambiamento
+        org.junit.Assert.assertEquals(2530, GoalAdjust.compute(2530, 130, 345, 70, 0, false, false, 129).kcal)
+        org.junit.Assert.assertEquals(2530, GoalAdjust.compute(2530, 130, 345, 70, 0, false, true, 0).kcal)
+    }
+}
