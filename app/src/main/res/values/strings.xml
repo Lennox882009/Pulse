@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">Pulse</string>
     <string name="widget_description">Recupero, sforzo e sonno di oggi</string>
+    <string name="widget_calendar_description">Prossimi impegni dai calendari scelti, con il tasto Live</string>
+    <string name="widget_food_description">Calorie e macro di oggi, foto del piatto e tasto Live</string>
+    <string name="widget_overview_description">Recupero, sforzo, sonno, cibo e allenamenti di oggi</string>
+    <string name="widget_giant_description">Tutto insieme: cerchi, cibo, allenamenti e impegni</string>
 </resources>

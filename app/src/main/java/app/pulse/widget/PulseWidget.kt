@@ -62,6 +62,7 @@ class PulseWidget : GlanceAppWidget() {
                     style = TextStyle(color = ColorProvider(Color(0xFF9A9AAB)), fontSize = 11.sp),
                     modifier = GlanceModifier.padding(top = 8.dp),
                 )
+                LiveButton(context, compact = true, modifier = GlanceModifier.padding(top = 8.dp))
             }
         }
     }

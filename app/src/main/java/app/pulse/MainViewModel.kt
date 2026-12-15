@@ -372,6 +372,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** Calendari mostrati nei widget; null o vuoto = nessuno. */
+    fun setWidgetCalendars(ids: Set<Long>?) {
+        prefs.widgetCalendarIds = ids
+        settingsRev++
+        viewModelScope.launch { app.pulse.widget.PulseWidgets.updateAll(getApplication<Application>()) }
+    }
+
+    /** Il widget ha chiesto di aprire subito la voce (Live) o la foto del piatto; l'interfaccia le esegue una volta sola. */
+    var widgetLiveRequest by mutableStateOf(false)
+    var widgetDishRequest by mutableStateOf(false)
+
     fun hasCalendarWritePermission(): Boolean = calendarRepository.hasWritePermission()
 
     fun setCalendarWrite(id: Long) {
@@ -808,7 +819,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshCalendar()
             loading = false
             if (status == HcStatus.READY) {
-                runCatching { PulseWidget().updateAll(getApplication<Application>()) }
+                app.pulse.widget.PulseWidgets.updateAll(getApplication<Application>())
                 startHistoryImport()
             }
         }
@@ -1588,6 +1599,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 error = "Impossibile salvare il pasto."
                 return@launch
             }
+            app.pulse.widget.PulseWidgets.updateAll(getApplication<Application>())
             hcWrite(app.pulse.data.HcKind.FOOD, prefs.hcWriteFood) { writeFood(e) }
         }
     }
@@ -1596,6 +1608,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 food = store.remove(id)
+                app.pulse.widget.PulseWidgets.updateAll(getApplication<Application>())
             } catch (_: Exception) {
                 error = "Impossibile eliminare il pasto."
             }
@@ -2202,6 +2215,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("""Gli eventi con "[evento di Pulse, id N]" li puoi spostare o eliminare, sempre con una card: [[EVENTO_MODIFICA {"id":N,"data":"2026-12-11","ora":"19:00","minuti":60,"titolo":"Basket"}]] (solo i campi da cambiare), [[EVENTO_ELIMINA {"id":N,"titolo":"Basket"}]]. Gli altri eventi non li tocchi.""")
                 appendLine("""Formati: [[FORMATO_ALLENAMENTO {"nome":"Basket","parole":"basket, partita","minuti":90,"promemoria":30,"colore":"arancione"}]] (azione "elimina" per toglierlo; colori: ${app.pulse.data.WorkoutFormats.palette.joinToString(", ") { it.first }}, oppure "nessuno"). Scelta del calendario: [[CALENDARIO_SCRITTURA {"scrivi":"Personale"}]].""")
                 appendLine("""Per cambiare quali calendari leggi: [[CALENDARI {"leggi":"Personale, Lavoro"}]] (nomi, oppure "tutti").""")
+                appendLine("""Per scegliere i calendari mostrati nei widget della schermata Home: [[CALENDARI_WIDGET {"mostra":"Personale"}]] (nomi, "tutti" oppure "nessuno"); sono indipendenti da quelli che leggi tu.""")
             }
         }
     }
@@ -2616,6 +2630,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (a != null && pending.size < ImageUtil.MAX_PHOTOS) pending.add(a) else if (a == null) failed++
             }
             if (failed > 0) error = "Non sono riuscito a leggere " + (if (failed == 1) "una foto." else "$failed foto.")
+        }
+    }
+
+    /** Foto di un piatto dal widget: va al Coach con la richiesta di stimare; il pasto entra nel diario solo con la tua conferma sulla card. */
+    fun sendDishPhoto(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val a = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageUtil.prepare(ctx, uri) }
+            if (a == null) {
+                error = "Non sono riuscito a leggere la foto."
+                return@launch
+            }
+            if (pending.size < ImageUtil.MAX_PHOTOS) pending.add(a)
+            send("Stima kcal e macro di questo piatto e proponi la card PASTO da confermare.")
         }
     }
 
@@ -3074,6 +3102,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         false
                     } else {
                         setCalendarRead(ids)
+                        true
+                    }
+                }
+            }
+            "CALENDARI_WIDGET" -> {
+                val v = text("mostra")?.lowercase()
+                if (v == null) false
+                else if (v == "nessuno") {
+                    setWidgetCalendars(emptySet())
+                    true
+                } else {
+                    val names = v.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    val all = kotlinx.coroutines.runBlocking { deviceCalendars() }
+                    val ids = if (v == "tutti") all.map { it.id }.toSet()
+                    else all.filter { c -> names.any { n -> c.name.lowercase().contains(n) } }.map { it.id }.toSet()
+                    if (ids.isEmpty()) {
+                        error = "Non trovo quei calendari."
+                        false
+                    } else {
+                        setWidgetCalendars(ids)
                         true
                     }
                 }

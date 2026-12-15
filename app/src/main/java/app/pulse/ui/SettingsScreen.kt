@@ -583,6 +583,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
                 }
             }
             Text("Se non ne spunti nessuno, il Coach non vede il calendario.", color = C.dim, fontSize = 12.sp)
+            WidgetCalendarSection(vm, cals)
             CalendarWriteSection(vm, onRequestCalendarPermission)
             CalendarAutoSection(vm)
         } else if (on && vm.hasCalendarPermission()) {

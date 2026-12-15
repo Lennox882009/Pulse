@@ -122,7 +122,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
         }
 
-        runCatching { PulseWidget().updateAll(applicationContext) }
+        app.pulse.widget.PulseWidgets.updateAll(applicationContext)
         runCatching { app.pulse.notif.CalendarAuto.run(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkKinds(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkWorkouts(applicationContext, metrics.workouts) }

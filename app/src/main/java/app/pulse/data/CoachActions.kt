@@ -366,6 +366,13 @@ object CoachActions {
             doneText = "Calendari aggiornati ✓",
         ),
         ActionSpec(
+            "CALENDARI_WIDGET", "Calendari nei widget", "Applica",
+            listOf(ActionField("mostra", "Calendari (nomi separati da virgola, \"tutti\" oppure \"nessuno\")", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Widget, mostra: ${f["mostra"] ?: "?"}" },
+            doneText = "Calendari dei widget aggiornati ✓",
+        ),
+        ActionSpec(
             "CALENDARIO_SCRITTURA", "Calendario dove scrivere", "Applica",
             listOf(ActionField("scrivi", "Calendario (nome, oppure \"nessuno\")", numeric = false)),
             onlyPresent = true,
