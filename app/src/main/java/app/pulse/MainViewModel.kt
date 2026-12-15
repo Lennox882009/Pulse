@@ -244,6 +244,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             morningRatings.mapNotNull { r -> r.recovery?.let { MorningSample(it, r.rating) } },
         )
 
+    /** Calibrazione v2 per categoria, calcolata sempre dai voti attivi. Si applica solo se [Prefs.calibrationV2Active]. */
+    val calibrationV2: app.pulse.data.CalibrationV2State
+        get() {
+            @Suppress("UNUSED_VARIABLE") val rev = settingsRev
+            val known = (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).associateBy { it.id }
+            val workouts = workoutRatings.map { r ->
+                val w = known[r.workoutId]
+                app.pulse.data.WorkoutCategory.of(w?.type ?: 0, r.title, w?.source.orEmpty()) to
+                    app.pulse.data.CalVote(r.workoutId, r.time, r.strain, r.rating)
+            }
+            val mornings = morningRatings.mapNotNull { r ->
+                r.recovery?.let { app.pulse.data.CalibrationEngine.morningVote(r.date, r.rating, it) }
+            }
+            return app.pulse.data.CalibrationEngine.compute(workouts, mornings, System.currentTimeMillis(), prefs.calibrationResets)
+        }
+
+    /** Azzera una categoria della calibrazione v2: i voti precedenti smettono di contare, ma restano salvati. */
+    fun resetCalibrationCategory(category: String) {
+        prefs.calibrationResets = prefs.calibrationResets + (category to System.currentTimeMillis())
+        settingsRev++
+    }
+
     init {
         viewModelScope.launch {
             healthHistoryStore.observeDay(LocalDate.now(ZoneId.systemDefault())).collect { cached ->

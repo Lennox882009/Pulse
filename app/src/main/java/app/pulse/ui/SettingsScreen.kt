@@ -474,6 +474,7 @@ private fun ColumnScope.CalibrationContent(vm: MainViewModel) {
         color = C.dim,
         fontSize = 12.sp,
     )
+    LearnedSection(vm)
     var confirmReset by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { confirmReset = true }, enabled = cal.workoutCount + cal.morningCount > 0) { Text("Azzera calibrazione", color = C.text) }
     if (confirmReset) {
@@ -487,6 +488,37 @@ private fun ColumnScope.CalibrationContent(vm: MainViewModel) {
         )
     }
 
+}
+
+/** «Cosa ho imparato»: per ogni categoria quanti voti contano, cosa correggerebbe il motore v2 e se è già attivo. */
+@Composable
+private fun ColumnScope.LearnedSection(vm: MainViewModel) {
+    @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
+    val v2 = vm.calibrationV2
+    val active = vm.prefs.calibrationV2Active
+    Text("Cosa ho imparato dai tuoi voti", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+    Text(
+        if (active) "La calibrazione per categoria è attiva: correzioni piccole, solo da 5 voti effettivi; con «Azzera» si torna alla scala standard."
+        else "In prova: il nuovo calcolo per categoria è solo mostrato qui e non cambia i valori. Sotto 5 voti effettivi non fa nessuna correzione.",
+        color = C.dim, fontSize = 12.sp,
+    )
+    val all = v2.strain.values.toList() + v2.recovery
+    all.forEach { e ->
+        val first = e.category == app.pulse.data.CalibrationCategory.RECUPERO
+        val text = when {
+            e.sampleCount == 0 -> "nessun voto"
+            !e.active -> "${e.sampleCount} voti · effettivi ${"%.1f".format(e.effectiveVotes)}/5 · valore standard"
+            first -> "${e.sampleCount} voti · effettivi ${"%.1f".format(e.effectiveVotes)} · ${if (e.applied >= 0) "+" else ""}${"%.1f".format(e.applied)} punti (±${"%.1f".format(e.posteriorSd)})"
+            else -> "${e.sampleCount} voti · effettivi ${"%.1f".format(e.effectiveVotes)} · sforzo ×${"%.2f".format(e.applied)}"
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(app.pulse.data.CalibrationCategory.label(e.category), color = C.text, fontSize = 14.sp)
+                Text(text, color = C.dim, fontSize = 12.sp)
+            }
+            androidx.compose.material3.TextButton(onClick = { vm.resetCalibrationCategory(e.category) }, enabled = e.sampleCount > 0) { Text("Azzera", color = C.warn) }
+        }
+    }
 }
 
 @Composable
