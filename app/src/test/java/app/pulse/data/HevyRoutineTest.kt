@@ -41,4 +41,24 @@ class HevyRoutineTest {
         assertEquals("1", ex.getJSONObject(0).getString("exercise_template_id"))
         assertTrue(ex.getJSONObject(0).isNull("superset_id"))
     }
+
+    @Test fun catalogListsExactNamesByMuscleAndSkipsDuration() {
+        val c = listOf(
+            HevyTemplate("1", "Lateral Raise (Dumbbell)", "weight_reps", "shoulders", emptyList(), "dumbbell"),
+            HevyTemplate("2", "Bench Press (Barbell)", "weight_reps", "chest", emptyList(), "barbell"),
+            HevyTemplate("3", "Plank", "duration", "abdominals", emptyList(), "none"),
+        )
+        val text = HevyRoutine.catalog(c) { it.uppercase() }
+        assertTrue(text.contains("CHEST: Bench Press (Barbell)"))
+        assertTrue(text.contains("SHOULDERS: Lateral Raise (Dumbbell)"))
+        assertTrue(!text.contains("Plank"))
+    }
+
+    @Test fun suggestsTheClosestNames() {
+        val c = listOf(t("1", "Seated Lateral Raise (Dumbbell)"), t("2", "Lateral Raise (Cable)"), t("3", "Bench Press (Barbell)"))
+        val s = HevyRoutine.suggest("Lateral Raise Dumbbell", c)
+        assertEquals("Seated Lateral Raise (Dumbbell)", s.first())
+        assertTrue("Bench Press (Barbell)" !in s)
+        assertTrue(HevyRoutine.suggest("Pallof Twist", c).isEmpty())
+    }
 }

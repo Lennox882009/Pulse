@@ -2072,6 +2072,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (top.isNotEmpty()) appendLine("1RM stimati migliori degli esercizi usati di recente: " + top.joinToString("; "))
                 appendLine("Per sincronizzare subito Hevy usa [[HEVY_SINCRONIZZA {}]] (card di conferma).")
                 val names = HevyStats.histories(hevyWorkouts).take(30).joinToString("; ") { it.title }
+                val catalog = HevyRoutine.catalog(hevyTemplates.values) { Hevy.muscleName(it) }
+                if (catalog.isNotBlank()) appendLine("ESERCIZI DI HEVY (nomi esatti, per muscolo principale; per una routine copia il nome identico da questo elenco, senza tradurlo):\n$catalog")
                 appendLine("Scheda del giorno: puoi creare una routine in Hevy con [[ROUTINE_HEVY {\"titolo\":\"Gambe e glutei\",\"esercizi\":\"Squat 4x8 @ 60 kg; Stacco rumeno 3x10 @ 50 kg; Leg press 3x12\"}]] (formato \"Nome serie×ripetizioni @ kg\", separati da punto e virgola; usa i nomi esatti di Hevy, ad esempio questi usati di recente: $names). Scegli i muscoli pronti dalla sezione CORPO e proponi 4-6 esercizi con pesi ragionevoli dai massimali.")
                 appendLine()
             }

@@ -35,6 +35,21 @@ object HevyRoutine {
         return ok.filter { t -> val w = words(t.title).toSet(); q.all { it in w } }.minByOrNull { it.title.length }
     }
 
+    /** I nomi di Hevy che somigliano di più a [name] (parole in comune), per dire cosa si intendeva. */
+    fun suggest(name: String, templates: Collection<HevyTemplate>, n: Int = 3): List<String> {
+        val q = words(name).toSet(); if (q.isEmpty()) return emptyList()
+        return templates.filter { usable(it) }
+            .map { t -> t to words(t.title).toSet().count { it in q } }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<HevyTemplate, Int>> { it.second }.thenBy { it.first.title.length })
+            .take(n).map { it.first.title }
+    }
+
+    /** L'elenco completo degli esercizi di Hevy a ripetizioni, per muscolo principale, da dare al Coach: ogni nome va copiato uguale. */
+    fun catalog(templates: Collection<HevyTemplate>, muscleName: (String) -> String): String =
+        templates.filter { usable(it) }.groupBy { it.primary }.entries.sortedBy { muscleName(it.key) }
+            .joinToString("\n") { (m, list) -> "  " + muscleName(m) + ": " + list.map { it.title }.sorted().joinToString("; ") }
+
     fun body(title: String, notes: String, items: List<Pair<PlannedExercise, HevyTemplate>>): JSONObject {
         val ex = JSONArray()
         items.forEach { (p, t) ->
