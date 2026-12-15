@@ -177,3 +177,30 @@ fun CalendarAutoSection(vm: MainViewModel) {
     )
     Text("Lascia vuoto per usare l'elenco di base qui sopra.", color = C.dim, fontSize = 12.sp)
 }
+
+/** Calendari mostrati nei widget della schermata Home: scelti a parte, nessuno finché non li spunti. */
+@Composable
+fun WidgetCalendarSection(vm: MainViewModel, cals: List<DeviceCalendar>) {
+    var chosen by remember(cals) { mutableStateOf(vm.prefs.widgetCalendarIds.orEmpty()) }
+    SectionTitle("Calendari nei widget")
+    Text(
+        "I widget della schermata Home mostrano solo i calendari che spunti qui. Sono indipendenti da quelli che legge il Coach.",
+        color = C.dim, fontSize = 12.sp,
+    )
+    cals.groupBy { it.account }.forEach { (account, list) ->
+        Text(account.ifBlank { "Sul telefono" }, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        list.forEach { c ->
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    chosen = if (c.id in chosen) chosen - c.id else chosen + c.id
+                    vm.setWidgetCalendars(chosen)
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Checkbox(checked = c.id in chosen, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
+                Box(Modifier.size(10.dp).clip(CircleShape).background(Color(c.color)))
+                Text(c.name, color = C.text, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp))
+            }
+        }
+    }
+}

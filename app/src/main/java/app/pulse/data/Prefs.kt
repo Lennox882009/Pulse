@@ -90,6 +90,11 @@ class Prefs(context: Context) {
         get() = sp.getString("calendarReadIds", null)?.let { s -> s.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet() }
         set(v) = sp.edit().apply { if (v == null) remove("calendarReadIds") else putString("calendarReadIds", v.joinToString(",")) }.apply()
 
+    /** Calendari mostrati nei widget (id); vuoto o assente = nessuno finché non li scegli. */
+    var widgetCalendarIds: Set<Long>?
+        get() = sp.getString("widgetCalendarIds", null)?.let { s -> s.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet() }
+        set(v) = sp.edit().apply { if (v == null) remove("widgetCalendarIds") else putString("widgetCalendarIds", v.joinToString(",")) }.apply()
+
     /** Calendario dove il Coach può creare eventi; -1 = nessuno. */
     var calendarWriteId: Long
         get() = sp.getLong("calendarWriteId", -1L)

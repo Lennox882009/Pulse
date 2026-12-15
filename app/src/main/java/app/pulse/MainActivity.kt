@@ -83,6 +83,10 @@ class MainActivity : ComponentActivity() {
 
         /** Le notifiche di recupero aprono la sezione Recupero. */
         const val EXTRA_OPEN_RECOVERY = "open_recovery"
+
+        /** I widget aprono Pulse già nella conversazione vocale (Live) o con la fotocamera per un piatto. */
+        const val EXTRA_START_LIVE = "start_live"
+        const val EXTRA_DISH_PHOTO = "dish_photo"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -91,6 +95,8 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false)) vm.openInsights = true
         if (intent.getBooleanExtra(EXTRA_OPEN_HEALTH, false)) vm.healthRequest = 1
         if (intent.getBooleanExtra(EXTRA_OPEN_RECOVERY, false)) vm.healthRequest = 2
+        if (intent.getBooleanExtra(EXTRA_START_LIVE, false)) vm.widgetLiveRequest = true
+        if (intent.getBooleanExtra(EXTRA_DISH_PHOTO, false)) vm.widgetDishRequest = true
     }
 
     private val vm: MainViewModel by viewModels()
@@ -105,6 +111,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_INSIGHTS, false) == true) vm.openInsights = true
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_HEALTH, false) == true) vm.healthRequest = 1
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_RECOVERY, false) == true) vm.healthRequest = 2
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_START_LIVE, false) == true) vm.widgetLiveRequest = true
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_DISH_PHOTO, false) == true) vm.widgetDishRequest = true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -186,6 +194,34 @@ fun PulseApp(
         if (vm.restoreRequest) { vm.restoreRequest = false; backupOpen.launch(arrayOf("application/zip", "application/octet-stream")) }
     }
     val reportContext = androidx.compose.ui.platform.LocalContext.current
+    // Tasti dei widget: Live apre la voce, Foto apre la fotocamera. Il pasto passa sempre dalla card da confermare.
+    val widgetMic = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.startVoice() }
+    androidx.compose.runtime.LaunchedEffect(vm.widgetLiveRequest) {
+        if (!vm.widgetLiveRequest) return@LaunchedEffect
+        vm.widgetLiveRequest = false
+        showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false
+        if (androidx.core.content.ContextCompat.checkSelfPermission(reportContext, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startVoice()
+        else widgetMic.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    var dishUri by androidx.compose.runtime.remember { mutableStateOf<android.net.Uri?>(null) }
+    val dishCamera = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) dishUri?.let { vm.sendDishPhoto(it) }
+    }
+    fun launchDishCamera() {
+        val dir = java.io.File(reportContext.cacheDir, "camera").also { it.mkdirs() }
+        val uri = androidx.core.content.FileProvider.getUriForFile(reportContext, reportContext.packageName + ".fileprovider", java.io.File.createTempFile("foto", ".jpg", dir))
+        dishUri = uri
+        dishCamera.launch(uri)
+    }
+    val dishPermission = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchDishCamera() }
+    androidx.compose.runtime.LaunchedEffect(vm.widgetDishRequest) {
+        if (!vm.widgetDishRequest) return@LaunchedEffect
+        vm.widgetDishRequest = false
+        showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false
+        tab = 4
+        if (androidx.core.content.ContextCompat.checkSelfPermission(reportContext, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchDishCamera()
+        else dishPermission.launch(android.Manifest.permission.CAMERA)
+    }
     androidx.compose.runtime.LaunchedEffect(vm.shareFile) {
         vm.shareFile?.let { uri ->
             vm.shareFile = null
