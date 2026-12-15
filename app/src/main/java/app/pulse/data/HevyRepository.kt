@@ -180,28 +180,30 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
     }
 
     /** Crea in Hevy una routine con gli esercizi indicati; restituisce il motivo se non ci riesce. */
-    suspend fun createRoutine(title: String, notes: String, planned: List<PlannedExercise>): String? {
+    /** Esito della creazione: [error] se non è stata creata; [replaced] i nomi cambiati con quelli di Hevy; [dropped] quelli lasciati fuori. */
+    data class RoutineResult(val error: String?, val replaced: List<Pair<String, String>> = emptyList(), val dropped: List<String> = emptyList())
+
+    suspend fun createRoutine(title: String, notes: String, planned: List<PlannedExercise>): RoutineResult {
         val key = prefs.hevyKey
-        if (key.isBlank()) return "Prima collega Hevy in Impostazioni → Collegamenti."
+        if (key.isBlank()) return RoutineResult("Prima collega Hevy in Impostazioni → Collegamenti.")
         return try {
             var all = templates().values
-            var matched = planned.map { it to HevyRoutine.match(it.name, all) }
+            var matched = planned.map { it to HevyRoutine.resolve(it.name, all) }
             if (matched.any { it.second == null }) {
                 ensureTemplates(key, emptySet(), force = true) // l'elenco completo degli esercizi di Hevy
                 all = templates().values
-                matched = planned.map { it to HevyRoutine.match(it.name, all) }
+                matched = planned.map { it to HevyRoutine.resolve(it.name, all) }
             }
-            val missing = matched.filter { it.second == null }.map { it.first.name }
-            if (missing.isNotEmpty()) {
-                val hints = missing.mapNotNull { m -> HevyRoutine.suggest(m, all).takeIf { it.isNotEmpty() }?.let { "$m: forse ${it.joinToString(" / ")}" } }
-                return "Non trovo in Hevy: ${missing.joinToString(", ")}. Usa i nomi esatti degli esercizi di Hevy." + (if (hints.isNotEmpty()) " " + hints.joinToString(". ") + "." else "")
-            }
-            HevyClient.createRoutine(key, HevyRoutine.body(title, notes, matched.map { it.first to it.second!! }))
-            null
+            val ok = matched.filter { it.second != null }
+            val dropped = matched.filter { it.second == null }.map { it.first.name }
+            if (ok.isEmpty()) return RoutineResult("Non ho trovato in Hevy nessuno degli esercizi: ${dropped.joinToString(", ")}.", dropped = dropped)
+            val replaced = ok.filter { (p, r) -> r!!.score < 1.0 && !p.name.equals(r.template.title, ignoreCase = true) }.map { (p, r) -> p.name to r!!.template.title }
+            HevyClient.createRoutine(key, HevyRoutine.body(title, notes, ok.map { it.first to it.second!!.template }))
+            RoutineResult(null, replaced, dropped)
         } catch (e: HevyException) {
-            e.message ?: "Hevy non ha risposto."
+            RoutineResult(e.message ?: "Hevy non ha risposto.")
         } catch (e: Exception) {
-            "Non sono riuscito a creare la routine: ${e.message}"
+            RoutineResult("Non sono riuscito a creare la routine: ${e.message}")
         }
     }
 
