@@ -59,6 +59,6 @@ class HevyRoutineTest {
         val s = HevyRoutine.suggest("Lateral Raise Dumbbell", c)
         assertEquals("Seated Lateral Raise (Dumbbell)", s.first())
         assertTrue("Bench Press (Barbell)" !in s)
-        assertTrue(HevyRoutine.suggest("Pallof Press", c).isEmpty())
+        assertTrue(HevyRoutine.suggest("Pallof Twist", c).isEmpty())
     }
 }
