@@ -2,7 +2,6 @@ package app.pulse.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -10,6 +9,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
@@ -17,6 +17,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -27,104 +28,112 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.unit.ColorProvider
 
-private val SIZES = setOf(DpSize(110.dp, 110.dp), DpSize(180.dp, 110.dp), DpSize(110.dp, 250.dp), DpSize(250.dp, 250.dp), DpSize(250.dp, 400.dp))
+/**
+ * Misura reale del widget: con SizeMode.Exact i widget si ridisegnano a ogni ridimensionamento e
+ * ogni elemento (cerchi, testi, barre, tasti) cresce con lo spazio, senza lasciare vuoti.
+ */
+private class Metrics(val w: Float, val h: Float, baseW: Float, baseH: Float) {
+    val s = WidgetMath.scale(w, h, baseW, baseH)
+    val pad = s.dp(14)
+    val innerW = w - 28f * s
+    val innerH = h - 28f * s
+    val buttonsH = 40f * s + 8f * s
+}
 
 @Composable
-private fun Shell(context: Context, content: @Composable () -> Unit) {
+private fun Shell(s: Float, content: @Composable () -> Unit) {
     Column(
-        modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(ColorProvider(WC.bg)).cornerRadius(24.dp).padding(14.dp),
+        modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(ColorProvider(WC.bg)).cornerRadius(s.dp(24)).padding(s.dp(14)),
     ) { content() }
 }
 
-/** Tre cerchi Recupero, Sforzo e Sonno più il tasto Live, riga unica. */
 @Composable
-private fun CirclesRow(s: WidgetSnapshot, big: Boolean) {
-    val size = if (big) 72.dp else 60.dp
+private fun Centered(modifier: GlanceModifier, content: @Composable () -> Unit) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) { content() }
+}
+
+/** I tre cerchi Recupero, Sforzo e Sonno: grandi quanto lo spazio permette, con una riga di dettaglio quando il widget è grande. */
+@Composable
+private fun CirclesRow(snap: WidgetSnapshot, ringDp: Float, s: Float, detail: Boolean) {
     Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Ring((s.recovery ?: 0) / 100f, WC.recovery(s.recovery), s.recovery?.let { "$it%" } ?: "--", "Recupero", size)
-        Spacer(GlanceModifier.width(10.dp))
-        Ring(((s.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(s.strain), "Sforzo", size)
-        Spacer(GlanceModifier.width(10.dp))
-        Ring((s.sleep ?: 0) / 100f, WC.sleep, s.sleep?.toString() ?: "--", "Sonno", size)
+        Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) else null)
+        Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
+        Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null)
+        Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
+        Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } else null)
     }
 }
 
+/** Cibo: cerchio delle calorie a sinistra, i tre macro a destra con barre corte (la colonna è mezza larghezza). */
 @Composable
-private fun FoodPanel(s: WidgetSnapshot, withMacros: Boolean) {
-    val f = s.food
-    Column(modifier = GlanceModifier.fillMaxWidth().background(ColorProvider(WC.panel)).cornerRadius(14.dp).padding(10.dp)) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            WText("Cibo", 13, WC.text, bold = true, modifier = GlanceModifier.defaultWeight())
-            WText("${f.kcal}", 13, WC.text, bold = true)
-            WText(" / ${f.kcalGoal} kcal", 12, WC.dim)
-        }
-        androidx.glance.appwidget.LinearProgressIndicator(
-            progress = f.kcalFraction,
-            modifier = GlanceModifier.fillMaxWidth().height(6.dp).padding(top = 0.dp),
-            color = ColorProvider(WC.food), backgroundColor = ColorProvider(WC.track),
+private fun FoodPanel(snap: WidgetSnapshot, ringDp: Float, s: Float, withMacros: Boolean, detail: Boolean) {
+    val f = snap.food
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().background(ColorProvider(WC.panel)).cornerRadius(s.dp(16)).padding(s.dp(10)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ring(
+            f.kcalFraction, WC.food, f.kcal.toString(), "Calorie", ringDp, s,
+            if (detail) (if (f.kcalGoal > f.kcal) "restano ${f.kcalGoal - f.kcal}" else "obiettivo raggiunto") else "di ${f.kcalGoal}",
         )
         if (withMacros) {
-            Spacer(GlanceModifier.height(6.dp))
-            MacroBar("Proteine", f.protein, f.proteinGoal, WC.protein)
-            Spacer(GlanceModifier.height(4.dp))
-            MacroBar("Carboidrati", f.carbs, f.carbsGoal, WC.carbs)
-            Spacer(GlanceModifier.height(4.dp))
-            MacroBar("Grassi", f.fat, f.fatGoal, WC.fat)
-        } else {
-            Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 4.dp)) {
-                WText("P ${f.protein} g", 11, WC.dim, modifier = GlanceModifier.defaultWeight())
-                WText("C ${f.carbs} g", 11, WC.dim, modifier = GlanceModifier.defaultWeight())
-                WText("G ${f.fat} g", 11, WC.dim)
+            Spacer(GlanceModifier.width(s.dp(14)))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                MacroBar("Proteine", f.protein, f.proteinGoal, WC.protein, s)
+                Spacer(GlanceModifier.height(s.dp(8)))
+                MacroBar("Carboidrati", f.carbs, f.carbsGoal, WC.carbs, s)
+                Spacer(GlanceModifier.height(s.dp(8)))
+                MacroBar("Grassi", f.fat, f.fatGoal, WC.fat, s)
             }
         }
     }
 }
 
 @Composable
-private fun WorkoutsBlock(s: WidgetSnapshot, max: Int) {
-    WText("Allenamenti di oggi", 13, WC.text, bold = true)
-    if (s.workouts.isEmpty()) WText("Nessun allenamento ancora", 12, WC.dim)
-    s.workouts.take(max).forEach { WorkoutRow(it) }
-    if (s.workouts.size > max) WText("e altri ${s.workouts.size - max}", 11, WC.dim)
+private fun WorkoutsBlock(snap: WidgetSnapshot, max: Int, s: Float) {
+    WText("Allenamenti di oggi", s.sp(14), WC.text, bold = true)
+    if (snap.workouts.isEmpty()) WText("Nessun allenamento ancora", s.sp(13), WC.dim)
+    snap.workouts.take(max).forEach { WorkoutRow(it, s) }
+    if (snap.workouts.size > max) WText("e altri ${snap.workouts.size - max}", s.sp(12), WC.dim)
 }
 
 @Composable
-private fun EventsBlock(s: WidgetSnapshot, max: Int) {
-    WText("Prossimi impegni", 13, WC.text, bold = true)
-    if (s.events.isEmpty()) CalendarEmpty(s.calendarState)
-    s.events.take(max).forEach { EventRow(it) }
+private fun EventsBlock(snap: WidgetSnapshot, max: Int, s: Float) {
+    WText("Prossimi impegni", s.sp(14), WC.text, bold = true)
+    if (snap.events.isEmpty()) CalendarEmpty(snap.calendarState, s)
+    snap.events.take(max).forEach { EventRow(it, s) }
 }
 
+/** Tasti in fondo, larghi quanto il widget. */
 @Composable
-private fun Buttons(context: Context, photo: Boolean) {
-    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        LiveButton(context)
+private fun Buttons(context: Context, s: Float, photo: Boolean) {
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
+        LiveButton(context, s, GlanceModifier.defaultWeight())
         if (photo) {
-            Spacer(GlanceModifier.width(10.dp))
-            DishButton(context)
+            Spacer(GlanceModifier.width(s.dp(10)))
+            DishButton(context, s, modifier = GlanceModifier.defaultWeight())
         }
     }
 }
 
-/** Righe che entrano in [heightDp]: ogni riga di impegno occupa circa 42 dp. */
-private fun rowsFor(heightDp: Float, reserved: Int, perRow: Int): Int = ((heightDp - reserved) / perRow).toInt().coerceAtLeast(1)
-
 // ---------------------------------------------------------------- calendario
 
 class CalendarWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(SIZES)
+    override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = WidgetData.load(context)
+        val snap = WidgetData.load(context)
         provideContent {
-            Shell(context) {
-                val h = LocalSize.current.height.value
+            val size = LocalSize.current
+            val m = Metrics(size.width.value, size.height.value, 300f, 150f)
+            Shell(m.s) {
                 Row(modifier = GlanceModifier.fillMaxWidth().clickable(WidgetActions.open(context)), verticalAlignment = Alignment.CenterVertically) {
-                    WText("Prossimi impegni", 14, WC.text, bold = true, modifier = GlanceModifier.defaultWeight())
-                    LiveButton(context, compact = true)
+                    WText("Prossimi impegni", m.s.sp(15), WC.text, bold = true, modifier = GlanceModifier.defaultWeight())
+                    LiveButton(context, m.s)
                 }
-                Spacer(GlanceModifier.height(6.dp))
-                if (s.events.isEmpty()) CalendarEmpty(s.calendarState)
-                s.events.take(rowsFor(h, 70, 42)).forEach { EventRow(it) }
+                Spacer(GlanceModifier.height(m.s.dp(6)))
+                if (snap.events.isEmpty()) CalendarEmpty(snap.calendarState, m.s)
+                val rows = WidgetMath.rowsThatFit(m.innerH - m.buttonsH, m.s * 46f).coerceAtMost(WidgetData.MAX_EVENTS)
+                snap.events.take(rows).forEach { EventRow(it, m.s) }
             }
         }
     }
@@ -137,21 +146,20 @@ class CalendarWidgetReceiver : GlanceAppWidgetReceiver() {
 // ---------------------------------------------------------------- cibo
 
 class FoodWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(SIZES)
+    override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = WidgetData.load(context)
+        val snap = WidgetData.load(context)
         provideContent {
-            Shell(context) {
-                val size = LocalSize.current
-                Column(modifier = GlanceModifier.fillMaxWidth().clickable(WidgetActions.open(context))) {
-                    FoodPanel(s, withMacros = size.height.value >= 140f)
+            val size = LocalSize.current
+            val m = Metrics(size.width.value, size.height.value, 300f, 150f)
+            Shell(m.s) {
+                val panelH = m.innerH - m.buttonsH
+                val ring = minOf(m.innerW * 0.36f, panelH * 0.78f).coerceIn(56f, 190f)
+                Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
+                    Centered(GlanceModifier.fillMaxSize()) { FoodPanel(snap, ring, m.s, withMacros = m.w >= 220f, detail = m.h >= 190f) }
                 }
-                Spacer(GlanceModifier.height(8.dp))
-                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    DishButton(context, compact = true)
-                    Spacer(GlanceModifier.width(8.dp))
-                    LiveButton(context, compact = true)
-                }
+                Spacer(GlanceModifier.height(m.s.dp(8)))
+                Buttons(context, m.s, photo = true)
             }
         }
     }
@@ -164,21 +172,25 @@ class FoodWidgetReceiver : GlanceAppWidgetReceiver() {
 // ---------------------------------------------------------------- generale
 
 class OverviewWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(SIZES)
+    override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = WidgetData.load(context)
+        val snap = WidgetData.load(context)
         provideContent {
-            Shell(context) {
-                val h = LocalSize.current.height.value
-                Column(modifier = GlanceModifier.fillMaxWidth().clickable(WidgetActions.open(context))) {
-                    CirclesRow(s, big = false)
-                    Spacer(GlanceModifier.height(8.dp))
-                    FoodPanel(s, withMacros = false)
-                    Spacer(GlanceModifier.height(8.dp))
-                    WorkoutsBlock(s, max = if (h >= 330f) 4 else 2)
+            val size = LocalSize.current
+            val m = Metrics(size.width.value, size.height.value, 300f, 330f)
+            Shell(m.s) {
+                val avail = m.innerH - m.buttonsH
+                val ring = minOf(m.innerW * 0.26f, avail * 0.27f).coerceIn(48f, 160f)
+                val foodRing = minOf(m.innerW * 0.30f, avail * 0.27f).coerceIn(48f, 150f)
+                Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail = m.h >= 420f) }
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = m.h >= 420f) }
+                    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                        WorkoutsBlock(snap, WidgetMath.rowsThatFit(avail * 0.25f - 24f * m.s, 24f * m.s).coerceAtMost(5), m.s)
+                    }
                 }
-                Spacer(GlanceModifier.height(8.dp))
-                Buttons(context, photo = true)
+                Spacer(GlanceModifier.height(m.s.dp(8)))
+                Buttons(context, m.s, photo = true)
             }
         }
     }
@@ -188,27 +200,32 @@ class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
 }
 
-// ---------------------------------------------------------------- gigante
+// ---------------------------------------------------------------- completo
 
 /** Tutti i dati degli altri widget insieme: cerchi, cibo con macro, allenamenti e impegni. */
 class GiantWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(SIZES)
+    override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = WidgetData.load(context)
+        val snap = WidgetData.load(context)
         provideContent {
-            Shell(context) {
-                val h = LocalSize.current.height.value
-                Column(modifier = GlanceModifier.fillMaxWidth().clickable(WidgetActions.open(context))) {
-                    CirclesRow(s, big = true)
-                    Spacer(GlanceModifier.height(10.dp))
-                    FoodPanel(s, withMacros = true)
-                    Spacer(GlanceModifier.height(10.dp))
-                    WorkoutsBlock(s, max = 4)
-                    Spacer(GlanceModifier.height(10.dp))
-                    EventsBlock(s, max = rowsFor(h, 430, 42).coerceAtMost(5))
+            val size = LocalSize.current
+            val m = Metrics(size.width.value, size.height.value, 300f, 560f)
+            Shell(m.s) {
+                val avail = m.innerH - m.buttonsH
+                val ring = minOf(m.innerW * 0.26f, avail * 0.19f).coerceIn(48f, 170f)
+                val foodRing = minOf(m.innerW * 0.30f, avail * 0.19f).coerceIn(48f, 150f)
+                Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail = m.h >= 480f) }
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = m.h >= 480f) }
+                    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                        WorkoutsBlock(snap, WidgetMath.rowsThatFit(avail * 0.18f - 24f * m.s, 24f * m.s).coerceAtMost(5), m.s)
+                    }
+                    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                        EventsBlock(snap, WidgetMath.rowsThatFit(avail * 0.27f - 24f * m.s, 46f * m.s).coerceAtMost(WidgetData.MAX_EVENTS), m.s)
+                    }
                 }
-                Spacer(GlanceModifier.height(8.dp))
-                Buttons(context, photo = true)
+                Spacer(GlanceModifier.height(m.s.dp(8)))
+                Buttons(context, m.s, photo = true)
             }
         }
     }

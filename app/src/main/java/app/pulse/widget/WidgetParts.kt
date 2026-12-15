@@ -79,10 +79,10 @@ object WidgetActions {
     )
 }
 
-fun ringBitmap(fraction: Float, color: Color, sizePx: Int = 160): Bitmap {
+fun ringBitmap(fraction: Float, color: Color, sizePx: Int = 200): Bitmap {
     val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val stroke = sizePx * 0.12f
+    val stroke = sizePx * 0.11f
     val rect = RectF(stroke / 2, stroke / 2, sizePx - stroke / 2, sizePx - stroke / 2)
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
     p.color = WC.track.toArgbInt()
@@ -98,84 +98,91 @@ private fun Color.toArgbInt(): Int = android.graphics.Color.argb((alpha * 255).t
 
 private fun cp(c: Color) = ColorProvider(c)
 
+/** Fattore di ingrandimento: tutto (testi, cerchi, barre, tasti) cresce con il widget. */
+fun Float.sp(base: Int): Int = (base * this).toInt().coerceAtLeast(base)
+fun Float.dp(base: Int): Dp = (base * this).dp
+
 @Composable
 fun WText(text: String, size: Int = 13, color: Color = WC.text, bold: Boolean = false, modifier: GlanceModifier = GlanceModifier) {
     Text(text, modifier = modifier, style = TextStyle(color = cp(color), fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
 }
 
-/** Il tasto Live: in ogni widget, sempre dello stesso colore e nello stesso punto. */
+/** Il tasto Live: in ogni widget, sempre dello stesso colore. */
 @Composable
-fun LiveButton(context: Context, compact: Boolean = false, modifier: GlanceModifier = GlanceModifier) {
+fun LiveButton(context: Context, s: Float = 1f, modifier: GlanceModifier = GlanceModifier) {
     Box(
-        modifier = modifier.height(if (compact) 36.dp else 40.dp).cornerRadius(20.dp).background(cp(WC.live))
-            .padding(horizontal = if (compact) 12.dp else 16.dp).clickable(WidgetActions.live(context)),
+        modifier = modifier.height(s.dp(40)).cornerRadius(s.dp(20)).background(cp(WC.live))
+            .padding(horizontal = s.dp(16)).clickable(WidgetActions.live(context)),
         contentAlignment = Alignment.Center,
-    ) { WText("Live", 14, WC.onLive, bold = true) }
+    ) { WText("Live", s.sp(14), WC.onLive, bold = true) }
 }
 
 @Composable
-fun DishButton(context: Context, compact: Boolean = false, modifier: GlanceModifier = GlanceModifier) {
+fun DishButton(context: Context, s: Float = 1f, short: Boolean = false, modifier: GlanceModifier = GlanceModifier) {
     Box(
-        modifier = modifier.height(if (compact) 36.dp else 40.dp).cornerRadius(20.dp).background(cp(WC.track))
-            .padding(horizontal = if (compact) 12.dp else 16.dp).clickable(WidgetActions.dish(context)),
+        modifier = modifier.height(s.dp(40)).cornerRadius(s.dp(20)).background(cp(WC.track))
+            .padding(horizontal = s.dp(16)).clickable(WidgetActions.dish(context)),
         contentAlignment = Alignment.Center,
-    ) { WText(if (compact) "Foto" else "Foto piatto", 14, WC.text, bold = true) }
+    ) { WText(if (short) "Foto" else "Foto piatto", s.sp(14), WC.text, bold = true) }
 }
 
+/** Cerchio con il valore dentro, [label] sotto e, se c'è spazio, una riga di dettaglio ([sub]). */
 @Composable
-fun Ring(fraction: Float, color: Color, value: String, label: String, sizeDp: Dp = 64.dp) {
+fun Ring(fraction: Float, color: Color, value: String, label: String, ringDp: Float, s: Float, sub: String? = null) {
+    val px = (ringDp * 3f).toInt().coerceIn(120, 420)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.Center, modifier = GlanceModifier.size(sizeDp)) {
-            Image(ImageProvider(ringBitmap(fraction, color)), contentDescription = "$label $value", modifier = GlanceModifier.size(sizeDp))
-            WText(value, 15, WC.text, bold = true)
+        Box(contentAlignment = Alignment.Center, modifier = GlanceModifier.size(ringDp.dp)) {
+            Image(ImageProvider(ringBitmap(fraction, color, px)), contentDescription = "$label $value", modifier = GlanceModifier.size(ringDp.dp))
+            WText(value, (ringDp * 0.26f).toInt().coerceAtLeast(15), WC.text, bold = true)
         }
-        WText(label, 11, WC.dim)
+        WText(label, s.sp(12), WC.text, bold = true, modifier = GlanceModifier.padding(top = s.dp(2)))
+        if (sub != null) WText(sub, s.sp(11), WC.dim)
     }
 }
 
 @Composable
-fun MacroBar(label: String, value: Int, goal: Int, color: Color) {
+fun MacroBar(label: String, value: Int, goal: Int, color: Color, s: Float = 1f) {
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            WText(label, 11, WC.text, modifier = GlanceModifier.defaultWeight())
-            WText("$value / $goal g", 11, WC.dim)
+            WText(label, s.sp(12), WC.text, modifier = GlanceModifier.defaultWeight())
+            WText("$value / $goal g", s.sp(12), WC.dim)
         }
         LinearProgressIndicator(
             progress = WidgetMath.fraction(value, goal),
-            modifier = GlanceModifier.fillMaxWidth().height(6.dp),
+            modifier = GlanceModifier.fillMaxWidth().height(s.dp(7)),
             color = cp(color), backgroundColor = cp(WC.track),
         )
     }
 }
 
 @Composable
-fun EventRow(e: WidgetEvent) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Box(modifier = GlanceModifier.width(4.dp).height(30.dp).cornerRadius(2.dp).background(cp(Color(e.color)))) {}
-        Spacer(GlanceModifier.width(10.dp))
+fun EventRow(e: WidgetEvent, s: Float = 1f) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth().padding(vertical = s.dp(3))) {
+        Box(modifier = GlanceModifier.width(s.dp(4)).height(s.dp(34)).cornerRadius(2.dp).background(cp(Color(e.color)))) {}
+        Spacer(GlanceModifier.width(s.dp(10)))
         Column {
-            WText(e.whenLabel, 11, WC.dim)
-            WText(e.title, 13, WC.text, bold = true)
+            WText(e.whenLabel, s.sp(12), WC.dim)
+            WText(e.title, s.sp(14), WC.text, bold = true)
         }
     }
 }
 
 @Composable
-fun CalendarEmpty(state: CalendarState) {
+fun CalendarEmpty(state: CalendarState, s: Float = 1f) {
     WText(
         when (state) {
             CalendarState.NO_PERMISSION -> "Concedi a Pulse il permesso del calendario"
             CalendarState.NONE_CHOSEN -> "Scegli i calendari in Impostazioni, Calendario"
             CalendarState.READY -> "Nessun impegno nei prossimi giorni"
         },
-        12, WC.dim,
+        s.sp(12), WC.dim,
     )
 }
 
 @Composable
-fun WorkoutRow(w: WidgetWorkout) {
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        WText("${w.title} · ${w.minutes} min", 12, WC.text, modifier = GlanceModifier.defaultWeight())
-        WText(WidgetMath.strainText(w.strain), 12, WC.strain, bold = true)
+fun WorkoutRow(w: WidgetWorkout, s: Float = 1f) {
+    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = s.dp(3)), verticalAlignment = Alignment.CenterVertically) {
+        WText("${w.title} · ${w.minutes} min", s.sp(13), WC.text, modifier = GlanceModifier.defaultWeight())
+        WText("Sforzo " + WidgetMath.strainText(w.strain), s.sp(13), WC.strain, bold = true)
     }
 }

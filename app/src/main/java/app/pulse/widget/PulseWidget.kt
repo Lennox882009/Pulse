@@ -29,6 +29,7 @@ import java.time.LocalDate
 
 /** Widget con Recupero, Sforzo e Sonno di oggi, letti dal database locale. Toccandolo si apre l'app. */
 class PulseWidget : GlanceAppWidget() {
+    override val sizeMode = androidx.glance.appwidget.SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val today = runCatching { HealthHistoryStore(context).loadDay(LocalDate.now(), emptyList()) }.getOrNull()
         val recovery = today?.recovery
@@ -42,6 +43,8 @@ class PulseWidget : GlanceAppWidget() {
             else -> Color(0xFFEF4444)
         }
         provideContent {
+            val size = androidx.glance.LocalSize.current
+            val sc = WidgetMath.scale(size.width.value, size.height.value, 180f, 110f)
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
@@ -53,29 +56,29 @@ class PulseWidget : GlanceAppWidget() {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Metric("Recupero", recoveryText, recoveryColor)
-                    Metric("Sforzo", strainText, Color(0xFF3B82F6))
-                    Metric("Sonno", sleepText, Color(0xFFA78BFA))
+                    Metric("Recupero", recoveryText, recoveryColor, sc)
+                    Metric("Sforzo", strainText, Color(0xFF3B82F6), sc)
+                    Metric("Sonno", sleepText, Color(0xFFA78BFA), sc)
                 }
                 Text(
                     if (today == null) "Apri Pulse per sincronizzare" else "Oggi",
-                    style = TextStyle(color = ColorProvider(Color(0xFF9A9AAB)), fontSize = 11.sp),
+                    style = TextStyle(color = ColorProvider(Color(0xFF9A9AAB)), fontSize = (11 * sc).sp),
                     modifier = GlanceModifier.padding(top = 8.dp),
                 )
-                LiveButton(context, compact = true, modifier = GlanceModifier.padding(top = 8.dp))
+                LiveButton(context, sc, GlanceModifier.padding(top = 8.dp))
             }
         }
     }
 }
 
 @androidx.compose.runtime.Composable
-private fun Metric(label: String, value: String, color: Color) {
+private fun Metric(label: String, value: String, color: Color, sc: Float) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = GlanceModifier.padding(horizontal = 10.dp)) {
         Text(
             value,
-            style = TextStyle(color = ColorProvider(color), fontSize = 26.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = ColorProvider(color), fontSize = (26 * sc).sp, fontWeight = FontWeight.Bold),
         )
-        Text(label, style = TextStyle(color = ColorProvider(Color(0xFFF4F4F7)), fontSize = 11.sp))
+        Text(label, style = TextStyle(color = ColorProvider(Color(0xFFF4F4F7)), fontSize = (11 * sc).sp))
     }
 }
 

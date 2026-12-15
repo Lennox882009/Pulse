@@ -35,6 +35,7 @@ data class WidgetSnapshot(
     val recovery: Int?,
     val strain: Double?,
     val sleep: Int?,
+    val sleepMinutes: Int?,
     val food: WidgetFood,
     val workouts: List<WidgetWorkout>,
     val events: List<WidgetEvent>,
@@ -69,6 +70,24 @@ object WidgetMath {
 
     fun foodTotals(entries: List<FoodEntry>, day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<FoodEntry> =
         entries.filter { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() == day }
+
+    /** "7 h 20 min", "45 min". */
+    fun durationText(min: Int): String = if (min < 60) "$min min" else if (min % 60 == 0) "${min / 60} h" else "${min / 60} h ${min % 60} min"
+
+    /** Parola breve per il recupero, con le stesse fasce dei colori (67 e 34). */
+    fun recoveryWord(v: Int?): String? = when {
+        v == null -> null
+        v >= 67 -> "Alto"
+        v >= 34 -> "Medio"
+        else -> "Basso"
+    }
+
+    /** Quante righe alte [rowDp] entrano in [heightDp], almeno una. */
+    fun rowsThatFit(heightDp: Float, rowDp: Float): Int = (heightDp / rowDp).toInt().coerceAtLeast(1)
+
+    /** Fattore di ingrandimento dal rapporto fra la misura reale e quella di progetto, tra [min] e [max]. */
+    fun scale(widthDp: Float, heightDp: Float, baseW: Float, baseH: Float, min: Float = 1f, max: Float = 2.4f): Float =
+        minOf(widthDp / baseW, heightDp / baseH).coerceIn(min, max)
 
     /** Sforzo e recupero con una cifra decimale, come nell'app; "--" se manca il dato. */
     fun strainText(v: Double?): String = if (v == null || v <= 0.0) "--" else "%.1f".format(Locale.ITALIAN, v)
@@ -113,6 +132,7 @@ object WidgetData {
             recovery = day?.recovery,
             strain = day?.strain,
             sleep = day?.sleep?.score,
+            sleepMinutes = day?.sleep?.asleepMin,
             food = food,
             workouts = workouts,
             events = events,
