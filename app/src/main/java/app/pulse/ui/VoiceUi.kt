@@ -221,7 +221,7 @@ private fun VoiceFull(vm: MainViewModel, state: LiveState) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     actions.forEachIndexed { ai, a ->
-                        ActionCard(a, onUndo = { vm.undoAuto(lastIdx, ai) }) { edited -> vm.applyCoachAction(lastIdx, ai, edited) }
+                        ActionCard(a, onUndo = { vm.undoAuto(lastIdx, ai) }, ranker = vm::hevyRanked) { edited -> vm.applyCoachAction(lastIdx, ai, edited) }
                     }
                 }
             }

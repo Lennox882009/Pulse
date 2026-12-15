@@ -218,7 +218,7 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                             }
                         }
                         msg.actions.forEachIndexed { actionIndex, action ->
-                            ActionCard(action, onUndo = { vm.undoAuto(msgIndex, actionIndex) }) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
+                            ActionCard(action, onUndo = { vm.undoAuto(msgIndex, actionIndex) }, ranker = vm::hevyRanked) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
                         }
                         if (!mine && !msg.error && msgIndex == vm.chat.lastIndex && !vm.sending) {
                             val answeredTier = vm.tierOfModel(msg.modelId)
@@ -382,9 +382,27 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
 
 /** Card di un'azione proposta dal coach: si conferma con un tocco, oppure si apre per correggere i valori. */
 @Composable
-internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (CoachAction) -> Unit) {
+internal fun ActionCard(
+    action: CoachAction,
+    onUndo: () -> Unit = {},
+    ranker: ((String) -> List<app.pulse.data.HevyRoutine.Scored>)? = null,
+    onApply: (CoachAction) -> Unit,
+) {
     val spec = CoachActions.specs[action.tag] ?: return
     var editing by remember { mutableStateOf(false) }
+    val choices = remember { mutableStateMapOf<Int, String>() }
+    val isRoutine = action.tag == "ROUTINE_HEVY" && ranker != null
+    // Ogni esercizio parte con il nome vero di Hevy (o quello scelto da te): la routine non fallisce per un nome sbagliato.
+    val send: (CoachAction) -> Unit = { a ->
+        if (isRoutine) {
+            val planned = app.pulse.data.HevyRoutine.parse(a.fields["esercizi"].orEmpty())
+            val text = planned.mapIndexed { i, p ->
+                val title = choices[i] ?: ranker!!(p.name).firstOrNull()?.takeIf { it.score >= app.pulse.data.HevyRoutine.MIN_SCORE }?.template?.title ?: p.name
+                p.copy(name = title).text()
+            }.joinToString("; ")
+            onApply(a.copy(fields = a.fields + ("esercizi" to text)))
+        } else onApply(a)
+    }
     val editable = spec.fields.any { !it.hidden && (!spec.onlyPresent || it.key in action.fields) }
     Column(
         Modifier
@@ -411,6 +429,7 @@ internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (
                 }
             }
         }
+        if (isRoutine) RoutineRows(action, ranker!!, choices, canChange = !action.saved)
         if (spec.auto && action.saved) {
             if (action.fields["stato"] == "annullato") {
                 Text("Annullato", color = C.dim, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
@@ -424,7 +443,7 @@ internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (
             Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         } else {
             Button(
-                onClick = { onApply(action) },
+                onClick = { send(action) },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = if (spec.destructive) C.bad else C.accent, contentColor = if (spec.destructive) Color.White else C.onAccent),
@@ -433,7 +452,49 @@ internal fun ActionCard(action: CoachAction, onUndo: () -> Unit = {}, onApply: (
     }
     if (editing) ActionEditSheet(action, spec, { editing = false }) { edited ->
         editing = false
-        onApply(edited)
+        send(edited)
+    }
+}
+
+/** Gli esercizi della routine in colonna: nome di Hevy a sinistra, serie e peso a destra; un tocco per scegliere un altro esercizio. */
+@Composable
+private fun RoutineRows(
+    action: CoachAction,
+    ranker: (String) -> List<app.pulse.data.HevyRoutine.Scored>,
+    choices: androidx.compose.runtime.snapshots.SnapshotStateMap<Int, String>,
+    canChange: Boolean,
+) {
+    val planned = app.pulse.data.HevyRoutine.parse(action.fields["esercizi"].orEmpty())
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        planned.forEachIndexed { i, p ->
+            val options = ranker(p.name)
+            val auto = options.firstOrNull()?.takeIf { it.score >= app.pulse.data.HevyRoutine.MIN_SCORE }
+            val shown = choices[i] ?: auto?.template?.title
+            var open by remember { mutableStateOf(false) }
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.dim.copy(alpha = 0.18f)))
+            Row(
+                Modifier.fillMaxWidth().then(if (canChange && options.isNotEmpty()) Modifier.clickable { open = true } else Modifier).padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(shown ?: p.name, color = if (shown == null) C.bad else C.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    when {
+                        shown == null -> Text("Non esiste in Hevy: la lascio fuori", color = C.bad, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        !shown.equals(p.name, ignoreCase = true) -> Text("scritto dal Coach: ${p.name}", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    if (canChange && options.isNotEmpty()) Text("Tocca per cambiare", color = C.accent, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("${p.sets}×${p.reps}", color = C.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    p.kg?.let { Text(app.pulse.data.Hevy.fmtKg(it) + " kg", color = C.dim, fontSize = 12.sp) }
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    options.forEach { o ->
+                        DropdownMenuItem(text = { Text(o.template.title) }, onClick = { choices[i] = o.template.title; open = false })
+                    }
+                }
+            }
+        }
     }
 }
 

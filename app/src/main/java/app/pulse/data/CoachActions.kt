@@ -320,7 +320,7 @@ object CoachActions {
                 ActionField("note", "Note (facoltative)", numeric = false),
             ),
             onlyPresent = false,
-            summary = { f -> (f["titolo"] ?: "Routine") + ": " + HevyRoutine.parse(f["esercizi"].orEmpty()).joinToString("; ") { it.text() } },
+            summary = { f -> (f["titolo"] ?: "Routine") + "\n" + HevyRoutine.parse(f["esercizi"].orEmpty()).size.let { if (it == 1) "1 esercizio" else "$it esercizi" } },
             doneText = "Routine creata ✓",
         ),
         ActionSpec(

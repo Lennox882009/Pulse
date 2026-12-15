@@ -372,6 +372,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** Gli esercizi di Hevy più simili a un nome scritto dal Coach, per la card della routine. */
+    fun hevyRanked(name: String): List<app.pulse.data.HevyRoutine.Scored> = app.pulse.data.HevyRoutine.ranked(name, hevyTemplates.values)
+
     /** Calendari mostrati nei widget; null o vuoto = nessuno. */
     fun setWidgetCalendars(ids: Set<Long>?) {
         prefs.widgetCalendarIds = ids
@@ -2092,7 +2095,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val names = HevyStats.histories(hevyWorkouts).take(30).joinToString("; ") { it.title }
                 val catalog = HevyRoutine.catalog(hevyTemplates.values) { Hevy.muscleName(it) }
                 if (catalog.isNotBlank()) appendLine("ESERCIZI DI HEVY (nomi esatti, per muscolo principale; per una routine copia il nome identico da questo elenco, senza tradurlo):\n$catalog")
-                appendLine("Scheda del giorno: puoi creare una routine in Hevy con [[ROUTINE_HEVY {\"titolo\":\"Gambe e glutei\",\"esercizi\":\"Squat 4x8 @ 60 kg; Stacco rumeno 3x10 @ 50 kg; Leg press 3x12\"}]] (formato \"Nome serie×ripetizioni @ kg\", separati da punto e virgola; usa i nomi esatti di Hevy, ad esempio questi usati di recente: $names). Scegli i muscoli pronti dalla sezione CORPO e proponi 4-6 esercizi con pesi ragionevoli dai massimali.")
+                appendLine("Scheda del giorno: puoi creare una routine in Hevy con [[ROUTINE_HEVY {\"titolo\":\"Gambe e glutei\",\"esercizi\":\"Squat 4x8 @ 60 kg; Stacco rumeno 3x10 @ 50 kg; Leg press 3x12\"}]] (formato \"Nome serie×ripetizioni @ kg\", separati da punto e virgola; le serie e i pesi sono facoltativi: se non sei sicuro scrivi solo il nome e l'utente decide in Hevy; usa i nomi esatti di Hevy, ad esempio questi usati di recente: $names). Scegli i muscoli pronti dalla sezione CORPO e proponi 4-6 esercizi con pesi ragionevoli dai massimali.")
                 appendLine()
             }
             run {
@@ -2820,10 +2823,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else {
                     viewModelScope.launch {
                         hevyBusy = true
-                        val problem = hevy.createRoutine(title, text("note").orEmpty(), planned)
+                        val result = hevy.createRoutine(title, text("note").orEmpty(), planned)
+                        val problem = result.error
                         hevyBusy = false
                         runCatching { hevyTemplates = hevy.templates() } // il tentativo può aver scaricato l'elenco completo
-                        if (problem != null) error = problem else hevyMessage = "Routine «$title» creata in Hevy: la trovi nella sezione Routine dell'app."
+                        if (problem != null) error = problem else {
+                            hevyMessage = "Routine «$title» creata in Hevy: la trovi nella sezione Routine dell'app." +
+                                (if (result.replaced.isNotEmpty()) " Nomi sistemati: " + result.replaced.joinToString("; ") { "${it.first} → ${it.second}" } + "." else "") +
+                                (if (result.dropped.isNotEmpty()) " Lasciati fuori perché non esistono in Hevy: " + result.dropped.joinToString(", ") + "." else "")
+                        }
                     }
                     true
                 }
