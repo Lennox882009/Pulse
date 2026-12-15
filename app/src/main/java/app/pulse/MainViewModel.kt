@@ -275,7 +275,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun personalDayStrain(standard: Double, workouts: List<WorkoutItem>, v2: app.pulse.data.CalibrationV2State? = null): Double {
         if (!usesCalibrationV2) return Calibration.personalStrain(standard, calibration.strainFactor)
         val state = v2 ?: calibrationV2
-        return app.pulse.data.StrainSpace.day(standard, workouts.map { w -> w.standardStrain to state.strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source)) })
+        fun pair(w: WorkoutItem) = w.standardStrain to state.strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source))
+        val (mechOnly, withHr) = workouts.partition { it.strainSource == app.pulse.data.MechanicalStrain.SOURCE_MECH_ONLY }
+        return app.pulse.data.StrainSpace.day(standard, withHr.map(::pair), mechOnly.map(::pair))
     }
 
     private fun personalDayRecovery(standard: Int?): Int? =

@@ -118,6 +118,8 @@ data class WorkoutEntity(
     val zones: String = "",
     val route: String = "",
     val routeNeedsConsent: Boolean = false,
+    /** Come è stato calcolato lo sforzo dei pesi di Hevy (vedi MechanicalStrain); nullo per gli altri. */
+    val strainSource: String? = null,
 )
 
 /** Un allenamento di Hevy per intero (esercizi e serie in JSON); la riga "workouts" con id "hevy-<id>" è la sua voce nell'elenco. */
@@ -604,6 +606,7 @@ object SensorSql {
         "ALTER TABLE `daily_metrics` ADD COLUMN `respiratoryRate` REAL",
         "ALTER TABLE `daily_metrics` ADD COLUMN `skinTempDelta` REAL",
         "ALTER TABLE `daily_metrics` ADD COLUMN `spo2` REAL",
+        "ALTER TABLE `workouts` ADD COLUMN `strainSource` TEXT",
     )
 
     fun migrate(db: SupportSQLiteDatabase) = ADD_COLUMNS.forEach { db.execSQL(it) }

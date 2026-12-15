@@ -12,6 +12,8 @@ data class SlotRequest(val start: LocalDateTime, val end: LocalDateTime, val cle
 data class SlotStats(
     val avgHr: Int?, val maxHr: Int?, val samples: Int, val kcal: Int?,
     val zones: IntArray?, val strain: Double?,
+    /** Quota della fascia coperta da battito (intervalli di al massimo 5 minuti). */
+    val coverage: Double = 0.0,
 )
 
 /**

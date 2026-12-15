@@ -211,10 +211,11 @@ object StrainSpace {
      * Sforzo del giorno: il carico fuori dagli allenamenti (giornata normale) non si scala; quello di ogni allenamento si
      * scala col fattore della sua categoria. [workouts]: sforzo standard e fattore di ciascuno.
      */
-    fun day(standardDay: Double, workouts: List<Pair<Double, Double>>): Double {
+    fun day(standardDay: Double, workouts: List<Pair<Double, Double>>, extra: List<Pair<Double, Double>> = emptyList()): Double {
         val dayLoad = trimpOf(standardDay)
         val inWorkouts = workouts.sumOf { trimpOf(it.first) }
         val free = max(0.0, dayLoad - inWorkouts)
-        return strainOf(free + workouts.sumOf { trimpOf(it.first) * it.second })
+        // [extra]: allenamenti il cui carico non è nel battito della giornata (solo serie di Hevy): si sommano, non si tolgono.
+        return strainOf(free + workouts.sumOf { trimpOf(it.first) * it.second } + extra.sumOf { trimpOf(it.first) * it.second })
     }
 }
