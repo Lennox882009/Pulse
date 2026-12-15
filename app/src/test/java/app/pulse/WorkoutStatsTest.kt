@@ -1,5 +1,6 @@
 package app.pulse
 
+import app.pulse.data.HeartRateZones
 import app.pulse.data.WorkoutStats
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -11,11 +12,12 @@ class WorkoutStatsTest {
     private val t0 = Instant.parse("2026-12-08T10:00:00Z")
 
     @Test fun zonesFollowPercentOfMax() {
-        assertEquals(0, WorkoutStats.zoneOf(100, 200))
-        assertEquals(1, WorkoutStats.zoneOf(130, 200))
-        assertEquals(2, WorkoutStats.zoneOf(150, 200))
-        assertEquals(3, WorkoutStats.zoneOf(170, 200))
-        assertEquals(4, WorkoutStats.zoneOf(190, 200))
+        assertEquals(0, HeartRateZones.index(99, 200))
+        assertEquals(1, HeartRateZones.index(100, 200))
+        assertEquals(2, HeartRateZones.index(130, 200))
+        assertEquals(3, HeartRateZones.index(150, 200))
+        assertEquals(4, HeartRateZones.index(170, 200))
+        assertEquals(5, HeartRateZones.index(190, 200))
     }
 
     @Test fun zoneMinutesAddUp() {

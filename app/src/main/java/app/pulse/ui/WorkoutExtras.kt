@@ -30,7 +30,7 @@ import app.pulse.data.WorkoutStats
 import java.time.Duration
 import kotlin.math.cos
 
-private val zoneNames = listOf("Molto leggera (sotto il 60 %)", "Leggera (60–70 %)", "Moderata (70–80 %)", "Intensa (80–90 %)", "Massima (oltre il 90 %)")
+private val zoneNames = listOf("Molto leggera (50–60 %)", "Leggera (60–70 %)", "Moderata (70–80 %)", "Intensa (80–90 %)", "Massima (oltre il 90 %)")
 
 /** Distanza, passo, dislivello, zone cardio e percorso di un allenamento: mostra solo ciò che Health Connect ha fornito. */
 @Composable
@@ -68,6 +68,7 @@ fun WorkoutExtras(vm: MainViewModel, w: WorkoutItem) {
                         AnimatedBar(m.toFloat() / top, colors[i], "zone-${w.id}-$i", Modifier.padding(top = 3.dp), height = 6.dp)
                     }
                 }
+                Text("Sotto il 50 % della frequenza massima il tempo non conta nelle zone né nello sforzo.", color = C.dim, fontSize = 12.sp)
             }
         }
         if (route.size >= 2) {
