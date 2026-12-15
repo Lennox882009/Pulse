@@ -41,7 +41,7 @@ private class Metrics(val w: Float, val h: Float, baseW: Float, baseH: Float) {
 }
 
 @Composable
-private fun Shell(s: Float, content: @Composable () -> Unit) {
+private fun Shell(s: Float, content: @Composable androidx.glance.layout.ColumnScope.() -> Unit) {
     Column(
         modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(ColorProvider(WC.bg)).cornerRadius(s.dp(24)).padding(s.dp(14)),
     ) { content() }
