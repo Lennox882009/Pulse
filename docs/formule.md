@@ -17,6 +17,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 13 dic 2026 | 5 | Motore di calibrazione v2 per categoria (pesi, cardio, altri sport, sforzo della giornata, recupero), calcolato sempre dai voti attivi; in Impostazioni «Cosa ho imparato» con «Azzera» per categoria. **Solo mostrato: non cambia ancora nessun valore** (l'attivazione è il passo 6) | nessuno |
 | 13 dic 2026 | 6 | Interruttore «Usa la calibrazione per categoria» (spento di base): acceso, ogni allenamento usa il fattore della sua categoria, lo sforzo del giorno quello di «Sforzo della giornata», il Recupero lo spostamento v2 (±10). Il valore standard resta sempre nel dettaglio; spegnendo si torna al v1 | solo se acceso: sforzo, Recupero, storico |
 | 14 dic 2026 | 7 | Piano sonno: senza notti registrate negli ultimi 7 giorni mostra l'orario standard dichiarato come tale (prima la scheda spariva); nota fissa «stima basata su obiettivo, sonno registrato e primo evento; la compensazione è indicativa». Nuova domanda facoltativa «Com'è stato il sonno?» (1-5, una al giorno, dopo una notte registrata finita oggi), solo raccolta in prova | scheda «Stanotte» senza dati; punteggio sonno invariato |
+| 14 dic 2026 | 8 | Muscoli: senza carichi recenti dice «Nessun carico muscolare registrato di recente» (non «riposato»). Nuova domanda DOMS 0-5 sul muscolo più lavorato (24-72 h dopo, max 2 visibili, mai su muscoli con infortunio). Tempi di recupero per muscolo corretti dai DOMS **solo se la calibrazione per categoria è accesa** | testo della mappa muscoli; con interruttore acceso, tempi per muscolo |
 
 ## Dati disponibili
 
@@ -174,3 +175,18 @@ Il piano è invariato: debito = somma dei (obiettivo − sonno) delle ultime 7 n
 Novità: con 0 notti registrate il piano è l'orario standard senza compensazione e lo dice. La compensazione resta una stima, non «sonno recuperabile».
 
 Domanda «Com'è stato il sonno?»: 1-5, facoltativa, una al giorno, solo se è registrata una notte finita oggi; passa dallo stesso budget del feedback (10 domande, 5 minuti). **La risposta è solo salvata** (con minuti dormiti e punteggio di quella notte) per capire in seguito se il punteggio ti somiglia; non cambia il punteggio. Per la spec servono almeno 5 risposte su più settimane prima di pensare a una correzione, al massimo ±5 punti.
+
+
+## Muscoli e DOMS (passo 8)
+
+Recupero standard per muscolo invariato: `T = H × clamp(0,6 + serie/10, 0,6…1,6) × F_rec`, con H = 60 h muscoli grandi, 36 h piccoli, 48 h altri. Le ore residue non sono mai mostrate (restano solo come dato interno). Senza nessun carico negli ultimi 8 giorni la mappa dice «Nessun carico muscolare registrato di recente».
+
+**Domanda DOMS**: «Quanto sono indolenziti [muscolo] dopo [allenamento]?», 0-5, una per allenamento, tra 24 e 72 ore dopo la fine, sul muscolo con più serie efficaci (almeno 3), mai su un muscolo fermo per infortunio, al massimo 2 DOMS visibili insieme, dentro il budget del feedback.
+
+**Correzione di H per muscolo [scelto, euristica]**: servono almeno 5 risposte (una per allenamento) su almeno 3 allenamenti e almeno 5 risposte effettive (peso che dimezza ogni 90 giorni).
+```
+segnale = +1 se dolore 3-5, 0 se 2, −1 se 0-1;  media pesata m
+rampa = min(1, (ESS − 4) / 8)
+H' = H × exp(ln(1,2) × m × rampa)         →  tra ×0,83 e ×1,20
+```
+Il DOMS è indolenzimento percepito, non misura della riparazione muscolare. Si applica solo con «Usa la calibrazione per categoria» acceso; le risposte sono comunque raccolte.

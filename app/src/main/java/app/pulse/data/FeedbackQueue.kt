@@ -8,6 +8,7 @@ object FeedbackKind {
     const val MORNING = "MORNING"
     const val WORKOUT = "WORKOUT"
     const val SLEEP = "SLEEP"
+    const val DOMS = "DOMS"
 }
 
 object FeedbackStatus {
@@ -41,11 +42,38 @@ object FeedbackQueue {
     const val PRIORITY_MORNING = 80
     const val PRIORITY_WORKOUT = 70
     const val PRIORITY_SLEEP = 60
+    const val PRIORITY_DOMS = 50
+    const val MAX_DOMS_VISIBLE = 2
+    const val DOMS_AFTER_MS = 24L * 3600 * 1000
+    const val DOMS_TTL_MS = 72L * 3600 * 1000
+    /** Sotto queste serie efficaci sul muscolo principale non si chiede il dolore: il carico è troppo piccolo per dire qualcosa. */
+    const val DOMS_MIN_SETS = 3.0
     const val ESTIMATED_SECONDS_RATING = 10
 
     fun endOfDayMs(date: LocalDate, zone: ZoneId): Long = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
     fun morningKey(date: LocalDate) = "morning:$date"
+    fun domsKey(workoutId: String) = "doms:$workoutId"
+
+    /**
+     * Una domanda sul dolore muscolare per allenamento, tra 24 e 72 ore dopo la fine, sul muscolo più lavorato.
+     * Non si chiede se quel muscolo è fermo per un infortunio (per quello c'è la sezione Salute).
+     */
+    fun planDoms(loads: List<MuscleLoad>, blockedMuscles: Set<String>, nowMs: Long): List<FeedbackItemEntity> =
+        loads.mapNotNull { l ->
+            val id = l.workoutId ?: return@mapNotNull null
+            if (nowMs < l.endMs + DOMS_AFTER_MS || nowMs >= l.endMs + DOMS_TTL_MS) return@mapNotNull null
+            val top = l.sets.filterKeys { it !in blockedMuscles }.maxByOrNull { it.value } ?: return@mapNotNull null
+            if (top.value < DOMS_MIN_SETS) return@mapNotNull null
+            FeedbackItemEntity(
+                id = "fb-" + domsKey(id), kind = FeedbackKind.DOMS, category = "MUSCOLO:" + top.key, sourceId = id,
+                createdAt = nowMs, dueAt = l.endMs + DOMS_AFTER_MS, expiresAt = l.endMs + DOMS_TTL_MS, status = FeedbackStatus.OPEN,
+                priority = PRIORITY_DOMS, estimatedSeconds = ESTIMATED_SECONDS_RATING, dedupeKey = domsKey(id),
+                formulaVersion = FORMULA_VERSION, calibrationVersion = CALIBRATION_VERSION,
+                contextJson = "{\"workoutId\":${jsonString(id)},\"title\":${jsonString(l.label)},\"muscle\":\"${top.key}\",\"sets\":${"%.1f".format(java.util.Locale.US, top.value)}}",
+                answeredAt = null, answerJson = null, skipReason = null, coachProposalId = null, snoozedUntil = 0L,
+            )
+        }
     fun sleepKey(date: LocalDate) = "sleep:$date"
 
     /**
@@ -121,10 +149,13 @@ object FeedbackQueue {
         var items = b.remainingItems
         var seconds = b.remainingSeconds
         val out = ArrayList<FeedbackItemEntity>()
-        open.filter { it.status == FeedbackStatus.OPEN && it.expiresAt > nowMs && it.snoozedUntil <= nowMs }
+        var doms = 0
+        open.filter { it.status == FeedbackStatus.OPEN && it.dueAt <= nowMs && it.expiresAt > nowMs && it.snoozedUntil <= nowMs }
             .sortedWith(compareBy<FeedbackItemEntity> { it.expiresAt }.thenByDescending { it.priority }.thenByDescending { it.createdAt })
             .forEach {
-                if (items > 0 && seconds >= it.estimatedSeconds) {
+                val domsOk = it.kind != FeedbackKind.DOMS || doms < MAX_DOMS_VISIBLE
+                if (items > 0 && seconds >= it.estimatedSeconds && domsOk) {
+                    if (it.kind == FeedbackKind.DOMS) doms += 1
                     out += it
                     items -= 1
                     seconds -= it.estimatedSeconds

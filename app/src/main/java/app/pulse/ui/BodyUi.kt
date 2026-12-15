@@ -240,7 +240,7 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                                 DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
                             }
                         } else {
-                            Text("Tocca un muscolo per vedere quando l'hai allenato e quanto manca al recupero.", color = C.dim, fontSize = 13.sp)
+                            Text("Tocca un muscolo per vedere quando l'hai allenato e come sta.", color = C.dim, fontSize = 13.sp)
                         }
                     }
                 }
@@ -248,7 +248,7 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Cosa allenare", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (report.ready.isEmpty() && report.resting.isEmpty() && report.blocked.isEmpty()) "Ancora nessun dato: registra un allenamento e comparirà qui."
+                            if (!report.hasLoads && report.blocked.isEmpty()) MuscleRecovery.NO_LOAD_TEXT + " Registra un allenamento e comparirà qui."
                             else (if (report.ready.isNotEmpty()) "Pronti e sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie settimanali: ${names(report.ready)}.\n" else "") +
                                 (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) } + ".\n" else "") +
                                 (if (report.blocked.isNotEmpty()) "Da non caricare (infortunio): " + report.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) } + "." else ""),

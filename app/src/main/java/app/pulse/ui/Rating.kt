@@ -22,9 +22,9 @@ import androidx.compose.ui.unit.sp
 
 /** Cinque tasti da 1 a 5: quello scelto si colora con l'accento. */
 @Composable
-fun RatingButtons(selected: Int?, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+fun RatingButtons(selected: Int?, modifier: Modifier = Modifier, range: IntRange = 1..5, onSelect: (Int) -> Unit) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (1..5).forEach { n ->
+        range.forEach { n ->
             val on = selected == n
             val bg by animateColorAsState(if (on) C.accent else C.cardHi, label = "rate")
             val fg by animateColorAsState(if (on) C.onAccent else C.text, label = "rateText")

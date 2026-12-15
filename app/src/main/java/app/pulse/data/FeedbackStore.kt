@@ -60,6 +60,9 @@ interface FeedbackDao {
     @Query("SELECT * FROM feedback_items WHERE status != 'OPEN' ORDER BY createdAt DESC LIMIT :n")
     suspend fun recentClosed(n: Int): List<FeedbackItemEntity>
 
+    @Query("SELECT * FROM feedback_items WHERE kind = :kind AND status = 'ANSWERED'")
+    suspend fun answeredOfKind(kind: String): List<FeedbackItemEntity>
+
     @Query("SELECT * FROM feedback_items WHERE status = 'OPEN'")
     suspend fun open(): List<FeedbackItemEntity>
 
@@ -129,6 +132,7 @@ class FeedbackRepository(context: Context) {
         workouts: List<WorkoutItem>, ratedWorkoutIds: Set<String>, morningRatedDates: Set<String>,
         nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
         sleepEnd: Instant? = null, sleepAsleepMin: Int? = null, sleepScore: Int? = null,
+        domsLoads: List<MuscleLoad> = emptyList(), blockedMuscles: Set<String> = emptySet(),
     ) = db.withTransaction {
         dao.expire(nowMs)
         for (item in dao.open()) {
@@ -143,8 +147,16 @@ class FeedbackRepository(context: Context) {
         val planned = listOfNotNull(
             FeedbackQueue.planMorning(today, today.toString() in morningRatedDates, nowMs, zone),
             FeedbackQueue.planSleep(today, sleepEnd, sleepAsleepMin, sleepScore, nowMs, zone),
-        ) + FeedbackQueue.planWorkouts(workouts, ratedWorkoutIds, nowMs)
+        ) + FeedbackQueue.planWorkouts(workouts, ratedWorkoutIds, nowMs) + FeedbackQueue.planDoms(domsLoads, blockedMuscles, nowMs)
         planned.forEach { dao.insert(it) }
+    }
+
+    /** Le risposte sul dolore muscolare (0-5) date finora. */
+    suspend fun domsAnswers(): List<DomsAnswer> = dao.answeredOfKind(FeedbackKind.DOMS).mapNotNull { i ->
+        runCatching {
+            val ctx = org.json.JSONObject(i.contextJson)
+            DomsAnswer(ctx.getString("muscle"), ctx.getString("workoutId"), org.json.JSONObject(i.answerJson ?: return@mapNotNull null).getInt("rating"), i.answeredAt ?: i.createdAt)
+        }.getOrNull()
     }
 
     /** Segna la domanda come risposta e conta il tempo dedicato. Restituisce false se non era più aperta. */
