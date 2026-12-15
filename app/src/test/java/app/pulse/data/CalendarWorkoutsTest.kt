@@ -47,6 +47,14 @@ class CalendarWorkoutsTest {
         assertEquals(1, CalendarWorkouts.toRegister(listOf(e), kw, now, emptySet(), listOf(wk(-400, -300))).size)
     }
 
+    @Test fun gymEventsAreLeftToHevyWhenConnected() {
+        val gym = ev("Palestra gambe", -100, -20)
+        val run = ev("Corsa", -100, -20)
+        assertEquals(1, CalendarWorkouts.toRegister(listOf(gym), kw, now, emptySet(), emptyList()).size)
+        assertEquals(0, CalendarWorkouts.toRegister(listOf(gym), kw, now, emptySet(), emptyList(), skipGym = true).size)
+        assertEquals(1, CalendarWorkouts.toRegister(listOf(run), kw, now, emptySet(), emptyList(), skipGym = true).size)
+    }
+
     @Test fun durationText() {
         assertEquals("45 min", CalendarWorkouts.durationText(45))
         assertEquals("1 h", CalendarWorkouts.durationText(60))
