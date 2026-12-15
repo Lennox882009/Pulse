@@ -36,7 +36,7 @@ object CalendarAuto {
         val events = cal.events(now.minus(Duration.ofHours(CalendarWorkouts.MAX_AGE_HOURS + 1)).toEpochMilli(), now.toEpochMilli(), prefs.calendarReadIds, 60)
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val done = (sp.getStringSet("done", null) ?: emptySet()).toMutableSet()
-        val todo = CalendarWorkouts.toRegister(events, CalendarWorkouts.parseKeywords(prefs.calendarKeywords), now, done, workouts)
+        val todo = CalendarWorkouts.toRegister(events, CalendarWorkouts.parseKeywords(prefs.calendarKeywords), now, done, workouts, skipGym = prefs.hevyKey.isNotBlank())
         var n = 0
         for (c in todo) {
             val clientId = try {

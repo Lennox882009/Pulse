@@ -167,7 +167,7 @@ fun CalendarAutoSection(vm: MainViewModel) {
         androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; vm.setCalendarAuto(auto = it) })
     }
     Text(
-        "Un evento con una di queste parole nel titolo diventa un allenamento (tipo, ora e durata dall'evento; battito e calorie dal Fitbit se ci sono) e ti arriva una notifica con Annulla. Se il Fitbit ha già registrato la sessione, non la duplico.",
+        "Un evento con una di queste parole nel titolo diventa un allenamento (tipo, ora e durata dall'evento; battito e calorie dal Fitbit se ci sono) e ti arriva una notifica con Annulla. Se il Fitbit ha già registrato la sessione, non la duplico. Con Hevy collegato le sedute in palestra (palestra, pesi, gym, forza, allenamento, workout) non le registro: restano nel calendario e inizio, fine e dati vengono solo da Hevy.",
         color = C.dim, fontSize = 12.sp,
     )
     GlassField(
