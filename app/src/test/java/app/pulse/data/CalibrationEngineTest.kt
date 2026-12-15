@@ -136,3 +136,38 @@ class CalibrationEngineTest {
         assertEquals("ALTRO", WorkoutCategory.of(0, "Basket · Dr2"))
     }
 }
+
+class ExpectedMapTest {
+    private val now = 1_800_000_000_000L
+    private fun votes(n: Int, std: (Int) -> Double, rating: (Int) -> Int) = (0 until n).map { CalVote("v$it", now, std(it), rating(it)) }
+    private fun ones(n: Int) = List(n) { 1.0 }
+
+    @org.junit.Test fun fewEffectiveVotesKeepTheFixedMap() {
+        val v = votes(9, { 5.0 + it }, { 1 + it % 5 })
+        org.junit.Assert.assertEquals(ExpectedMap.STRAIN, ExpectedMap.adaptive(ExpectedMap.STRAIN, v, ones(9)))
+    }
+
+    @org.junit.Test fun narrowVoteSpreadKeepsTheFixedMap() {
+        val v = votes(30, { 5.0 + it % 7 }, { 3 })
+        org.junit.Assert.assertEquals(ExpectedMap.STRAIN, ExpectedMap.adaptive(ExpectedMap.STRAIN, v, ones(30)))
+    }
+
+    @org.junit.Test fun adaptiveMapIsAnchoredAtThreeAndStaysInsideTheFixedRange() {
+        // persona i cui valori standard vanno da 2 a 6 per voti 1-5: scala stretta, la mappa si sposta ma non esce da 3..18
+        val v = votes(40, { 2.0 + (it % 5) }, { 1 + it % 5 })
+        val m = ExpectedMap.adaptive(ExpectedMap.STRAIN, v, ones(40))
+        org.junit.Assert.assertEquals(10.0, m.getValue(3), 1e-9)
+        org.junit.Assert.assertTrue(m.values.all { it in 3.0..18.0 })
+        // lambda = 0,5 con 40 voti: la mappa è a metà strada tra quella fissa e quella relativa
+        val sy = Math.sqrt((0..4).sumOf { (it - 2.0) * (it - 2.0) } / 5.0)  // dev. standard dei valori standard
+        val sv = sy // i voti 1-5 hanno la stessa dispersione
+        val rel5 = (10.0 + 2 / sv * sy).coerceIn(3.0, 18.0) // = 12
+        org.junit.Assert.assertEquals(0.5 * 18.0 + 0.5 * rel5, m.getValue(5), 1e-9)
+    }
+
+    @org.junit.Test fun lambdaGrowsWithEffectiveVotesUpToHalf() {
+        val a = ExpectedMap.adaptive(ExpectedMap.STRAIN, votes(20, { 2.0 + (it % 5) }, { 1 + it % 5 }), ones(20)) // lambda 0,5 ((20-10)/20)
+        val b = ExpectedMap.adaptive(ExpectedMap.STRAIN, votes(200, { 2.0 + (it % 5) }, { 1 + it % 5 }), ones(200)) // sempre 0,5
+        org.junit.Assert.assertEquals(a.getValue(5), b.getValue(5), 1e-9)
+    }
+}

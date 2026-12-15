@@ -202,6 +202,14 @@ fun PulseApp(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.pendingRestore = null }) { androidx.compose.material3.Text("Annulla") } },
         )
     }
+    if (vm.adaptiveNotice) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.dismissAdaptiveNotice() },
+            title = { androidx.compose.material3.Text("Obiettivo giornaliero") },
+            text = { androidx.compose.material3.Text("Per evitare sottostime dal bracciale, il tuo obiettivo giornaliero ora include già la media dei tuoi allenamenti. Puoi cambiarlo in Impostazioni, Obiettivi.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.dismissAdaptiveNotice() }) { androidx.compose.material3.Text("Ho capito") } },
+        )
+    }
     app.pulse.ui.RecoveryTimerScreen(vm)
     app.pulse.ui.FeedbackScreen(vm)
     androidx.compose.runtime.LaunchedEffect(vm.openCoachTab) { if (vm.openCoachTab) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = tabs.lastIndex; vm.openCoachTab = false } }

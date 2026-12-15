@@ -308,9 +308,10 @@ private fun MorningCard(vm: MainViewModel) {
     ) {
         Text("Come ti senti stamattina?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         RatingButtons(given?.rating) { vm.rateMorning(it, note) }
+        Text(RECOVERY_LEGEND, color = C.dim, fontSize = 12.sp)
         Text(
             if (given != null) "Oggi: ${feelingWord(given.rating)}. Aiuta Pulse a tarare il recupero su di te."
-            else "Da 1 (distrutto) a 5 (al top). Facoltativo: calibra il recupero su di te.",
+            else "Facoltativo: calibra il recupero su di te.",
             color = C.dim, fontSize = 12.sp,
         )
         if (given != null) {

@@ -117,8 +117,8 @@ data class CalibrationV2State(val strain: Map<String, CalEstimate>, val recovery
  * (emivita 90 giorni), residui limitati a ±2 MAD, nessun effetto sotto 5 voti effettivi, ricalcolo sempre dai voti attivi.
  */
 object CalibrationEngine {
-    private val expectedStrain = mapOf(1 to 3.0, 2 to 6.0, 3 to 10.0, 4 to 14.0, 5 to 18.0)
-    private val expectedRecovery = mapOf(1 to 10.0, 2 to 30.0, 3 to 50.0, 4 to 70.0, 5 to 90.0)
+    private val expectedStrain = ExpectedMap.STRAIN
+    private val expectedRecovery = ExpectedMap.RECOVERY
 
     private fun median(v: List<Double>): Double {
         val s = v.sorted()
@@ -157,8 +157,9 @@ object CalibrationEngine {
 
     fun strain(category: String, votes: List<CalVote>, nowMs: Long): CalEstimate {
         val u = usableStrain(votes)
+        val map = ExpectedMap.adaptive(expectedStrain, u, weights(u, nowMs))
         return estimate(
-            category, u, { ln((expectedStrain.getValue(it.rating) / it.standard).coerceIn(0.4, 2.5)) }, nowMs,
+            category, u, { ln((map.getValue(it.rating) / it.standard).coerceIn(0.4, 2.5)) }, nowMs,
             CalibrationConfig.TAU_LOG, CalibrationConfig.SIGMA_LOG, CalibrationConfig.MAD_MIN_LOG,
             CalibrationConfig.LIMIT_LOW_LOG, CalibrationConfig.LIMIT_HIGH_LOG,
         ) { m, ramp -> exp(ramp * m) }
@@ -166,8 +167,9 @@ object CalibrationEngine {
 
     fun recovery(votes: List<CalVote>, nowMs: Long): CalEstimate {
         val u = votes.filter { it.rating in 1..5 }.groupBy { it.id }.map { (_, g) -> g.maxBy { it.timeMs } }
+        val map = ExpectedMap.adaptive(expectedRecovery, u, weights(u, nowMs))
         return estimate(
-            CalibrationCategory.RECUPERO, u, { expectedRecovery.getValue(it.rating) - it.standard }, nowMs,
+            CalibrationCategory.RECUPERO, u, { map.getValue(it.rating) - it.standard }, nowMs,
             CalibrationConfig.TAU_POINTS, CalibrationConfig.SIGMA_POINTS, CalibrationConfig.MAD_MIN_POINTS,
             -CalibrationConfig.LIMIT_POINTS, CalibrationConfig.LIMIT_POINTS,
         ) { m, ramp -> ramp * m }
@@ -217,5 +219,43 @@ object StrainSpace {
         val free = max(0.0, dayLoad - inWorkouts)
         // [extra]: allenamenti il cui carico non è nel battito della giornata (solo serie di Hevy): si sommano, non si tolgono.
         return strainOf(free + workouts.sumOf { trimpOf(it.first) * it.second } + extra.sumOf { trimpOf(it.first) * it.second })
+    }
+}
+
+/**
+ * Mappa «voto 1-5 → valore atteso». Di partenza fissa (M0). Se la persona usa bene la scala (almeno 10 voti effettivi e
+ * voti abbastanza diversi tra loro) la mappa si sposta in parte (al massimo metà) verso la sua: il voto 3 resta ancorato
+ * al valore M0(3), le altre posizioni seguono il rapporto tra la dispersione dei suoi valori e quella dei suoi voti.
+ * Mai fuori dall'intervallo di M0. Costanti **[scelta]**.
+ */
+object ExpectedMap {
+    val STRAIN = mapOf(1 to 3.0, 2 to 6.0, 3 to 10.0, 4 to 14.0, 5 to 18.0)
+    val RECOVERY = mapOf(1 to 10.0, 2 to 30.0, 3 to 50.0, 4 to 70.0, 5 to 90.0)
+    const val MIN_ESS = 10.0
+    const val MIN_VOTE_SD = 0.35
+    const val LAMBDA_SPAN = 20.0
+    const val LAMBDA_MAX = 0.50
+
+    private fun wMean(x: List<Double>, w: List<Double>) = x.indices.sumOf { x[it] * w[it] } / w.sum()
+    private fun wSd(x: List<Double>, w: List<Double>): Double {
+        val m = wMean(x, w)
+        return sqrt(x.indices.sumOf { w[it] * (x[it] - m) * (x[it] - m) } / w.sum())
+    }
+
+    /** [votes] e [weights] (peso per età) devono avere la stessa lunghezza. */
+    fun adaptive(m0: Map<Int, Double>, votes: List<CalVote>, weights: List<Double>): Map<Int, Double> {
+        if (votes.size < 2 || votes.size != weights.size) return m0
+        val sumW = weights.sum()
+        val ess = sumW * sumW / weights.sumOf { it * it }
+        val sv = wSd(votes.map { it.rating.toDouble() }, weights)
+        if (ess < MIN_ESS || sv < MIN_VOTE_SD) return m0
+        val sy = wSd(votes.map { it.standard }, weights)
+        val lambda = ((ess - MIN_ESS) / LAMBDA_SPAN).coerceIn(0.0, LAMBDA_MAX)
+        val lo = m0.values.min(); val hi = m0.values.max()
+        val anchor = m0.getValue(3)
+        return m0.mapValues { (v, base) ->
+            val rel = (anchor + (v - 3) / sv * sy).coerceIn(lo, hi)
+            (1 - lambda) * base + lambda * rel
+        }
     }
 }

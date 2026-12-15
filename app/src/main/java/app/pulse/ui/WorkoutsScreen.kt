@@ -159,9 +159,10 @@ fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit)
         val given = vm.workoutRating(w.id)
         Text("Com'è andata?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
         RatingButtons(given?.rating) { vm.rateWorkout(w, it, note) }
+        Text(EFFORT_LEGEND, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Text(
             if (given != null) "Fatica: ${effortWord(given.rating)}. Il voto aiuta Pulse a tararsi su di te."
-            else "Da 1 (molto facile) a 5 (sforzo massimo). Facoltativo: serve a calibrare lo sforzo su di te.",
+            else "Facoltativo: serve a calibrare lo sforzo su di te.",
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
         )
         if (given != null) {

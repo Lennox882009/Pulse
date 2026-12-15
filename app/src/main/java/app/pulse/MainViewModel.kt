@@ -266,14 +266,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sforzo di un allenamento con la calibrazione attiva (v1: un fattore unico; v2: fattore della sua categoria). */
     fun personalWorkoutStrain(w: WorkoutItem, v2: app.pulse.data.CalibrationV2State? = null): Double {
-        if (!usesCalibrationV2) return Calibration.personalStrain(w.standardStrain, calibration.strainFactor)
+        if (!usesCalibrationV2) return w.standardStrain
         val f = (v2 ?: calibrationV2).strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source))
         return app.pulse.data.StrainSpace.workout(w.standardStrain, f)
     }
 
     /** Sforzo del giorno: v1 un fattore unico; v2 somma dei carichi per categoria (vedi StrainSpace). */
     private fun personalDayStrain(standard: Double, workouts: List<WorkoutItem>, v2: app.pulse.data.CalibrationV2State? = null): Double {
-        if (!usesCalibrationV2) return Calibration.personalStrain(standard, calibration.strainFactor)
+        if (!usesCalibrationV2) return standard
         val state = v2 ?: calibrationV2
         fun pair(w: WorkoutItem) = w.standardStrain to state.strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source))
         val (mechOnly, withHr) = workouts.partition { it.strainSource == app.pulse.data.MechanicalStrain.SOURCE_MECH_ONLY }
@@ -281,10 +281,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun personalDayRecovery(standard: Int?): Int? =
-        Calibration.personalRecovery(standard, if (usesCalibrationV2) calibrationV2.recoveryShift else calibration.recoveryShift)
+        if (usesCalibrationV2) Calibration.personalRecovery(standard, calibrationV2.recoveryShift) else standard
+
+    /** Mostra il chip «Valori ricalibrati»: calibrazione accesa e almeno una categoria con 5 voti effettivi. */
+    val calibrationShown: Boolean
+        get() = usesCalibrationV2 && calibrationV2.let { v -> v.strain.values.any { it.active } || v.recovery.active }
+
+    /** Nei grafici dello storico: confronto con i valori grezzi (senza calibrazione). */
+    var showRawHistory by mutableStateOf(false)
 
     private val calibrationIsDefault: Boolean
-        get() = if (usesCalibrationV2) calibrationV2.let { v -> v.strain.values.all { it.applied == 1.0 } && v.recoveryShift == 0 } else calibration.isDefault
+        get() = !usesCalibrationV2 || calibrationV2.let { v -> v.strain.values.all { it.applied == 1.0 } && v.recoveryShift == 0 }
 
     /** Azzera una categoria della calibrazione v2: i voti precedenti smettono di contare, ma restano salvati. */
     fun setCalibrationV2(on: Boolean) {
@@ -944,7 +951,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun personalHistory(): List<DailyPoint> {
-        if (calibrationIsDefault) return history
+        if (calibrationIsDefault || showRawHistory) return history
         val zone = java.time.ZoneId.systemDefault()
         val v2Snapshot = if (usesCalibrationV2) calibrationV2 else null
         val byDate = if (usesCalibrationV2) workoutArchive.filter { it.id !in prefs.hiddenWorkouts && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }.groupBy { it.start.atZone(zone).toLocalDate() } else emptyMap()
@@ -1614,6 +1621,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var backupRequest by mutableStateOf(false)
     var restoreRequest by mutableStateOf(false)
     var pendingRestore by mutableStateOf<android.net.Uri?>(null)
+
+    /** Avviso una tantum: obiettivi già salvati prima della media degli allenamenti e interruttore mai toccato. */
+    var adaptiveNotice by mutableStateOf(prefs.setupDone && prefs.baseSessionKcal == 0 && !prefs.adaptiveGoalsTouched && !prefs.adaptiveNoticeSeen)
+        private set
+
+    fun dismissAdaptiveNotice() {
+        prefs.adaptiveNoticeSeen = true
+        adaptiveNotice = false
+    }
     var backupBusy by mutableStateOf(false)
         private set
     var backupMessage by mutableStateOf<String?>(null)
@@ -2092,9 +2108,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         (if (coachSeesHealth) injuriesDuring(w).takeIf { it.isNotEmpty() }?.let { ", durante: " + it.joinToString("/") { h -> h.title } } ?: "" else ""))
                 }
             }
-            calibration.let { c ->
-                appendLine("- Calibrazione personale: ${c.workoutCount} voti sugli allenamenti (fattore sforzo ${"%.2f".format(c.strainFactor)}), ${c.morningCount} voti del mattino (spostamento recupero ${c.recoveryShift}).")
-            }
+            if (!usesCalibrationV2) appendLine("- Calibrazione personale spenta: sforzo e recupero sono mostrati con la scala standard (grezzi).")
             if (usesCalibrationV2) calibrationV2.let { v ->
                 appendLine("- Calibrazione per categoria attiva: " + v.strain.values.joinToString("; ") { e -> app.pulse.data.CalibrationCategory.label(e.category) + " " + (if (e.active) "×${"%.2f".format(e.applied)}" else "standard (${e.sampleCount} voti)") } + "; recupero ${v.recoveryShift}.")
             }
