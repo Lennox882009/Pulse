@@ -357,12 +357,13 @@ class EffectSizeTest {
         org.junit.Assert.assertNull(EffectSize.hedgesG(listOf(1.0), listOf(1.0, 2.0)))
     }
 
-    private val a = listOf(10.0, 12.0, 14.0, 11.0, 13.0, 15.0)
-    private val b = listOf(6.0, 8.0, 10.0, 7.0, 9.0, 11.0)
+    private val a = listOf(10.0, 12.0, 14.0, 11.0, 13.0, 15.0, 12.0, 14.0)
+    private val b = listOf(6.0, 8.0, 10.0, 7.0, 9.0, 11.0, 8.0, 10.0)
 
-    @org.junit.Test fun belowFiveDaysNoResult() {
-        org.junit.Assert.assertNull(EffectSize.effect(a.take(4), b))
-        org.junit.Assert.assertNotNull(EffectSize.effect(a.take(5), b.take(5)))
+    @org.junit.Test fun belowSevenDaysNoResult() {
+        org.junit.Assert.assertNull(EffectSize.effect(a.take(6), b))
+        org.junit.Assert.assertNull(EffectSize.effect(a, b.take(6)))
+        org.junit.Assert.assertNotNull(EffectSize.effect(a.take(7), b.take(7)))
     }
 
     @org.junit.Test fun bootstrapIsSeededAndContainsEstimate() {
@@ -373,12 +374,33 @@ class EffectSizeTest {
         org.junit.Assert.assertTrue(e1.lo!! < e1.g && e1.g < e1.hi!!)
         org.junit.Assert.assertEquals(4.0, e1.meanDiff, 1e-9)
         org.junit.Assert.assertFalse(e1.uncertain)
+        org.junit.Assert.assertTrue(e1.relevant)
+        org.junit.Assert.assertTrue(e1.text().contains("Evidenza rilevante"))
         org.junit.Assert.assertTrue(e1.text().contains("non dimostra la causa"))
     }
 
-    @org.junit.Test fun noRealDifferenceIsUncertain() {
-        val x = listOf(10.0, 12.0, 11.0, 13.0, 9.0, 12.0); val y = listOf(11.0, 10.0, 12.0, 9.0, 13.0, 11.0)
-        org.junit.Assert.assertTrue(EffectSize.effect(x, y)!!.uncertain)
+    @org.junit.Test fun noRealDifferenceIsNotRelevant() {
+        val x = listOf(10.0, 12.0, 11.0, 13.0, 9.0, 12.0, 10.0, 12.0); val y = listOf(11.0, 10.0, 12.0, 9.0, 13.0, 11.0, 12.0, 10.0)
+        val e = EffectSize.effect(x, y)!!
+        org.junit.Assert.assertTrue(e.uncertain)
+        org.junit.Assert.assertFalse(e.relevant)
+        org.junit.Assert.assertTrue(e.text().contains("Nessuna associazione chiara"))
+    }
+
+    @org.junit.Test fun smallEffectIsNotRelevantEvenIfIntervalExcludesZero() {
+        // g piccolo (< 0,35) con dispersione quasi nulla: intervallo lontano da zero ma effetto trascurabile
+        val e = Effect(g = 0.2, lo = 0.05, hi = 0.4, n1 = 10, n0 = 10, meanDiff = 1.0)
+        org.junit.Assert.assertFalse(e.uncertain)
+        org.junit.Assert.assertFalse(e.relevant)
+    }
+
+    @org.junit.Test fun blockBootstrapWorksOnSlowSeries() {
+        // serie con andamento lento: l'intervallo esiste ed è ordinato
+        val slow1 = (0 until 21).map { 10.0 + it * 0.5 }
+        val slow0 = (0 until 21).map { 8.0 + it * 0.5 }
+        val e = EffectSize.effect(slow1, slow0)!!
+        org.junit.Assert.assertTrue(e.hi!! - e.lo!! > 0.0)
+        org.junit.Assert.assertEquals(21, e.n1)
     }
 }
 

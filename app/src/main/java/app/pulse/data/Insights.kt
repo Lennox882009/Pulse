@@ -238,7 +238,7 @@ object Insights {
                 val c = i.caffeineMg[p.date.minusDays(1)] ?: return@mapNotNull null
                 (c >= median) to m.toDouble()
             }
-            compare(pairs, 5, 20.0)?.let { (hi, lo, d) ->
+            compare(pairs, 7, 20.0)?.let { (hi, lo, d) ->
                 out += Insight("corr-caffeine", InsightKind.CORRELATION, "Caffeina e sonno",
                     "Dopo i giorni con più caffeina (da $median mg) dormi in media ${hm(hi)}, contro ${hm(lo)}: ${if (d < 0) "${abs(d).roundToInt()} min in meno" else "${d.roundToInt()} min in più"}." + effectSuffix(pairs), if (d < 0) Mood.WARN else Mood.NEUTRAL)
             }
@@ -252,7 +252,7 @@ object Insights {
             val y = p.date.minusDays(1)
             if (y !in workDays) null else (y in lateDays) to m.toDouble()
         }
-        compare(late, 5, 20.0)?.let { (l, e, d) ->
+        compare(late, 7, 20.0)?.let { (l, e, d) ->
             out += Insight("corr-late", InsightKind.CORRELATION, "Allenamento serale e sonno",
                 "Dopo un allenamento dalle 20 in poi dormi ${hm(l)}, contro ${hm(e)} dopo uno più presto (${if (d < 0) "−" else "+"}${abs(d).roundToInt()} min)." + effectSuffix(late), if (d < 0) Mood.WARN else Mood.GOOD)
         }
@@ -263,7 +263,7 @@ object Insights {
             val y = byDate[p.date.minusDays(1)] ?: return@mapNotNull null
             if (y.strain <= 0) null else (y.strain >= 14.0) to r.toDouble()
         }
-        compare(hard, 5, 8.0)?.let { (h, e, d) ->
+        compare(hard, 7, 8.0)?.let { (h, e, d) ->
             out += Insight("corr-hard", InsightKind.CORRELATION, "Giornate intense e recupero",
                 "Dopo una giornata con sforzo da 14 in su il recupero è ${h.roundToInt()}%, contro ${e.roundToInt()}% dopo giornate più leggere." + effectSuffix(hard), if (d < 0) Mood.NEUTRAL else Mood.GOOD)
         }

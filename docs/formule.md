@@ -23,6 +23,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 11 | Azioni del Coach (sempre con conferma) per le novità: `FEEDBACK_RISPOSTA`, `CALIBRAZIONE_CATEGORIE`, `CALIBRAZIONE_AZZERA`, oltre a `FEEDBACK_SALTA`; controllo privacy e backup (sotto) | nessun calcolo |
 | 14 dic 2026 | 12 | Fitbit Air: HRV solo notturna da sonni di almeno 3 ore (niente HRV di giorno, niente valori ripetuti, giorno senza HRV fuori dalla baseline, messaggio «HRV: dati non ancora sufficienti»); temperatura cutanea solo come scostamento; riletti ogni giorno gli ultimi 7 giorni; extra calorie dall'orologio spento di base (l'obiettivo include la media degli allenamenti) | Recupero dei giorni senza sonno lungo o con HRV solo di giorno; baseline HRV; obiettivi calorici |
 | 14 dic 2026 | 13a | DOMS fuori dai calcoli (solo informazione), categoria GIORNATA tolta, tre colonne sensori nello storico | Sforzo di giornata e Recupero muscolare non usano più il dolore segnalato; lo sforzo di giornata somma i carichi già calibrati per categoria |
+| 14 dic 2026 | 13b | Statistica degli insight: bootstrap a blocchi di 3 giorni, intervallo corretto per 3 confronti, minimo 7 giorni per gruppo, etichetta «Evidenza rilevante» solo con |g| ≥ 0,35 e intervallo senza zero | meno correlazioni mostrate; testo degli insight |
 
 ## Dati disponibili
 
@@ -214,9 +215,9 @@ Il DOMS è indolenzimento percepito, non misura della riparazione muscolare. Si 
 ```
 d = (media1 − media0) / s_combinata,   s_combinata = √(((n1−1)s1² + (n0−1)s0²) / (n1+n0−2))
 g = d × (1 − 3 / (4(n1+n0) − 9))                       (correzione di Hedges)
-IC 95 % = percentili 2,5 e 97,5 di 1000 ricampionamenti con seme fisso (stessi dati, stesso risultato)
+IC 98,3 % (Bonferroni per 3 confronti) = percentili 0,83 e 99,17 di 1000 ricampionamenti a blocchi di 3 giorni consecutivi (moving block bootstrap) con seme fisso (stessi dati, stesso risultato)
 ```
-Servono almeno 5 giorni per gruppo; con dispersione nulla non c'è g. Se l'intervallo comprende lo zero il testo dice «incerto». Resta sempre accanto la differenza in minuti o punti. Sono associazioni nei giorni osservati, non cause.
+Servono almeno 7 giorni per gruppo; con dispersione nulla non c'è g. Il testo dice «Evidenza rilevante» solo se |g| ≥ 0,35 **e** l'intervallo esclude lo zero; altrimenti «Nessuna associazione chiara: rumore compatibile con zero». I blocchi tengono insieme giorni vicini (che si somigliano): ricampionare un giorno alla volta renderebbe l'intervallo troppo stretto. I blocchi seguono l'ordine dei giorni dentro ciascun gruppo. Resta sempre accanto la differenza in minuti o punti. Sono associazioni nei giorni osservati, non cause.
 
 **Variazione rispetto alla baseline.** Per HRV, frequenza a riposo e durata del sonno (e, quando saranno disponibili, respirazione, temperatura cutanea, SpO2): z robusto `0,6745 × (x − mediana) / MAD` contro i 28 giorni precedenti (giorno valutato escluso), anomalo se |z| ≥ 3; con MAD = 0 si usa lo scarto medio assoluto e, se è zero anche quello, nessun giudizio. Servono almeno 7 giorni (baseline «preliminare» sotto 14); valori fuori da un intervallo plausibile per sensore sono ignorati. HRV e frequenza a riposo contano come un solo gruppo («cuore»). Avviso solo con 2 gruppi diversi anomali nello stesso giorno (oggi o ieri) o 1 segnale anomalo per 3 giorni di fila; testo: «controlla che il dato sia giusto e come ti senti; non è una diagnosi». Elenca i sensori non disponibili. **Nessuna notifica.** Respirazione, temperatura e SpO2 oggi non sono salvate nello storico, quindi non partecipano ancora.
 
