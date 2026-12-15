@@ -226,6 +226,10 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                             DataList {
                                 DataRow("Stato", MuscleRecovery.statusText(s))
                                 RowDivider()
+                                app.pulse.data.DomsInfo.latest(vm.domsAnswers, sel!!, System.currentTimeMillis())?.let { d ->
+                                    DataRow(app.pulse.data.DomsInfo.label(d), "", "solo informativo: non cambia lo stato del muscolo")
+                                    RowDivider()
+                                }
                                 s.lastRecovery?.let { r ->
                                     DataRow("Sessione di recupero", r.type + " · " + r.durationMin + " min", "solo informativa: non cambia lo stato del muscolo")
                                     RowDivider()

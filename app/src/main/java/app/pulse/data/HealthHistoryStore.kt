@@ -19,6 +19,9 @@ data class DailyPoint(
     val hrv: Double?,
     val rhr: Double?,
     val steps: Long,
+    val respiratoryRate: Double? = null,
+    val skinTempDelta: Double? = null,
+    val spo2: Double? = null,
 )
 
 /** Da riga del database ad allenamento mostrabile. */
@@ -95,6 +98,9 @@ class HealthHistoryStore(context: Context) {
             scoreVersion = CURRENT_SCORE_VERSION,
             updatedAt = System.currentTimeMillis(),
             recoveryCalibrationDays = metrics.recoveryCalibrationDays,
+            respiratoryRate = metrics.respiratoryRate,
+            skinTempDelta = metrics.skinTempDelta,
+            spo2 = metrics.spo2,
         )
         // Un percorso già scaricato non si perde se la nuova lettura non lo ha (serve il consenso per rileggerlo).
         val oldRoutes = if (metrics.workouts.isEmpty()) emptyMap() else dao.workoutsByIds(metrics.workouts.map { it.id }).associate { it.id to it.route }
@@ -165,6 +171,9 @@ class HealthHistoryStore(context: Context) {
                     hrv = r.hrv,
                     rhr = r.rhr,
                     steps = r.steps,
+                    respiratoryRate = r.respiratoryRate,
+                    skinTempDelta = r.skinTempDelta,
+                    spo2 = r.spo2,
                 )
             }
         }
@@ -255,6 +264,9 @@ class HealthHistoryStore(context: Context) {
             recovery = row.recovery,
             workouts = workoutItems,
             recoveryCalibrationDays = row.recoveryCalibrationDays,
+            respiratoryRate = row.respiratoryRate,
+            skinTempDelta = row.skinTempDelta,
+            spo2 = row.spo2,
         )
     }
 

@@ -268,11 +268,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun personalWorkoutStrain(w: WorkoutItem, v2: app.pulse.data.CalibrationV2State? = null): Double {
         if (!usesCalibrationV2) return Calibration.personalStrain(w.standardStrain, calibration.strainFactor)
         val f = (v2 ?: calibrationV2).strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source))
-        return Calibration.personalStrain(w.standardStrain, f)
+        return app.pulse.data.StrainSpace.workout(w.standardStrain, f)
     }
 
-    private fun personalDayStrain(standard: Double): Double =
-        Calibration.personalStrain(standard, if (usesCalibrationV2) calibrationV2.dayStrainFactor else calibration.strainFactor)
+    /** Sforzo del giorno: v1 un fattore unico; v2 somma dei carichi per categoria (vedi StrainSpace). */
+    private fun personalDayStrain(standard: Double, workouts: List<WorkoutItem>, v2: app.pulse.data.CalibrationV2State? = null): Double {
+        if (!usesCalibrationV2) return Calibration.personalStrain(standard, calibration.strainFactor)
+        val state = v2 ?: calibrationV2
+        return app.pulse.data.StrainSpace.day(standard, workouts.map { w -> w.standardStrain to state.strainFactor(app.pulse.data.WorkoutCategory.of(w.type, w.title, w.source)) })
+    }
 
     private fun personalDayRecovery(standard: Int?): Int? =
         Calibration.personalRecovery(standard, if (usesCalibrationV2) calibrationV2.recoveryShift else calibration.recoveryShift)
@@ -822,7 +826,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Stretching, yoga e pilates sono recupero: non compaiono tra gli allenamenti.
         if (calibrationIsDefault) return m.copy(workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) })
         return m.copy(
-            strain = personalDayStrain(m.standardStrain),
+            strain = personalDayStrain(m.standardStrain, m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }, v2Snapshot),
             recovery = personalDayRecovery(m.standardRecovery),
             workouts = m.workouts.filter { it.id !in hidden && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }.map { it.copy(strain = personalWorkoutStrain(it, v2Snapshot)) },
         )
@@ -867,7 +871,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MuscleRecovery.build(
             hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery,
             if (withHealth) MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()) else emptyMap(), if (withHealth) recoverySessions else emptyList(),
-            if (usesCalibrationV2) app.pulse.data.DomsCalibration.factors(domsAnswers, now) else emptyMap(),
         )
 
     /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
@@ -940,9 +943,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun personalHistory(): List<DailyPoint> {
         if (calibrationIsDefault) return history
+        val zone = java.time.ZoneId.systemDefault()
+        val v2Snapshot = if (usesCalibrationV2) calibrationV2 else null
+        val byDate = if (usesCalibrationV2) workoutArchive.filter { it.id !in prefs.hiddenWorkouts && !app.pulse.data.RecoveryRules.isRecoveryExercise(it.type) }.groupBy { it.start.atZone(zone).toLocalDate() } else emptyMap()
         return history.map {
             it.copy(
-                strain = personalDayStrain(it.strain),
+                strain = personalDayStrain(it.strain, byDate[it.date].orEmpty(), v2Snapshot),
                 recovery = personalDayRecovery(it.recovery),
             )
         }
@@ -1095,6 +1101,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
                 weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg,
                 loadWarnPct = prefs.loadWarnPct, hevy = hevyWorkouts, templates = hevyTemplates,
+                extraSignals = mapOf(
+                    app.pulse.data.BaselineSignal.RESP to history.mapNotNull { p -> p.respiratoryRate?.let { p.date to it } }.toMap(),
+                    app.pulse.data.BaselineSignal.SKIN_TEMP to history.mapNotNull { p -> p.skinTempDelta?.let { p.date to it } }.toMap(),
+                    app.pulse.data.BaselineSignal.SPO2 to history.mapNotNull { p -> p.spo2?.let { p.date to it } }.toMap(),
+                ),
             ),
         )
     }
@@ -1953,7 +1964,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             feedbackVisible.takeIf { it.isNotEmpty() }?.let { list ->
                 appendLine("""- Pagina Feedback, domande aperte adesso (rispondere con i voti qui sopra le chiude): ${list.joinToString("; ") { "${it.id} (${it.kind.lowercase()})" }}. Per saltarne una: [[FEEDBACK_SALTA {"id":"${list.first().id}"}]]; per rispondere a nome dell'utente (solo se te l'ha detto lui, e lui conferma): [[FEEDBACK_RISPOSTA {"id":"${list.first().id}","voto":3}]] (voto 1-5; per le domande sul dolore muscolare 0-5)""")
             }
-            appendLine("""- Calibrazione: «Usa la calibrazione per categoria» (pesi, cardio, altri sport, giornata, recupero; correzioni piccole, solo da 5 voti effettivi) si accende o spegne con [[CALIBRAZIONE_CATEGORIE {"attiva":"si"}]]; per far smettere di contare i voti di una categoria: [[CALIBRAZIONE_AZZERA {"categoria":"PESI"}]] (PESI, CARDIO, ALTRO, GIORNATA, RECUPERO). Ogni modifica passa dalla conferma dell'utente.""")
+            appendLine("""- Calibrazione: «Usa la calibrazione per categoria» (pesi, cardio, altri sport, recupero; correzioni piccole, solo da 5 voti effettivi) si accende o spegne con [[CALIBRAZIONE_CATEGORIE {"attiva":"si"}]]; per far smettere di contare i voti di una categoria: [[CALIBRAZIONE_AZZERA {"categoria":"PESI"}]] (PESI, CARDIO, ALTRO, RECUPERO). Ogni modifica passa dalla conferma dell'utente.""")
             appendLine("I voti servono a calibrare sforzo e recupero sulla persona: se l'utente racconta come si sente o com'è andato un allenamento, puoi proporre il voto.")
             appendLine("Non puoi toccare la chiave API di Gemini né altre cose che l'utente non può modificare.")
             appendLine()
@@ -2019,6 +2030,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (coachSeesHealth) {
+                app.pulse.data.DomsInfo.recent(domsAnswers, System.currentTimeMillis()).takeIf { it.isNotEmpty() }?.let { r ->
+                    appendLine("DOLORE MUSCOLARE segnalato dall'utente negli ultimi 7 giorni (0-5, solo informazione: non cambia i calcoli): " + r.joinToString(", ") { Hevy.muscleName(it.muscle) + " " + it.soreness + "/5" } + ". Tienine conto prima di consigliare una seduta, senza diagnosi.")
+                }
                 val favs = recoveryFavourites()
                 appendLine("RECUPERO: tipi disponibili: " + recoveryTypes().joinToString(", ") + ". Preferiti dell'utente: " + (if (favs.isEmpty()) "nessuno" else favs.joinToString(", ")) + ". Consiglia solo i preferiti; se non ce ne sono, chiedi quali preferisce prima di proporne.")
                 val zoneFmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

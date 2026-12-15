@@ -47,6 +47,16 @@ class FeedbackSchemaTest {
         assertEquals(createSql(entity("feedback_daily_budget")), norm(FeedbackSql.BUDGET))
     }
 
+    @Test fun dailySensorColumnsMatchRoom() {
+        val create = createSql(entity("daily_metrics"))
+        SensorSql.ADD_COLUMNS.forEach { sql ->
+            // «ALTER TABLE `daily_metrics` ADD COLUMN `x` REAL»: la colonna esiste in Room con lo stesso tipo e nulla
+            val col = Regex("ADD COLUMN (`\\w+`) (\\w+)").find(sql)!!.groupValues
+            assertTrue("Colonna ${col[1]} assente dallo schema: $create", Regex(Regex.escape(col[1]) + " " + col[2] + "(,|\\))").containsMatchIn(create))
+        }
+        assertEquals(3, SensorSql.ADD_COLUMNS.size)
+    }
+
     @Test fun databaseVersionIsEleven() {
         assertEquals(11, schema().getInt("version"))
     }

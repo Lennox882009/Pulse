@@ -96,6 +96,9 @@ data class DailyMetricsEntity(
     val scoreVersion: Int,
     val updatedAt: Long,
     val recoveryCalibrationDays: Int,
+    val respiratoryRate: Double? = null,
+    val skinTempDelta: Double? = null,
+    val spo2: Double? = null,
 )
 
 @Entity(tableName = "workouts", indices = [Index(value = ["startMs"])])
@@ -376,7 +379,10 @@ internal object PulseDatabaseProvider {
 
     /** Coda del feedback (domande, scadenze e tempo dedicato ogni giorno). SQL in FeedbackSql, verificato in CI contro lo schema di Room. */
     private val MIGRATION_10_11 = object : Migration(10, 11) {
-        override fun migrate(db: SupportSQLiteDatabase) = FeedbackSql.migrate(db)
+        override fun migrate(db: SupportSQLiteDatabase) {
+            FeedbackSql.migrate(db)
+            SensorSql.migrate(db)
+        }
     }
 
     /** Salute e Recupero: malanni, diario del dolore e sessioni di recupero. */
@@ -590,4 +596,15 @@ class SleepHistoryStore(context: Context) {
             date to (stored[date] ?: 0)
         }
     }
+}
+
+/** Segnali secondari del giorno (respirazione, scostamento della temperatura cutanea, SpO2): colonne nulle se non esportati. */
+object SensorSql {
+    val ADD_COLUMNS = listOf(
+        "ALTER TABLE `daily_metrics` ADD COLUMN `respiratoryRate` REAL",
+        "ALTER TABLE `daily_metrics` ADD COLUMN `skinTempDelta` REAL",
+        "ALTER TABLE `daily_metrics` ADD COLUMN `spo2` REAL",
+    )
+
+    fun migrate(db: SupportSQLiteDatabase) = ADD_COLUMNS.forEach { db.execSQL(it) }
 }
