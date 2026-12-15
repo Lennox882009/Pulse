@@ -8,6 +8,10 @@ import java.time.Instant
  * Il peso di Edwards di ogni zona è il suo indice.
  */
 object HeartRateZones {
+    /** Campioni di battito dentro [start, end] (estremi compresi): per i pesi l'intervallo è quello della seduta di Hevy. */
+    fun clip(samples: List<Pair<java.time.Instant, Int>>, start: java.time.Instant, end: java.time.Instant): List<Pair<java.time.Instant, Int>> =
+        samples.filter { !it.first.isBefore(start) && !it.first.isAfter(end) }
+
     fun index(bpm: Int, maxHr: Int): Int {
         val pct = bpm.toDouble() / maxHr.coerceAtLeast(1)
         return when {

@@ -9,7 +9,8 @@ enum class BaselineSignal(val label: String, val group: String, val min: Double,
     RHR("frequenza a riposo", "cuore", 30.0, 120.0),
     SLEEP("durata del sonno", "sonno", 60.0, 960.0),
     RESP("frequenza respiratoria", "respiro", 6.0, 40.0),
-    SKIN_TEMP("temperatura cutanea", "temperatura", 25.0, 40.0),
+    /** Il Fitbit Air dà la temperatura cutanea come scostamento dalla tua norma (°C): mai soglie assolute. */
+    SKIN_TEMP("scostamento della temperatura cutanea", "temperatura", -5.0, 5.0),
     SPO2("SpO2", "ossigeno", 80.0, 100.0),
 }
 

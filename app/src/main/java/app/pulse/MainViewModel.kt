@@ -744,6 +744,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Il Fitbit Air tiene 7 giorni di dati dettagliati: alla riapertura (una volta al giorno) si rileggono almeno gli ultimi 7 giorni,
+     * così i buchi dovuti a una sincronizzazione in ritardo si riempiono.
+     */
+    private suspend fun retroSync(today: LocalDate) {
+        if (prefs.retroSyncDay == today.toString()) return
+        runCatching {
+            for ((date, m) in repo.loadBlock(prefs, today.minusDays(app.pulse.data.HrvNights.RETRO_SYNC_DAYS), today.minusDays(1))) {
+                healthHistoryStore.saveSnapshot(date, m, pruneWorkouts = false)
+                m.sleep?.let { sleepHistoryStore.save(listOf(date to it.asleepMin)) }
+            }
+            prefs.retroSyncDay = today.toString()
+        }
+    }
+
     fun refresh(force: Boolean = false) {
         viewModelScope.launch {
             loading = true
@@ -766,6 +781,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         sleepHistoryStore.save(loaded.sleepHistory)
                         healthHistoryStore.saveSnapshot(today, loaded)
                         metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
+                        retroSync(today)
                     }
                 }
             } catch (e: Exception) {

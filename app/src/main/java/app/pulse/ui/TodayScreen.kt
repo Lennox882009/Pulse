@@ -114,6 +114,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         fontSize = 12.sp,
                     )
                 }
+                if (m.recovery != null && m.hrv == null) Text(app.pulse.data.HrvNights.MISSING_TEXT, color = C.dim, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
             }
         }

@@ -444,3 +444,78 @@ class BaselineAnomalyTest {
         org.junit.Assert.assertTrue(BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to absurd), today).flagged.isEmpty())
     }
 }
+
+class FitbitAirTest {
+    private val t0 = java.time.Instant.parse("2026-12-10T10:00:00Z")
+    private fun at(sec: Long) = t0.plusSeconds(sec)
+    private val today = java.time.LocalDate.of(2026, 12, 14)
+
+    @org.junit.Test fun heartRateIsClippedToTheHevyWindow() {
+        val samples = (-60..400 step 2).map { at(it.toLong()) to 100 + it % 7 }
+        val start = at(0); val end = at(300)
+        val clipped = HeartRateZones.clip(samples, start, end)
+        org.junit.Assert.assertTrue(clipped.all { !it.first.isBefore(start) && !it.first.isAfter(end) })
+        org.junit.Assert.assertEquals(start, clipped.first().first)
+        org.junit.Assert.assertEquals(end, clipped.last().first)
+        org.junit.Assert.assertEquals(151, clipped.size)
+        org.junit.Assert.assertTrue(HeartRateZones.clip(samples, at(1000), at(2000)).isEmpty())
+    }
+
+    @org.junit.Test fun singleHrPeakDoesNotMoveStrength() {
+        val base = (0..1800 step 2).map { at(it.toLong()) to 118 }
+        val spike = base.toMutableList().also { it[400] = it[400].first to 190 }
+        val s0 = Scores.strain(Scores.trimp(base, 190))
+        val s1 = Scores.strain(Scores.trimp(spike, 190))
+        org.junit.Assert.assertEquals(s0, s1, 0.05)
+        // e senza campioni non c'è nessun valore inventato
+        org.junit.Assert.assertEquals(0.0, Scores.trimp(emptyList(), 190), 0.0)
+    }
+
+    private fun sleep(min: Int) = SleepSummary(at(0), at(min * 60L), min, min, 0, 0, 0, 0, false, 80)
+
+    @org.junit.Test fun hrvNeedsASleepOfAtLeastThreeHours() {
+        val recs = listOf(at(600) to 55.0, at(1200) to 65.0)
+        org.junit.Assert.assertEquals(60.0, HrvNights.night(recs, sleep(180))!!, 1e-9)
+        org.junit.Assert.assertNull(HrvNights.night(recs, sleep(179)))
+        org.junit.Assert.assertNull(HrvNights.night(recs, null))
+        // misure fuori dal sonno non contano: niente HRV di giorno
+        org.junit.Assert.assertNull(HrvNights.night(listOf(at(99_999) to 70.0), sleep(420)))
+    }
+
+    @org.junit.Test fun missingHrvKeepsBaselineAndRecoveryHonest() {
+        val d = { n: Int -> today.minusDays(n.toLong()) }
+        val nights = (1..10).associate { d(it) to 60.0 + it % 3 }
+        val withNull = HrvNights.byDay(
+            (1..10).map { at(1) to 60.0 + it % 3 },
+            (1..10).associate { d(it) to sleep(420) } + (d(0) to sleep(120)),
+        )
+        org.junit.Assert.assertFalse(d(0) in withNull) // notte corta: il giorno non ha HRV e non entra nella baseline
+        val b1 = Baselines.forDate(today, nights, emptyMap(), nights.keys)
+        val b2 = Baselines.forDate(today, nights, emptyMap(), nights.keys)
+        org.junit.Assert.assertEquals(b1.hrvBase!!, b2.hrvBase!!, 0.0)
+        // senza HRV il Recupero si calcola solo da frequenza a riposo e sonno
+        org.junit.Assert.assertNotNull(Scores.recovery(null, b1.hrvBase, 55.0, 56.0, 85, b1.hrvLogStdDev))
+        org.junit.Assert.assertTrue(HrvNights.MISSING_TEXT.startsWith("HRV: dati non ancora sufficienti"))
+    }
+
+    private fun flat(v: Double, days: Int = 28) = (1..days).associate { today.minusDays(it.toLong()) to v + (it % 5 - 2) * 0.1 }
+
+    @org.junit.Test fun missingSecondarySignalsDoNotRaiseOrCrash() {
+        val hrv = (1..28).associate { today.minusDays(it.toLong()) to 60.0 + it % 5 } + (today to 20.0)
+        val r = BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to hrv), today)
+        org.junit.Assert.assertFalse(r.alert)
+        org.junit.Assert.assertTrue(BaselineSignal.SPO2 in r.missing && BaselineSignal.RESP in r.missing && BaselineSignal.SKIN_TEMP in r.missing)
+        org.junit.Assert.assertFalse(BaselineAnomaly.detect(emptyMap(), today).alert)
+    }
+
+    @org.junit.Test fun skinTemperatureWorksOnDeltaNotAbsoluteDegrees() {
+        // scostamenti piccoli e poi un giorno a +1,8 °C insieme a un sonno cortissimo: due gruppi diversi, avviso
+        val temp = flat(0.0) + (today to 1.8)
+        val sleep = (1..28).associate { today.minusDays(it.toLong()) to 450.0 + (it % 5 - 2) * 10.0 } + (today to 200.0)
+        org.junit.Assert.assertTrue(BaselineAnomaly.detect(mapOf(BaselineSignal.SKIN_TEMP to temp, BaselineSignal.SLEEP to sleep), today).alert)
+        // un valore assoluto in gradi (36,6) non è uno scostamento plausibile: ignorato, niente falso allarme
+        val absolute = flat(36.5) + (today to 38.0)
+        val r = BaselineAnomaly.detect(mapOf(BaselineSignal.SKIN_TEMP to absolute), today)
+        org.junit.Assert.assertTrue(r.available.isEmpty() && !r.alert)
+    }
+}

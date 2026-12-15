@@ -130,8 +130,17 @@ class Prefs(context: Context) {
         get() = sp.getInt("baseSessionKcal", 0)
         set(v) = sp.edit().putInt("baseSessionKcal", v.coerceAtLeast(0)).apply()
 
+    /** Ultimo giorno in cui è stata riletta la finestra di 7 giorni (sincronizzazione retroattiva). */
+    var retroSyncDay: String
+        get() = sp.getString("retroSyncDay", "") ?: ""
+        set(v) = sp.edit().putString("retroSyncDay", v).apply()
+
+    /**
+     * Extra giornaliero per l'allenamento dalle calorie stimate dall'orologio. Spento di base: il Fitbit Air può
+     * sottostimarle molto con i pesi, quindi l'obiettivo include la media degli allenamenti e basta.
+     */
     var adaptiveGoals: Boolean
-        get() = sp.getBoolean("adaptiveGoals", true)
+        get() = sp.getBoolean("adaptiveGoals", false)
         set(v) = sp.edit().putBoolean("adaptiveGoals", v).apply()
 
     var carbsGoal: Int
