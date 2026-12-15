@@ -365,3 +365,82 @@ class DoubleCountingTest {
         org.junit.Assert.assertEquals(2530, GoalAdjust.compute(2530, 130, 345, 70, 0, false, true, 0).kcal)
     }
 }
+
+class EffectSizeTest {
+    @org.junit.Test fun hedgesGMatchesHandComputation() {
+        // gruppi 10,12,14 e 6,8,10: d = 4/2 = 2; g = 2 * (1 - 3/(4*6-9)) = 2 * 0,8 = 1,6
+        org.junit.Assert.assertEquals(1.6, EffectSize.hedgesG(listOf(10.0, 12.0, 14.0), listOf(6.0, 8.0, 10.0))!!, 1e-9)
+        org.junit.Assert.assertNull(EffectSize.hedgesG(listOf(1.0, 1.0, 1.0), listOf(1.0, 1.0, 1.0)))
+        org.junit.Assert.assertNull(EffectSize.hedgesG(listOf(1.0), listOf(1.0, 2.0)))
+    }
+
+    private val a = listOf(10.0, 12.0, 14.0, 11.0, 13.0, 15.0)
+    private val b = listOf(6.0, 8.0, 10.0, 7.0, 9.0, 11.0)
+
+    @org.junit.Test fun belowFiveDaysNoResult() {
+        org.junit.Assert.assertNull(EffectSize.effect(a.take(4), b))
+        org.junit.Assert.assertNotNull(EffectSize.effect(a.take(5), b.take(5)))
+    }
+
+    @org.junit.Test fun bootstrapIsSeededAndContainsEstimate() {
+        val e1 = EffectSize.effect(a, b)!!
+        val e2 = EffectSize.effect(a, b)!!
+        org.junit.Assert.assertEquals(e1.lo!!, e2.lo!!, 0.0)
+        org.junit.Assert.assertEquals(e1.hi!!, e2.hi!!, 0.0)
+        org.junit.Assert.assertTrue(e1.lo!! < e1.g && e1.g < e1.hi!!)
+        org.junit.Assert.assertEquals(4.0, e1.meanDiff, 1e-9)
+        org.junit.Assert.assertFalse(e1.uncertain)
+        org.junit.Assert.assertTrue(e1.text().contains("non dimostra la causa"))
+    }
+
+    @org.junit.Test fun noRealDifferenceIsUncertain() {
+        val x = listOf(10.0, 12.0, 11.0, 13.0, 9.0, 12.0); val y = listOf(11.0, 10.0, 12.0, 9.0, 13.0, 11.0)
+        org.junit.Assert.assertTrue(EffectSize.effect(x, y)!!.uncertain)
+    }
+}
+
+class BaselineAnomalyTest {
+    private val today = java.time.LocalDate.of(2026, 12, 14)
+    private fun flat(v: Double, noise: List<Double> = listOf(0.0, 1.0, -1.0, 0.5, -0.5, 2.0, -2.0), days: Int = 28) =
+        (1..days).associate { today.minusDays(it.toLong()) to v + noise[it % noise.size] }
+
+    @org.junit.Test fun robustZAndMadZero() {
+        org.junit.Assert.assertEquals(0.0, BaselineAnomaly.robustZ(50.0, listOf(48.0, 50.0, 52.0, 49.0, 51.0))!!, 1e-9)
+        org.junit.Assert.assertTrue(BaselineAnomaly.robustZ(80.0, listOf(48.0, 50.0, 52.0, 49.0, 51.0))!! > 3)
+        // tutti uguali: nessuna informazione
+        org.junit.Assert.assertNull(BaselineAnomaly.robustZ(60.0, listOf(50.0, 50.0, 50.0)))
+        // MAD zero ma con qualche scarto: si usa lo scarto medio assoluto
+        org.junit.Assert.assertNotNull(BaselineAnomaly.robustZ(60.0, listOf(50.0, 50.0, 50.0, 50.0, 51.0)))
+    }
+
+    @org.junit.Test fun twoDifferentGroupsOnSameDayRaiseAnAlert() {
+        val hrv = flat(60.0) + (today to 20.0)
+        val sleep = flat(450.0, listOf(0.0, 10.0, -10.0, 5.0, -5.0, 15.0, -15.0)) + (today to 200.0)
+        val r = BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to hrv, BaselineSignal.SLEEP to sleep), today)
+        org.junit.Assert.assertTrue(r.alert)
+        org.junit.Assert.assertEquals(setOf(BaselineSignal.HRV, BaselineSignal.SLEEP), r.flagged.keys)
+        org.junit.Assert.assertTrue(BaselineSignal.RESP in r.missing)
+    }
+
+    @org.junit.Test fun hrvAndRhrAreTheSameGroupSoNoAlert() {
+        val hrv = flat(60.0) + (today to 20.0)
+        val rhr = flat(55.0) + (today to 85.0)
+        org.junit.Assert.assertFalse(BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to hrv, BaselineSignal.RHR to rhr), today).alert)
+    }
+
+    @org.junit.Test fun singleSignalAlertsOnlyIfPersistentThreeDays() {
+        val one = flat(60.0) + (today to 20.0)
+        org.junit.Assert.assertFalse(BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to one), today).alert)
+        val three = flat(60.0) + (0..2).associate { today.minusDays(it.toLong()) to 20.0 }
+        // i giorni anomali precedenti entrano nella baseline dei successivi ma il mediano resta ~60
+        org.junit.Assert.assertTrue(BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to three), today).alert)
+    }
+
+    @org.junit.Test fun fewerThanSevenDaysOrImplausibleValuesAreIgnored() {
+        val short = (1..5).associate { today.minusDays(it.toLong()) to 60.0 + it } + (today to 10.0)
+        val r = BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to short), today)
+        org.junit.Assert.assertTrue(r.available.isEmpty())
+        val absurd = flat(60.0) + (today to 5000.0)
+        org.junit.Assert.assertTrue(BaselineAnomaly.detect(mapOf(BaselineSignal.HRV to absurd), today).flagged.isEmpty())
+    }
+}

@@ -19,6 +19,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 7 | Piano sonno: senza notti registrate negli ultimi 7 giorni mostra l'orario standard dichiarato come tale (prima la scheda spariva); nota fissa «stima basata su obiettivo, sonno registrato e primo evento; la compensazione è indicativa». Nuova domanda facoltativa «Com'è stato il sonno?» (1-5, una al giorno, dopo una notte registrata finita oggi), solo raccolta in prova | scheda «Stanotte» senza dati; punteggio sonno invariato |
 | 14 dic 2026 | 8 | Muscoli: senza carichi recenti dice «Nessun carico muscolare registrato di recente» (non «riposato»). Nuova domanda DOMS 0-5 sul muscolo più lavorato (24-72 h dopo, max 2 visibili, mai su muscoli con infortunio). Tempi di recupero per muscolo corretti dai DOMS **solo se la calibrazione per categoria è accesa** | testo della mappa muscoli; con interruttore acceso, tempi per muscolo |
 | 14 dic 2026 | 9 | Nutrizione: tolto il doppio conteggio (media 300 kcal/seduta nella base + bonus allenamento): i nuovi setup con «Seguono l'allenamento» acceso calcolano la base senza allenamenti; per le basi già con la media, il bonus la toglie. Tendenza del peso con retta ai minimi quadrati su 28 giorni (min. 14 pesate su 10 giorni). Stima del fabbisogno osservato dal diario, solo in prova | obiettivi calorie dei nuovi setup; giorni di allenamento/riposo se la media è nota |
+| 14 dic 2026 | 10 | Insight: ogni correlazione mostra l'effetto standardizzato g di Hedges con intervallo bootstrap e la frase «non dimostra la causa»; minimo 5 giorni per gruppo (prima 4 in due casi). Nuovo avviso informativo «Variazione rispetto alla tua baseline» (solo se due gruppi di segnali diversi sono fuori dal solito, o uno per 3 giorni). «Tutto bene» rinominato «Recupero alto»; senza dati «Dati insufficienti» | testo degli insight; nessuna notifica |
 
 ## Dati disponibili
 
@@ -202,3 +203,18 @@ Il DOMS è indolenzimento percepito, non misura della riparazione muscolare. Si 
 **Giorno di diario completo:** voci a colazione (prima delle 11), pranzo (11-17) e cena (dalle 17). Un giorno senza voci non vale 0 kcal.
 
 **Fabbisogno osservato (solo in prova).** Con almeno 21 giorni completi su 28 e una tendenza valida: `TDEE osservato = introito medio dei giorni completi − 7700/7 × tendenza (kg a settimana)`, arrotondato a 50 kcal; 7700 kcal/kg è approssimato. Mostrato in Impostazioni → Obiettivi; **non cambia gli obiettivi**. Messaggi: «Dati diario non ancora sufficienti (X/21 giorni completi) — obiettivo standard».
+
+
+## Insight: statistiche e baseline (passo 10)
+
+**Effetto standardizzato** per le tre correlazioni (caffeina di ieri sopra la mediana vs sonno; allenamento serale vs sonno; sforzo ≥ 14 vs Recupero del giorno dopo):
+```
+d = (media1 − media0) / s_combinata,   s_combinata = √(((n1−1)s1² + (n0−1)s0²) / (n1+n0−2))
+g = d × (1 − 3 / (4(n1+n0) − 9))                       (correzione di Hedges)
+IC 95 % = percentili 2,5 e 97,5 di 1000 ricampionamenti con seme fisso (stessi dati, stesso risultato)
+```
+Servono almeno 5 giorni per gruppo; con dispersione nulla non c'è g. Se l'intervallo comprende lo zero il testo dice «incerto». Resta sempre accanto la differenza in minuti o punti. Sono associazioni nei giorni osservati, non cause.
+
+**Variazione rispetto alla baseline.** Per HRV, frequenza a riposo e durata del sonno (e, quando saranno disponibili, respirazione, temperatura cutanea, SpO2): z robusto `0,6745 × (x − mediana) / MAD` contro i 28 giorni precedenti (giorno valutato escluso), anomalo se |z| ≥ 3; con MAD = 0 si usa lo scarto medio assoluto e, se è zero anche quello, nessun giudizio. Servono almeno 7 giorni (baseline «preliminare» sotto 14); valori fuori da un intervallo plausibile per sensore sono ignorati. HRV e frequenza a riposo contano come un solo gruppo («cuore»). Avviso solo con 2 gruppi diversi anomali nello stesso giorno (oggi o ieri) o 1 segnale anomalo per 3 giorni di fila; testo: «controlla che il dato sia giusto e come ti senti; non è una diagnosi». Elenca i sensori non disponibili. **Nessuna notifica.** Respirazione, temperatura e SpO2 oggi non sono salvate nello storico, quindi non partecipano ancora.
+
+**Dati insufficienti.** Se non c'è nessun altro avviso e negli ultimi 7 giorni ci sono meno di 3 giorni con recupero o sonno, il riepilogo dice «Dati insufficienti per un riepilogo affidabile». «Tutto bene» (recupero medio ≥ 70) ora si chiama «Recupero alto».
