@@ -317,3 +317,7 @@ TDEE osservato = media delle calorie dei giorni completi − 7700 x variazione d
   Servono almeno 16 giorni completi su 28. Confidenza **alta** con almeno 22 giorni completi e 12 pesate; **media** altrimenti.
 - **Aggiornamento del fabbisogno (carta di conferma).** Proposta solo se la confidenza è alta da almeno 7 giorni di fila e la differenza dal valore attuale è di almeno 100 kcal. Il passo è al massimo 100 kcal e il totale in 28 giorni al massimo 300 kcal (in valore assoluto, per direzione). L'applicazione cambia **l'obiettivo di calorie e il fabbisogno di riferimento dello stesso passo**, solo dopo il tocco (carta nella schermata Cibo o azione del Coach TDEE_AGGIORNA). Il fabbisogno di riferimento parte dal setup (o, per chi non l'ha salvato, dal calcolo del profilo: metabolismo x attività + media degli allenamenti). Limite noto: se cambi a mano le calorie, il riferimento non cambia.
 - Non dipende mai dalle calorie dell'orologio.
+
+## Coach: routine su Hevy con nomi esatti
+
+Non è una formula: il Coach riceve l'elenco completo degli esercizi di Hevy a ripetizioni (nome esatto, per muscolo principale) e deve copiare il nome identico per `ROUTINE_HEVY`. Se un nome non si trova, l'errore indica i più simili (parole in comune). Pulse non crea esercizi personalizzati in Hevy.

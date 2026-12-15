@@ -174,7 +174,10 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
                 matched = planned.map { it to HevyRoutine.match(it.name, all) }
             }
             val missing = matched.filter { it.second == null }.map { it.first.name }
-            if (missing.isNotEmpty()) return "Non trovo in Hevy: ${missing.joinToString(", ")}. Usa i nomi esatti degli esercizi di Hevy."
+            if (missing.isNotEmpty()) {
+                val hints = missing.mapNotNull { m -> HevyRoutine.suggest(m, all).takeIf { it.isNotEmpty() }?.let { "$m: forse ${it.joinToString(" / ")}" } }
+                return "Non trovo in Hevy: ${missing.joinToString(", ")}. Usa i nomi esatti degli esercizi di Hevy." + (if (hints.isNotEmpty()) " " + hints.joinToString(". ") + "." else "")
+            }
             HevyClient.createRoutine(key, HevyRoutine.body(title, notes, matched.map { it.first to it.second!! }))
             null
         } catch (e: HevyException) {
