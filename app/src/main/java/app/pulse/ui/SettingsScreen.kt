@@ -315,10 +315,10 @@ private fun GoalsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
                 Text("Peso e diario", color = C.text, fontSize = 14.sp)
                 Text(
                     (t.weightTrend.kgPerWeek?.let { "Tendenza del peso: ${"%+.2f".format(java.util.Locale.ITALY, it)} kg a settimana (${t.weightTrend.weighIns} pesate in 28 giorni" + (if (t.weightTrend.outliers > 0) ", ${t.weightTrend.outliers} pesate anomale escluse" else "") + "). "
-                    } ?: "Tendenza del peso: servono almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_INS} pesate in 28 giorni, su almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_DAYS} giorni diversi (ora ${t.weightTrend.weighIns}). ") + t.message(p.kcalGoal),
+                    } ?: "Tendenza del peso: servono almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_INS} pesate in 28 giorni, su un arco di almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_SPAN_DAYS} giorni (ora ${t.weightTrend.weighIns}). ") + t.message(p.kcalGoal),
                     color = C.dim, fontSize = 12.sp,
                 )
-                Text("Un giorno di diario è completo con voci a colazione (prima delle 11), pranzo e cena (dalle 17). Se non scrivi, non conto zero calorie.", color = C.dim, fontSize = 11.sp)
+                Text("Un giorno di diario è completo se lo segni tu, oppure se ci sono almeno 0,65 volte il metabolismo a riposo in calorie e voci in due fasce orarie a quattro ore di distanza (o almeno tre alimenti). Se non scrivi, non conto zero calorie.", color = C.dim, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(4.dp))

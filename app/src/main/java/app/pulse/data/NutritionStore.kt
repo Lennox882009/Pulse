@@ -333,6 +333,7 @@ interface WeightDao {
         RecoverySession::class,
         FeedbackItemEntity::class,
         FeedbackDailyBudgetEntity::class,
+        DiaryDayFlag::class,
     ],
     version = 11,
     exportSchema = true,
@@ -350,6 +351,7 @@ abstract class PulseDatabase : RoomDatabase() {
     abstract fun painLogDao(): PainLogDao
     abstract fun recoverySessionDao(): RecoverySessionDao
     abstract fun feedbackDao(): FeedbackDao
+    abstract fun diaryFlagDao(): DiaryFlagDao
 }
 
 /** Accesso di sola lettura ai pasti per il report (senza passare dal repository dell'interfaccia). */
@@ -384,6 +386,7 @@ internal object PulseDatabaseProvider {
         override fun migrate(db: SupportSQLiteDatabase) {
             FeedbackSql.migrate(db)
             SensorSql.migrate(db)
+            DiarySql.migrate(db)
         }
     }
 

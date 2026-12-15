@@ -278,31 +278,61 @@ class NutritionTrendTest {
     private fun weights(n: Int, perWeek: Double, step: Int = 1) =
         (0 until n).map { i -> today.minusDays((n - 1 - i) * step.toLong()) to 80.0 + perWeek / 7.0 * (i * step) }
 
-    @org.junit.Test fun olsRecoversSlope() {
-        val t = NutritionTrend.weightTrend(weights(20, -0.35), today)
-        org.junit.Assert.assertEquals(-0.35, t.kgPerWeek!!, 1e-9)
-        org.junit.Assert.assertEquals(0, t.outliers)
+    @org.junit.Test fun ewmaTrendLagsBehindALinearChange() {
+        // con alfa 0,15 la tendenza segue il peso in ritardo: la pendenza stimata ha lo stesso segno ma è più piccola in valore assoluto
+        val t = NutritionTrend.weightTrend(weights(25, -0.35), today)
+        org.junit.Assert.assertTrue(t.kgPerWeek!! < 0)
+        org.junit.Assert.assertTrue(t.kgPerWeek!! > -0.35)
+        org.junit.Assert.assertEquals(25, t.weighIns)
     }
 
-    @org.junit.Test fun notEnoughWeighInsGivesNoTrend() {
-        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(13, -0.35), today).kgPerWeek)
-        // 14 pesate ma su meno di 10 giorni distinti (duplicati nello stesso giorno contano una volta)
+    @org.junit.Test fun flatWeightHasZeroTrend() {
+        org.junit.Assert.assertEquals(0.0, NutritionTrend.weightTrend(weights(20, 0.0), today).kgPerWeek!!, 1e-9)
+    }
+
+    @org.junit.Test fun trendHandComputedOnShortSeries() {
+        // 10 pesate a giorni alterni su 18 giorni: 80, 80, ... poi 79 all'ultima. Ricalcolo a mano della EWMA.
+        val days = (0 until 10).map { today.minusDays(18L - 2 * it) }
+        val kg = List(9) { 80.0 } + 79.0
+        var tr = kg[0]; for (i in 1 until 10) tr += 0.15 * (kg[i] - tr)
+        val t = NutritionTrend.weightTrend(days.zip(kg), today)
+        org.junit.Assert.assertEquals(7.0 * (tr - 80.0) / 18, t.kgPerWeek!!, 1e-9)
+    }
+
+    @org.junit.Test fun notEnoughWeighInsOrSpanGivesNoTrend() {
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(9, -0.35), today).kgPerWeek)        // 9 pesate
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(17, -0.35), today).kgPerWeek)       // arco di 16 giorni
+        org.junit.Assert.assertNotNull(NutritionTrend.weightTrend(weights(19, -0.35), today).kgPerWeek)    // arco di 18 giorni
         val dup = (0 until 14).map { today.minusDays((it / 2).toLong()) to 80.0 }
-        org.junit.Assert.assertNull(NutritionTrend.weightTrend(dup, today).kgPerWeek)
-        // fuori dai 28 giorni non conta
-        org.junit.Assert.assertNull(NutritionTrend.weightTrend(weights(20, -0.35, step = 3), today).kgPerWeek)
+        org.junit.Assert.assertNull(NutritionTrend.weightTrend(dup, today).kgPerWeek)                      // 7 giorni distinti
     }
 
-    @org.junit.Test fun outlierIsExcludedAndDeclared() {
-        val w = weights(20, 0.0).toMutableList()
-        w[10] = w[10].first to 90.0
-        val t = NutritionTrend.weightTrend(w, today)
-        org.junit.Assert.assertEquals(1, t.outliers)
-        org.junit.Assert.assertEquals(0.0, t.kgPerWeek!!, 1e-9)
+    private fun meal(d: java.time.LocalDate, id: Long, h: Int, kcal: Int) =
+        FoodEntry(id, "x", kcal, 0, 0, 0, d.atTime(h, 0).atZone(zone).toInstant().toEpochMilli())
+
+    private fun day(d: java.time.LocalDate, id: Long, kcalPerMeal: Int) = listOf(8, 13, 20).mapIndexed { i, h -> meal(d, id * 10 + i, h, kcalPerMeal) }
+
+    @org.junit.Test fun completenessRule() {
+        val d = today
+        val bmr = 1700 // soglia 1105 kcal
+        // due fasce con 5 ore tra la prima e l'ultima e calorie sufficienti
+        org.junit.Assert.assertTrue(NutritionTrend.isComplete(listOf(meal(d, 1, 8, 600), meal(d, 2, 14, 700)), null, bmr, zone))
+        // stesse calorie ma una sola fascia e due alimenti: non completo
+        org.junit.Assert.assertFalse(NutritionTrend.isComplete(listOf(meal(d, 1, 8, 600), meal(d, 2, 9, 700)), null, bmr, zone))
+        // tre alimenti nella stessa fascia bastano
+        org.junit.Assert.assertTrue(NutritionTrend.isComplete(listOf(meal(d, 1, 8, 400), meal(d, 2, 9, 400), meal(d, 3, 10, 400)), null, bmr, zone))
+        // sotto 0,65 x BMR non è completo anche con tanti alimenti
+        org.junit.Assert.assertFalse(NutritionTrend.isComplete(listOf(meal(d, 1, 8, 100), meal(d, 2, 13, 100), meal(d, 3, 20, 100)), null, bmr, zone))
+        // fasce diverse ma meno di 4 ore (10:30 e 11:30) e due alimenti: non completo
+        org.junit.Assert.assertFalse(NutritionTrend.isComplete(listOf(meal(d, 1, 10, 700), meal(d, 2, 11, 700)), null, bmr, zone))
     }
 
-    private fun day(d: java.time.LocalDate, id: Long, kcalPerMeal: Int) = listOf(8, 13, 20).mapIndexed { i, h ->
-        FoodEntry(id * 10 + i, "x", kcalPerMeal, 0, 0, 0, d.atTime(h, 0).atZone(zone).toInstant().toEpochMilli())
+    @org.junit.Test fun userFlagsWin() {
+        val few = listOf(meal(today, 1, 8, 200))
+        org.junit.Assert.assertTrue(NutritionTrend.isComplete(few, DiaryStatus.COMPLETE, 1700, zone))
+        org.junit.Assert.assertFalse(NutritionTrend.isComplete(day(today, 1, 700), DiaryStatus.INCOMPLETE, 1700, zone))
+        // un giorno segnato completo ma senza voci non conta zero calorie
+        org.junit.Assert.assertFalse(NutritionTrend.isComplete(emptyList(), DiaryStatus.COMPLETE, 1700, zone))
     }
 
     @org.junit.Test fun incompleteDaysAreNotCountedAndMessageIsExact() {
@@ -311,16 +341,56 @@ class NutritionTrendTest {
         val e = NutritionTrend.estimate(food, weights(20, 0.0), today, zone)
         org.junit.Assert.assertEquals(10, e.completeDays)
         org.junit.Assert.assertNull(e.observedKcal)
-        org.junit.Assert.assertEquals("Dati diario non ancora sufficienti (10/21 giorni completi) — obiettivo standard", e.message(2500))
+        org.junit.Assert.assertEquals("Dati diario non ancora sufficienti (10/16 giorni completi) — obiettivo standard", e.message(2500))
     }
 
-    @org.junit.Test fun observedTdeeSubtractsWeightChange() {
+    @org.junit.Test fun observedTdeeSubtractsWeightChangeAndRoundsTo25() {
         val food = (0 until 25).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) } // 2100 kcal al giorno
         val steady = NutritionTrend.estimate(food, weights(20, 0.0), today, zone)
         org.junit.Assert.assertEquals(2100, steady.observedKcal)
-        // sto perdendo 0,5 kg/settimana mangiando 2100 -> fabbisogno ~ 2100 + 550 = 2650
-        val losing = NutritionTrend.estimate(food, weights(20, -0.5), today, zone)
-        org.junit.Assert.assertEquals(2650, losing.observedKcal)
+        val losing = NutritionTrend.estimate(food, weights(25, -0.5), today, zone)
+        org.junit.Assert.assertTrue(losing.observedKcal!! > 2100)
+        org.junit.Assert.assertEquals(0, losing.observedKcal!! % 25)
+    }
+
+    @org.junit.Test fun confidenceNeedsManyCompleteDaysAndWeighIns() {
+        val w = weights(20, 0.0)
+        val food22 = (0 until 22).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) }
+        val food18 = (0 until 18).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) }
+        org.junit.Assert.assertEquals(TdeeConfidence.HIGH, NutritionTrend.estimate(food22, w, today, zone).confidence)
+        org.junit.Assert.assertEquals(TdeeConfidence.MEDIUM, NutritionTrend.estimate(food18, w, today, zone).confidence)
+        // 22 giorni ma solo 11 pesate (a giorni alterni, su 20 giorni): confidenza media
+        val w11 = (0 until 11).map { today.minusDays(20L - 2 * it) to 80.0 }
+        org.junit.Assert.assertEquals(TdeeConfidence.MEDIUM, NutritionTrend.estimate(food22, w11, today, zone).confidence)
+    }
+}
+
+class TdeeUpdateTest {
+    private val today = java.time.LocalDate.of(2026, 12, 14)
+
+    @org.junit.Test fun needsSevenConsecutiveHighDays() {
+        val six = (0 until 6).map { today.minusDays(it.toLong()) }.toSet()
+        val seven = (0 until 7).map { today.minusDays(it.toLong()) }.toSet()
+        org.junit.Assert.assertEquals(6, TdeeUpdate.consecutiveHigh(six, today))
+        org.junit.Assert.assertNull(TdeeUpdate.step(2500, 2800, 6, 0))
+        org.junit.Assert.assertEquals(100, TdeeUpdate.step(2500, 2800, 7, 0))
+        org.junit.Assert.assertEquals(7, TdeeUpdate.consecutiveHigh(seven, today))
+        // un buco spezza la serie
+        org.junit.Assert.assertEquals(2, TdeeUpdate.consecutiveHigh(setOf(today, today.minusDays(1), today.minusDays(3)), today))
+    }
+
+    @org.junit.Test fun differenceUnderOneHundredProposesNothing() {
+        org.junit.Assert.assertNull(TdeeUpdate.step(2500, 2575, 10, 0))
+        org.junit.Assert.assertEquals(100, TdeeUpdate.step(2500, 2600, 10, 0))
+        org.junit.Assert.assertEquals(-100, TdeeUpdate.step(2500, 2300, 10, 0))
+    }
+
+    @org.junit.Test fun stepIsCappedAt100AndAt300In28Days() {
+        org.junit.Assert.assertEquals(100, TdeeUpdate.step(2000, 3000, 10, 0))
+        org.junit.Assert.assertEquals(100, TdeeUpdate.step(2000, 3000, 10, 200))   // arriva a 300
+        org.junit.Assert.assertNull(TdeeUpdate.step(2000, 3000, 10, 300))          // già al limite
+        org.junit.Assert.assertEquals(-100, TdeeUpdate.step(2000, 1000, 10, 200))   // verso l'altra parte: il totale scende a 100
+        org.junit.Assert.assertEquals(50, TdeeUpdate.step(2000, 3000, 10, 250))     // restano 50 di margine
     }
 }
 

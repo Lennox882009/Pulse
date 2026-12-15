@@ -179,6 +179,21 @@ class Prefs(context: Context) {
     /** L'interruttore degli obiettivi che seguono l'allenamento è mai stato toccato (o scritto dal setup)? */
     val adaptiveGoalsTouched: Boolean get() = sp.contains("adaptiveGoals")
 
+    /** Giorni (AAAA-MM-GG) in cui il fabbisogno osservato aveva confidenza alta. */
+    var tdeeHighDays: Set<String>
+        get() = sp.getStringSet("tdeeHighDays", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("tdeeHighDays", v).apply()
+
+    /** Aggiornamenti applicati al fabbisogno: «AAAA-MM-GG:kcal». */
+    var tdeeApplied: Set<String>
+        get() = sp.getStringSet("tdeeApplied", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("tdeeApplied", v).apply()
+
+    /** Fabbisogno di riferimento dopo gli aggiornamenti (0 = quello calcolato dal profilo). */
+    var tdeeReference: Int
+        get() = sp.getInt("tdeeReference", 0)
+        set(v) = sp.edit().putInt("tdeeReference", v).apply()
+
     /** Avviso una tantum sul nuovo obiettivo che include già la media degli allenamenti. */
     var adaptiveNoticeSeen: Boolean
         get() = sp.getBoolean("adaptiveNoticeSeen", false)
