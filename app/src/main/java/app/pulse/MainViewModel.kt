@@ -1207,7 +1207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val system = "Sei il Coach di Pulse, un'app di salute. Commenta in italiano, in 2 o 3 frasi brevi, gli insight che ricevi: " +
                 "cosa conta di più oggi e un consiglio pratico. Usa solo i dati dati, non inventare numeri, niente elenchi, niente marcatori tra parentesi quadre.\n" +
-                CoachStyle.promptBlock(prefs.coachIntensity)
+                CoachStyle.nowBlock(java.time.LocalDateTime.now()) + CoachStyle.promptBlock(prefs.coachIntensity)
             val outcome = runCatching { engine.ask(system, listOf(ChatMessage("user", digest)), 0) { usageRev++ } }.getOrNull()
             if (outcome is CoachOutcome.Success) {
                 val text = app.pulse.data.Insights.cleanComment(outcome.text)
@@ -2011,6 +2011,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val today = foodToday()
         return buildString {
             appendLine("Sei Pulse Coach, un coach di salute e performance. Parla in italiano come una persona che conosce bene l'utente: tono naturale, diretto, mai da modulo.")
+            append(CoachStyle.nowBlock(java.time.LocalDateTime.now(), prefs.bedtimeMinute))
             append(CoachStyle.promptBlock(prefs.coachIntensity))
             appendLine("REGOLE DI STILE:")
             appendLine("- Messaggi brevi: una o due frasi, salvo quando l'utente chiede dati, un'analisi o un piano.")
