@@ -20,6 +20,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 8 | Muscoli: senza carichi recenti dice «Nessun carico muscolare registrato di recente» (non «riposato»). Nuova domanda DOMS 0-5 sul muscolo più lavorato (24-72 h dopo, max 2 visibili, mai su muscoli con infortunio). Tempi di recupero per muscolo corretti dai DOMS **solo se la calibrazione per categoria è accesa** | testo della mappa muscoli; con interruttore acceso, tempi per muscolo |
 | 14 dic 2026 | 9 | Nutrizione: tolto il doppio conteggio (media 300 kcal/seduta nella base + bonus allenamento): i nuovi setup con «Seguono l'allenamento» acceso calcolano la base senza allenamenti; per le basi già con la media, il bonus la toglie. Tendenza del peso con retta ai minimi quadrati su 28 giorni (min. 14 pesate su 10 giorni). Stima del fabbisogno osservato dal diario, solo in prova | obiettivi calorie dei nuovi setup; giorni di allenamento/riposo se la media è nota |
 | 14 dic 2026 | 10 | Insight: ogni correlazione mostra l'effetto standardizzato g di Hedges con intervallo bootstrap e la frase «non dimostra la causa»; minimo 5 giorni per gruppo (prima 4 in due casi). Nuovo avviso informativo «Variazione rispetto alla tua baseline» (solo se due gruppi di segnali diversi sono fuori dal solito, o uno per 3 giorni). «Tutto bene» rinominato «Recupero alto»; senza dati «Dati insufficienti» | testo degli insight; nessuna notifica |
+| 14 dic 2026 | 11 | Azioni del Coach (sempre con conferma) per le novità: `FEEDBACK_RISPOSTA`, `CALIBRAZIONE_CATEGORIE`, `CALIBRAZIONE_AZZERA`, oltre a `FEEDBACK_SALTA`; controllo privacy e backup (sotto) | nessun calcolo |
 
 ## Dati disponibili
 
@@ -218,3 +219,23 @@ Servono almeno 5 giorni per gruppo; con dispersione nulla non c'è g. Se l'inter
 **Variazione rispetto alla baseline.** Per HRV, frequenza a riposo e durata del sonno (e, quando saranno disponibili, respirazione, temperatura cutanea, SpO2): z robusto `0,6745 × (x − mediana) / MAD` contro i 28 giorni precedenti (giorno valutato escluso), anomalo se |z| ≥ 3; con MAD = 0 si usa lo scarto medio assoluto e, se è zero anche quello, nessun giudizio. Servono almeno 7 giorni (baseline «preliminare» sotto 14); valori fuori da un intervallo plausibile per sensore sono ignorati. HRV e frequenza a riposo contano come un solo gruppo («cuore»). Avviso solo con 2 gruppi diversi anomali nello stesso giorno (oggi o ieri) o 1 segnale anomalo per 3 giorni di fila; testo: «controlla che il dato sia giusto e come ti senti; non è una diagnosi». Elenca i sensori non disponibili. **Nessuna notifica.** Respirazione, temperatura e SpO2 oggi non sono salvate nello storico, quindi non partecipano ancora.
 
 **Dati insufficienti.** Se non c'è nessun altro avviso e negli ultimi 7 giorni ci sono meno di 3 giorni con recupero o sonno, il riepilogo dice «Dati insufficienti per un riepilogo affidabile». «Tutto bene» (recupero medio ≥ 70) ora si chiama «Recupero alto».
+
+
+## Azioni del Coach, privacy e backup (passo 11)
+
+Ogni funzione nuova ha un'azione nell'interfaccia e una del Coach; il Coach propone, l'utente conferma con una carta (nessuna si applica da sola, c'è un test):
+
+| Funzione | Interfaccia | Coach |
+|---|---|---|
+| Domande di feedback (voto, sonno, DOMS) | pagina Feedback: rispondi, più tardi, non ricordo, salta | `FEEDBACK_RISPOSTA`, `FEEDBACK_SALTA` |
+| Calibrazione per categoria | Impostazioni → «Cosa ho imparato»: interruttore | `CALIBRAZIONE_CATEGORIE` |
+| Azzera una categoria | «Azzera» per categoria (i voti restano salvati, smettono di contare) | `CALIBRAZIONE_AZZERA` |
+| Obiettivi senza doppio conteggio | Impostazioni → Calcola dalle mie risposte | `OBIETTIVI` (già esistente) |
+
+**Privacy e backup (controllo fatto a mano, non verificato sul telefono):**
+- Nessun dato esce dal telefono per questi calcoli: tutto è locale; nessuna chiave API in nessuna nuova tabella o impostazione.
+- Le nuove tabelle (`feedback_items`, `feedback_daily_budget`) stanno nello stesso database del backup (versione 11); le nuove impostazioni (`calibrationV2Active`, `calibrationResets`, `baseSessionKcal`) stanno nelle impostazioni già salvate nel backup, che esclude le chiavi API.
+- Il Coach riceve solo riepiloghi (stato della calibrazione, domande aperte con id, tendenza del peso e diario); i dati di Salute (malanni, infortuni, sessioni di recupero, zone bloccate) restano dietro il consenso già esistente. Le risposte DOMS non finiscono in nessun prompt.
+- Le domande DOMS non partono su muscoli con un infortunio registrato.
+
+**Non fatto:** la «telemetria locale di coverage» della spec (indicatore di copertura dei dati cardio) e un test automatico sul consenso Salute del prompt del Coach (il prompt sta nel ViewModel e non è testabile senza Android).

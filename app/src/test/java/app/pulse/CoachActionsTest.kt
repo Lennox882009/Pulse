@@ -43,3 +43,31 @@ class CoachActionsTest {
         assertNull(actions[0].fields["chiave"])
     }
 }
+
+class CoachActionsFormulaV2Test {
+    @Test
+    fun feedbackAnswerAndCalibrationActionsAreParsedWithOnlyKnownFields() {
+        val (text, actions) = CoachActions.parse(
+            "Ok. [[FEEDBACK_RISPOSTA {\"id\":\"fb-doms:x\",\"voto\":0,\"nota\":\"bene\",\"chiave\":\"segreta\"}]] " +
+                "[[CALIBRAZIONE_CATEGORIE {\"attiva\":\"si\"}]] [[CALIBRAZIONE_AZZERA {\"categoria\":\"PESI\"}]]",
+        )
+        assertEquals("Ok.", text.trim().replace(Regex("\\s+"), " ").trim())
+        assertEquals(listOf("FEEDBACK_RISPOSTA", "CALIBRAZIONE_CATEGORIE", "CALIBRAZIONE_AZZERA"), actions.map { it.tag })
+        assertEquals(setOf("id", "voto", "nota"), actions[0].fields.keys)
+        assertEquals("0", actions[0].fields["voto"])
+    }
+
+    @Test
+    fun resetIsMarkedDestructiveAndNeedsAField() {
+        assertEquals(true, CoachActions.specs.getValue("CALIBRAZIONE_AZZERA").destructive)
+        val (_, actions) = CoachActions.parse("[[CALIBRAZIONE_AZZERA {\"x\":1}]]")
+        assertEquals(0, actions.size)
+    }
+
+    @Test
+    fun noNewActionAppliesWithoutConfirmation() {
+        listOf("FEEDBACK_RISPOSTA", "CALIBRAZIONE_CATEGORIE", "CALIBRAZIONE_AZZERA", "FEEDBACK_SALTA").forEach {
+            assertEquals(it, false, CoachActions.specs.getValue(it).auto)
+        }
+    }
+}

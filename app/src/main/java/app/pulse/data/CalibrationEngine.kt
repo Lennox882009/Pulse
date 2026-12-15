@@ -20,6 +20,7 @@ object CalibrationCategory {
     const val RECUPERO = "RECUPERO"
 
     val strainCategories = listOf(PESI, CARDIO, ALTRO, GIORNATA)
+    val all = strainCategories + RECUPERO
 
     fun label(c: String) = when (c) {
         PESI -> "Pesi"
