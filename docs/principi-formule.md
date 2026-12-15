@@ -20,3 +20,7 @@ Alla fine del lavoro sulle funzioni, rivedere tutte le formule insieme:
 ## Idea da valutare: pagina dei feedback
 
 Una pagina che raggruppa, quando l'app ne ha bisogno, tutte le richieste di feedback (anche decine): voti agli allenamenti, tipo di allenamento, muscoli affaticati, dolore, ecc. Solo su cose recenti. L'utente ha detto che rispondere non gli dà fastidio. Serve a tarare le formule (vedi sopra). Da progettare dopo la revisione delle formule.
+
+## Dove sono i calcoli
+
+Il catalogo aggiornato di tutte le formule è in `docs/formule.md` (da aggiornare a ogni modifica). Il piano di refactoring è in `docs/formule-spec-v2.md`.
