@@ -498,7 +498,7 @@ object Notifier {
         val comment = runCatching {
             val digest = app.pulse.data.Insights.digest(app.pulse.data.Insights.compute(input))
             val system = "Sei il Coach di Pulse. Commenta in italiano, in 2 frasi brevi, gli insight della settimana: cosa conta di più e un consiglio pratico. " +
-                "Solo i dati dati, niente elenchi, niente marcatori tra parentesi quadre.\n" + CoachStyle.promptBlock(prefs.coachIntensity)
+                "Solo i dati dati, niente elenchi, niente marcatori tra parentesi quadre.\n" + CoachStyle.nowBlock(java.time.LocalDateTime.now()) + CoachStyle.promptBlock(prefs.coachIntensity)
             val out = app.pulse.data.CoachEngine(prefs, app.pulse.data.UsageStore(context)).ask(system, listOf(app.pulse.data.ChatMessage("user", digest)), 0)
             (out as? app.pulse.data.CoachOutcome.Success)?.let { app.pulse.data.Insights.cleanComment(it.text) }?.takeIf { it.isNotBlank() }
         }.getOrNull()
