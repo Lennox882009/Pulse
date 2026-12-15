@@ -499,10 +499,17 @@ private fun ColumnScope.LearnedSection(vm: MainViewModel) {
     Text("Cosa ho imparato dai tuoi voti", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
     Text(
         if (active) "La calibrazione per categoria è attiva: correzioni piccole, solo da 5 voti effettivi; con «Azzera» si torna alla scala standard."
-        else "In prova: il nuovo calcolo per categoria è solo mostrato qui e non cambia i valori. Sotto 5 voti effettivi non fa nessuna correzione.",
+        else "Il nuovo calcolo per categoria è mostrato qui; si applica ai valori solo se lo attivi. Sotto 5 voti effettivi non fa nessuna correzione.",
         color = C.dim, fontSize = 12.sp,
     )
     val all = v2.strain.values.toList() + v2.recovery
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Usa la calibrazione per categoria", color = C.text, fontSize = 14.sp)
+            Text("Spenta: valgono la calibrazione di prima (un fattore unico). I valori standard restano sempre nel dettaglio.", color = C.dim, fontSize = 12.sp)
+        }
+        Switch(checked = active, onCheckedChange = { vm.setCalibrationV2(it) })
+    }
     all.forEach { e ->
         val first = e.category == app.pulse.data.CalibrationCategory.RECUPERO
         val text = when {
