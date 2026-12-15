@@ -51,4 +51,11 @@ class CoachStyleTest {
         assertTrue(CoachStyle.nowBlock(java.time.LocalDateTime.of(2026, 12, 15, 21, 45)).contains("È tardi"))
         assertTrue(CoachStyle.nowBlock(java.time.LocalDateTime.of(2026, 12, 15, 9, 0)).contains("(mattina)"))
     }
+
+    @Test fun explicitRequestsAreNeverPostponedAtNight() {
+        val prompt = CoachStyle.promptBlock(75)
+        assertTrue(prompt.contains("lo fai subito, a qualsiasi ora"))
+        assertTrue(prompt.contains("non rimandarlo a domani"))
+        assertTrue(CoachStyle.nowBlock(java.time.LocalDateTime.of(2026, 12, 15, 23, 0)).contains("lo fai comunque subito"))
+    }
 }

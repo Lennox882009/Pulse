@@ -19,6 +19,10 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
     companion object {
         const val PREFIX = "hevy-"
         const val SOURCE = "hevy"
+
+        /** L'elenco standard di Hevy ha centinaia di esercizi: sotto questa soglia è solo quello già usato. */
+        const val FULL_CATALOG_MIN = 150
+        @Volatile private var lastCatalogTry = 0L
         private const val ENRICH_DAYS = 90L
         private const val MAX_PAGES = 400
         fun entryId(hevyId: String) = PREFIX + hevyId
@@ -84,6 +88,20 @@ class HevyRepository(private val context: Context, private val prefs: Prefs, pri
                 page++
             }
         }
+    }
+
+    /**
+     * Dopo la sincronizzazione in Pulse ci sono solo gli esercizi già usati: il Coach doveva indovinare gli altri nomi.
+     * Scarica l'elenco completo di Hevy una volta (e di nuovo solo se resta incompleto, al massimo ogni 6 ore).
+     * Ritorna true se l'elenco è cambiato.
+     */
+    suspend fun ensureFullCatalog(minSize: Int = FULL_CATALOG_MIN): Boolean {
+        val key = prefs.hevyKey
+        if (key.isBlank()) return false
+        val now = System.currentTimeMillis()
+        if (dao.templates().size >= minSize || now - lastCatalogTry < 6 * 3_600_000L) return false
+        lastCatalogTry = now
+        return runCatching { ensureTemplates(key, emptySet(), force = true) }.isSuccess
     }
 
     private suspend fun ensureTemplates(key: String, needed: Set<String>, force: Boolean = false) {

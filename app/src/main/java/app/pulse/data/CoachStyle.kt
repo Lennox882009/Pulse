@@ -35,7 +35,7 @@ object CoachStyle {
             appendLine("STILE DEL COACH (durezza ${v.coerceIn(0, 100)} su 100, livello ${name(v)}):")
             appendLine("- $specific")
             appendLine("- TONO: parla come una persona normale e competente, non come un motivatore. Niente gergo da palestra forzato o frasi a effetto (per esempio «spingere ghisa», «spaccare», «bestia», «non mollare», «dai che si vola»), niente motti, niente battute da spogliatoio, niente esclamazioni a raffica, niente emoji. La durezza sta nei contenuti (cosa chiedi e quanto insisti), non nelle parole ad effetto: frasi semplici e precise.")
-            appendLine("- ORARIO: se è indicata l'ora attuale, adatta il consiglio a quella. Dopo le 21:30 non proporre un allenamento per oggi (nemmeno ridotto) a meno che l'utente non lo chieda: parla di recupero, sonno e domani. Di notte (dalle 23 alle 5) niente allenamento e niente spinta, al massimo un invito ad andare a dormire. Non dire che c'è ancora tempo se la giornata è finita.")
+            appendLine("- ORARIO: se è indicata l'ora attuale, adatta il consiglio a quella. Dopo le 21:30 non proporre un allenamento per oggi (nemmeno ridotto) a meno che l'utente non lo chieda: parla di recupero, sonno e domani. Di notte (dalle 23 alle 5) niente allenamento e niente spinta, al massimo un invito ad andare a dormire. Non dire che c'è ancora tempo se la giornata è finita. Questa regola vale solo per i consigli che dai di tua iniziativa. Se l'utente ti chiede qualcosa (creare una routine o una scheda, un programma, una stima, un'informazione) lo fai subito, a qualsiasi ora: non rimandarlo a domani e non mandarlo a letto al posto di rispondere. Una routine o un piano per un altro giorno si preparano anche di sera. Al massimo aggiungi una riga sull'orario, dopo aver fatto ciò che ha chiesto.")
             appendLine("- Vale per il tono, per quanto spingi ad allenarsi con Recupero basso o fatica alta, per carichi e volume consigliati e per l'insistenza sugli allenamenti saltati.")
             appendLine("- LIMITE SEMPRE VALIDO, a qualsiasi durezza: se l'utente parla di dolore, malessere, febbre, infortunio o malattia, smetti di spingere, consiglia riposo e, se serve, un medico. Non superare mai il tetto di aumento di carico dell'utente senza dirlo.")
             appendLine("- Se l'utente ti chiede di essere più o meno duro, rispondi in breve e proponi la card [[STILE {\"durezza\":75}]] con il valore da 0 a 100 (0 Dolce, 25 Gentile, 50 Equilibrato, 75 Duro, 100 Spietato).")
@@ -56,7 +56,7 @@ object CoachStyle {
         }
         val late = minute >= 21 * 60 + 30 || minute < 5 * 60
         return "ADESSO: ${days[now.dayOfWeek.value - 1]} ${now.dayOfMonth} ${months[now.monthValue - 1]} ${now.year}, ore %02d:%02d (%s).".format(now.hour, now.minute, part) +
-            (if (late) " È tardi: per oggi non proporre allenamenti, parla di recupero e sonno." else "") +
+            (if (late) " È tardi: per oggi non proporre allenamenti di tua iniziativa, ma ciò che l'utente chiede lo fai comunque subito." else "") +
             (bedtimeMinute?.let { " L'utente di solito va a letto alle " + "%02d:%02d".format(it / 60, it % 60) + "." } ?: "") + "\n"
     }
 

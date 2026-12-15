@@ -1283,6 +1283,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             hevyWorkouts = runCatching { hevy.workouts() }.getOrDefault(emptyList())
             hevyTemplates = runCatching { hevy.templates() }.getOrDefault(emptyMap())
+            // Il Coach deve vedere tutti gli esercizi di Hevy, non solo quelli già usati, per scrivere i nomi esatti.
+            if (hevyConnected && runCatching { hevy.ensureFullCatalog() }.getOrDefault(false)) {
+                hevyTemplates = runCatching { hevy.templates() }.getOrDefault(hevyTemplates)
+            }
         }
     }
 
@@ -2818,6 +2822,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         hevyBusy = true
                         val problem = hevy.createRoutine(title, text("note").orEmpty(), planned)
                         hevyBusy = false
+                        runCatching { hevyTemplates = hevy.templates() } // il tentativo può aver scaricato l'elenco completo
                         if (problem != null) error = problem else hevyMessage = "Routine «$title» creata in Hevy: la trovi nella sezione Routine dell'app."
                     }
                     true
