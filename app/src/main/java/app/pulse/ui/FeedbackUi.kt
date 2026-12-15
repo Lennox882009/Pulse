@@ -32,12 +32,14 @@ import org.json.JSONObject
 
 private fun title(item: FeedbackItemEntity): String = when (item.kind) {
     FeedbackKind.MORNING -> "Come ti senti oggi?"
+    FeedbackKind.SLEEP -> "Com'è stato il sonno?"
     FeedbackKind.WORKOUT -> "Com'è andato ${runCatching { JSONObject(item.contextJson).getString("title") }.getOrDefault("l'allenamento").lowercase()}?"
     else -> "Domanda"
 }
 
 private fun hint(item: FeedbackItemEntity): String = when (item.kind) {
     FeedbackKind.MORNING -> "Da 1 (distrutto) a 5 (al top). Serve a tarare il Recupero su di te."
+    FeedbackKind.SLEEP -> "Da 1 (pessimo) a 5 (ottimo). Per ora la risposta è solo raccolta per capire se il punteggio del sonno ti somiglia: non lo cambia."
     FeedbackKind.WORKOUT -> {
         val strain = runCatching { JSONObject(item.contextJson).getString("strain") }.getOrNull()
         "Da 1 (molto facile) a 5 (sforzo massimo)" + (strain?.let { " · sforzo calcolato $it" } ?: "") + ". Serve a tarare lo sforzo su di te."

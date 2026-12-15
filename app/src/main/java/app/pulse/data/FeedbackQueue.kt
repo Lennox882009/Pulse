@@ -7,6 +7,7 @@ import java.time.ZoneId
 object FeedbackKind {
     const val MORNING = "MORNING"
     const val WORKOUT = "WORKOUT"
+    const val SLEEP = "SLEEP"
 }
 
 object FeedbackStatus {
@@ -39,11 +40,32 @@ object FeedbackQueue {
     /** Priorità: mattino e dopo allenamento passano avanti agli altri tipi. */
     const val PRIORITY_MORNING = 80
     const val PRIORITY_WORKOUT = 70
+    const val PRIORITY_SLEEP = 60
     const val ESTIMATED_SECONDS_RATING = 10
 
     fun endOfDayMs(date: LocalDate, zone: ZoneId): Long = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
     fun morningKey(date: LocalDate) = "morning:$date"
+    fun sleepKey(date: LocalDate) = "sleep:$date"
+
+    /**
+     * «Com'è stato il sonno?»: una volta al giorno, solo dopo una notte registrata che è finita oggi, dopo le 5.
+     * La risposta resta nel registro delle domande (analisi in prova): non cambia il punteggio del sonno.
+     */
+    fun planSleep(today: LocalDate, sleepEnd: java.time.Instant?, asleepMin: Int?, score: Int?, nowMs: Long, zone: ZoneId): FeedbackItemEntity? {
+        if (sleepEnd == null || (asleepMin ?: 0) <= 0) return null
+        if (sleepEnd.atZone(zone).toLocalDate() != today) return null
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        if (nowMs < start + 5L * 3600 * 1000) return null
+        return FeedbackItemEntity(
+            id = "fb-" + sleepKey(today), kind = FeedbackKind.SLEEP, category = "SONNO", sourceId = today.toString(),
+            createdAt = nowMs, dueAt = start, expiresAt = endOfDayMs(today, zone), status = FeedbackStatus.OPEN,
+            priority = PRIORITY_SLEEP, estimatedSeconds = ESTIMATED_SECONDS_RATING, dedupeKey = sleepKey(today),
+            formulaVersion = FORMULA_VERSION, calibrationVersion = CALIBRATION_VERSION,
+            contextJson = "{\"date\":\"$today\",\"asleepMin\":$asleepMin,\"score\":${score ?: "null"}}",
+            answeredAt = null, answerJson = null, skipReason = null, coachProposalId = null, snoozedUntil = 0L,
+        )
+    }
     fun workoutKey(workoutId: String) = "workout:$workoutId"
 
     /** La domanda del mattino: una al giorno, scade a fine giornata, non c'è se il voto è già stato dato. */

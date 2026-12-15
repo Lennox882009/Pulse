@@ -128,6 +128,7 @@ class FeedbackRepository(context: Context) {
     suspend fun sync(
         workouts: List<WorkoutItem>, ratedWorkoutIds: Set<String>, morningRatedDates: Set<String>,
         nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
+        sleepEnd: Instant? = null, sleepAsleepMin: Int? = null, sleepScore: Int? = null,
     ) = db.withTransaction {
         dao.expire(nowMs)
         for (item in dao.open()) {
@@ -141,6 +142,7 @@ class FeedbackRepository(context: Context) {
         val today = LocalDate.now(zone)
         val planned = listOfNotNull(
             FeedbackQueue.planMorning(today, today.toString() in morningRatedDates, nowMs, zone),
+            FeedbackQueue.planSleep(today, sleepEnd, sleepAsleepMin, sleepScore, nowMs, zone),
         ) + FeedbackQueue.planWorkouts(workouts, ratedWorkoutIds, nowMs)
         planned.forEach { dao.insert(it) }
     }

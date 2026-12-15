@@ -11,7 +11,10 @@ data class SleepPlan(
     val needMin: Int,
     val bedtimeMin: Int,
     val extraMin: Int = 0,
-)
+) {
+    /** Nessuna notte registrata negli ultimi giorni: l'orario è quello standard, senza compensazione del debito. */
+    val standardOnly: Boolean get() = nights == 0
+}
 
 object SleepPlanner {
     const val PREP_MIN = 90
@@ -53,6 +56,9 @@ object SleepPlanner {
         events.filter { !it.allDay }.minOfOrNull { it.startMillis }?.let {
             val t = java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalTime(); t.hour * 60 + t.minute
         }
+
+    const val PLAN_NOTE = "Stima basata su obiettivo, sonno registrato e primo evento; la compensazione è indicativa."
+    const val STANDARD_NOTE = "Nessuna notte registrata negli ultimi 7 giorni: orario standard, senza compensazione."
 
     fun debtText(min: Int): String = if (min >= 60) "${min / 60} h ${"%02d".format(min % 60)} min" else "$min min"
 }

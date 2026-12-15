@@ -16,6 +16,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 13 dic 2026 | 4 | Coda del feedback: pagina unica con le domande aperte (voto del mattino e voto agli allenamenti), tetto di 10 domande e 5 minuti al giorno, scadenze, «più tardi / non ricordo / salta». Nuove tabelle nel database (versione 11) | nessun valore. I voti restano dove erano e calibrano come prima |
 | 13 dic 2026 | 5 | Motore di calibrazione v2 per categoria (pesi, cardio, altri sport, sforzo della giornata, recupero), calcolato sempre dai voti attivi; in Impostazioni «Cosa ho imparato» con «Azzera» per categoria. **Solo mostrato: non cambia ancora nessun valore** (l'attivazione è il passo 6) | nessuno |
 | 13 dic 2026 | 6 | Interruttore «Usa la calibrazione per categoria» (spento di base): acceso, ogni allenamento usa il fattore della sua categoria, lo sforzo del giorno quello di «Sforzo della giornata», il Recupero lo spostamento v2 (±10). Il valore standard resta sempre nel dettaglio; spegnendo si torna al v1 | solo se acceso: sforzo, Recupero, storico |
+| 14 dic 2026 | 7 | Piano sonno: senza notti registrate negli ultimi 7 giorni mostra l'orario standard dichiarato come tale (prima la scheda spariva); nota fissa «stima basata su obiettivo, sonno registrato e primo evento; la compensazione è indicativa». Nuova domanda facoltativa «Com'è stato il sonno?» (1-5, una al giorno, dopo una notte registrata finita oggi), solo raccolta in prova | scheda «Stanotte» senza dati; punteggio sonno invariato |
 
 ## Dati disponibili
 
@@ -164,3 +165,12 @@ Una sola pagina «Feedback» (scheda in Oggi quando ci sono domande) raccoglie l
 - Tipi di domanda previsti dalla spec e non ancora attivi: sera, dolore muscolare (passo 8), sport senza tabella (resta nel flusso attuale), nutrizione.
 
 Il database passa alla versione 11 con tabelle `feedback_items` e `feedback_daily_budget`. Poiché la migrazione è scritta a mano, `FeedbackSchemaTest` confronta l'SQL con lo schema che Room genera in compilazione.
+
+
+## Piano sonno e domanda sulla qualità del sonno (passo 7)
+
+Il piano è invariato: debito = somma dei (obiettivo − sonno) delle ultime 7 notti con dati, mai negativo; extra = debito/4 arrotondato **per difetto** a multipli di 5, massimo 45 min; sveglia abituale tra 05:00 e 10:00 (standard 07:00), anticipata se il primo evento di domani richiede 90 min di preparazione (minimo 04:30); a letto = sveglia − (obiettivo + extra) − 15 min per addormentarsi. Le notti sono contate nel fuso del telefono.
+
+Novità: con 0 notti registrate il piano è l'orario standard senza compensazione e lo dice. La compensazione resta una stima, non «sonno recuperabile».
+
+Domanda «Com'è stato il sonno?»: 1-5, facoltativa, una al giorno, solo se è registrata una notte finita oggi; passa dallo stesso budget del feedback (10 domande, 5 minuti). **La risposta è solo salvata** (con minuti dormiti e punteggio di quella notte) per capire in seguito se il punteggio ti somiglia; non cambia il punteggio. Per la spec servono almeno 5 risposte su più settimane prima di pensare a una correzione, al massimo ±5 punti.
