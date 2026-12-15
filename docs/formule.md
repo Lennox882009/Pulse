@@ -13,6 +13,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 13 dic 2026 | 1 | Test di regressione dei valori attuali e questo documento | nessuno |
 | 13 dic 2026 | 2 | Soglie 34/67 in un'unica fonte (`PulseThresholds`); tipi `EstimateMetadata` con messaggi su sufficienza dei dati; la schermata Oggi mostra se il Recupero è ancora standard | nessun valore; cambia il testo sotto il Recupero (conteggio voti 0/5…) |
 | 13 dic 2026 | 3 | Zone cardio con una sola definizione (`HeartRateZones`) per sforzo e dettaglio allenamento; battiti con lo stesso istante contati una volta | Dettaglio allenamento: Z1 ora è 50–60 % (prima «sotto il 60 %»), i minuti sotto il 50 % non compaiono più; Z2–Z5 invariate. Lo sforzo non cambia, salvo battiti duplicati. Gli allenamenti più vecchi di 30 giorni, già salvati, restano con le vecchie zone |
+| 13 dic 2026 | 4 | Coda del feedback: pagina unica con le domande aperte (voto del mattino e voto agli allenamenti), tetto di 10 domande e 5 minuti al giorno, scadenze, «più tardi / non ricordo / salta». Nuove tabelle nel database (versione 11) | nessun valore. I voti restano dove erano e calibrano come prima |
 
 ## Dati disponibili
 
@@ -127,3 +128,18 @@ Debito = somma su 7 giorni di (obiettivo − sonno), non negativo. Extra = debit
 ## Salute e recupero
 
 Malanni, dolori e sessioni di recupero sono registri dell'utente, senza formula. Effetti: zone bloccate nello stato muscolare, nota sul Recupero, etichetta «Durante: infortunio». Nessun effetto numerico.
+
+## Feedback e coda delle domande (`FeedbackQueue`, `FeedbackRepository`)
+
+Una sola pagina «Feedback» (scheda in Oggi quando ci sono domande) raccoglie le richieste di voto. Regole:
+
+- Massimo **10 domande** e **5 minuti stimati** (10 secondi a voto) al giorno; conta solo ciò a cui si risponde. «Salta», «Non ricordo» e «Più tardi» non contano come voto e non toccano il budget.
+- Ordine: scadenza più vicina, poi priorità (mattino 80, allenamento 70), poi più recente.
+- Domanda del mattino: una al giorno dopo le 5, scade a fine giornata, non c'è se il voto è già stato dato.
+- Domanda dopo un allenamento: da 10 minuti dopo la fine, solo con sforzo ≥ 1, scade 48 ore dopo la fine.
+- I voti si salvano dove vivevano già (`RatingStore`) e la calibrazione (sezione sopra) non cambia. Una domanda a cui si risponde altrove (notifica, scheda in Oggi o Sport, Coach) si chiude da sola.
+- Non si crea mai due volte la stessa domanda (chiave unica per tipo e origine), anche dopo che è stata chiusa o scaduta.
+- Coach: i voti esistenti (`VALUTAZIONE_ALLENAMENTO`, `VALUTAZIONE_MATTINA`) chiudono la domanda; `FEEDBACK_SALTA` la toglie dalla coda.
+- Tipi di domanda previsti dalla spec e non ancora attivi: sera, dolore muscolare (passo 8), sport senza tabella (resta nel flusso attuale), nutrizione.
+
+Il database passa alla versione 11 con tabelle `feedback_items` e `feedback_daily_budget`. Poiché la migrazione è scritta a mano, `FeedbackSchemaTest` confronta l'SQL con lo schema che Room genera in compilazione.

@@ -90,6 +90,11 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
+ksp {
+    // Room scrive lo schema del database qui: un test lo confronta con le migrazioni scritte a mano.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     doLast {
         val missing = releaseSigningValues.filterValues { it.isNullOrBlank() }.keys

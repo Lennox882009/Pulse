@@ -164,6 +164,12 @@ object CoachActions {
             doneText = "Allenamento eliminato ✓",
         ),
         ActionSpec(
+            "FEEDBACK_SALTA", "Salta una domanda di feedback", "Salta",
+            listOf(ActionField("id", "id", numeric = false, hidden = true)), onlyPresent = true,
+            summary = { _ -> "La domanda esce dalla coda" },
+            doneText = "Domanda saltata ✓",
+        ),
+        ActionSpec(
             "VALUTAZIONE_MATTINA", "Come ti senti", "Salva voto",
             listOf(ActionField("voto", "Voto (1-5)"), ActionField("nota", "Nota", numeric = false)), onlyPresent = false,
             summary = { f -> "Mattina ${f["voto"] ?: "?"}/5" + (num(f["nota"])?.let { " · $it" } ?: "") },
