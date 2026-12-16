@@ -28,8 +28,8 @@ class IllnessAlertTest {
     @Test fun twoGroupsOutOfNormTriggerAlert() {
         val s = mapOf(
             BaselineSignal.HRV to series(60.0, mapOf(0 to 30.0)),
-            BaselineSignal.RHR to series(55.0, mapOf(0 to 70.0)),
-            BaselineSignal.SLEEP to series(420.0),
+            BaselineSignal.RHR to series(55.0),
+            BaselineSignal.SLEEP to series(420.0, mapOf(0 to 200.0)),
         )
         val r = IllnessAlert.evaluate(s, today)
         assertTrue(r.active)
