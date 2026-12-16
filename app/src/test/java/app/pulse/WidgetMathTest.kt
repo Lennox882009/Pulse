@@ -53,4 +53,26 @@ class WidgetMathTest {
         assertEquals("--", WidgetMath.strainText(0.0))
         assertEquals("11,4", WidgetMath.strainText(11.4))
     }
+
+    @Test fun scaleGrowsWithTheSmallerSideAndIsClamped() {
+        assertEquals(1f, WidgetMath.scale(150f, 100f, 300f, 150f), 0f)
+        assertEquals(2f, WidgetMath.scale(600f, 900f, 300f, 300f), 0f)
+        assertEquals(2.4f, WidgetMath.scale(2000f, 2000f, 300f, 300f), 0f)
+        assertEquals(1.5f, WidgetMath.scale(450f, 900f, 300f, 300f), 0f)
+    }
+
+    @Test fun rowsThatFitIsAtLeastOne() {
+        assertEquals(1, WidgetMath.rowsThatFit(10f, 46f))
+        assertEquals(3, WidgetMath.rowsThatFit(140f, 46f))
+    }
+
+    @Test fun textsForRingDetails() {
+        assertEquals("7 h 20 min", WidgetMath.durationText(440))
+        assertEquals("45 min", WidgetMath.durationText(45))
+        assertEquals("8 h", WidgetMath.durationText(480))
+        assertEquals("Alto", WidgetMath.recoveryWord(70))
+        assertEquals("Medio", WidgetMath.recoveryWord(50))
+        assertEquals("Basso", WidgetMath.recoveryWord(20))
+        assertEquals(null, WidgetMath.recoveryWord(null))
+    }
 }
