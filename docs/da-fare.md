@@ -36,6 +36,32 @@ Regole da rispettare, dai principi del progetto:
 - Respirazione e temperatura si misurano solo dentro la sessione di sonno (fatto).
 - Ogni novità visibile deve avere anche un'azione del Coach con conferma.
 
+## Piano: schermate ispirate a Bevel (16 dicembre 2026)
+
+Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e tessera «Pro» no. Ogni passo è una PR separata, con CI verde e unione solo su conferma.
+
+**Passo 1: Monitor della salute (da fare per primo)**
+- Sei riquadri: respirazione, frequenza a riposo, HRV, SpO2, temperatura, sonno. Ognuno ha valore, una parola («Più elevato», «Normale», «Più ridotta») e una barra con la posizione rispetto alla tua norma.
+- Posizione: schermata Oggi, abbastanza in alto. Da valutare la possibilità di riordinare i riquadri di Oggi.
+- Confronto con la norma: stessi 28 giorni e stesso z robusto dell'avviso di malattia, così i due non si contraddicono.
+- Dati: oggi HRV, frequenza a riposo e sonno. Respirazione, SpO2 e temperatura mostrano «Nessun dato» fino al Fitbit Air.
+- Un tocco su un riquadro apre il grafico dei 28 giorni con la fascia normale.
+- Le soglie delle parole sono valori scelti e vanno dichiarate in `docs/formule.md`; si calibrano sul riscontro solo dove esiste.
+- Azione del Coach: scegliere quali riquadri mostrare e in che ordine, con scheda di conferma.
+- Test sulla classificazione delle parole.
+
+**Passo 2: giudizi del sonno**
+- Sei giudizi con parola e barra: durata, riduzione della frequenza cardiaca, REM, profondo, efficienza, continuità.
+- Prima del codice si propongono intervalli e origine di ciascuno (studio o scelta), da approvare. Non si copiano quelli di Bevel.
+
+**Passo 3: grafico notturno con linguette**
+- Sotto le fasi del sonno, linguette FC / HRV / respirazione / SpO2. FC e HRV dalla notte; le altre due quando arrivano i dati notturni.
+
+**Passo 4: Cardio (facoltativo)**
+- Schede con la linea di oggi confrontata con la media, e Focus cardio.
+
+**Alla fine:** tag v1.0.23 (lo crea l'utente), installazione e controllo di widget, scheda Hevy, migrazione del database 10 a 11, Diagnostica e Monitor. Poi arriva il Fitbit Air.
+
 ## Scartato di comune accordo (nessuna influenza sull'uso)
 
 - Indicatore di copertura dei dati cardio.
