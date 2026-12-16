@@ -509,7 +509,7 @@ object Notifier {
         val text = app.pulse.data.IllnessAlert.text(r)
         val n = NotificationCompat.Builder(context, ILLNESS_CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Segnali fuori dalla tua norma")
+            .setContentTitle("Possibile malattia in arrivo?")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text + " Apri Pulse per dirmi se stai male."))
             .setContentIntent(open)
