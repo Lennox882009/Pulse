@@ -84,6 +84,7 @@ fun FeedbackScreen(vm: MainViewModel) {
                     Text("Feedback", color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     TextButton(onClick = { vm.showFeedback = false }) { Text("Chiudi", color = C.accent) }
                 }
+                IllnessQuestionCard(vm)
                 val b = vm.feedbackBudgetView
                 Text(
                     if (items.isEmpty()) "Nessuna domanda per ora."
@@ -118,5 +119,21 @@ private fun FeedbackQuestion(vm: MainViewModel, item: FeedbackItemEntity) {
             TextButton(onClick = { vm.skipFeedback(item.id, "non ricordo") }) { Text("Non ricordo", color = C.dim) }
             TextButton(onClick = { vm.skipFeedback(item.id, "salta") }) { Text("Salta", color = C.dim) }
         }
+    }
+}
+
+/** Domanda sull'avviso dei segnali fuori norma: se rispondi sì, nasce un malessere in Salute; se no, l'avviso conta come falso allarme e la soglia si adatta. */
+@Composable
+fun IllnessQuestionCard(vm: MainViewModel) {
+    val r = vm.illnessQuestion() ?: return
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Segnali fuori dalla tua norma", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(app.pulse.data.IllnessAlert.text(r), color = C.dim, fontSize = 13.sp)
+        Text("Ti senti poco bene o stai covando qualcosa?", color = C.text, fontSize = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(onClick = { vm.answerIllness(true) }) { Text("Sì, sto male") }
+            androidx.compose.material3.OutlinedButton(onClick = { vm.answerIllness(false) }) { Text("No, sto bene", color = C.text) }
+        }
+        Text("Le risposte servono solo a tarare la sensibilità dell'avviso su di te. «Sì» registra un malessere in Salute, Malanni.", color = C.dim, fontSize = 12.sp)
     }
 }

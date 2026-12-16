@@ -39,6 +39,22 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("notifyWorkout", v).apply()
 
     /** Riepilogo settimanale (insight) la domenica sera. */
+    /** Una notifica al mattino se più segnali sono fuori dalla tua norma. */
+    var notifyIllness: Boolean
+        get() = sp.getBoolean("notifyIllness", true)
+        set(v) = sp.edit().putBoolean("notifyIllness", v).apply()
+
+    /** Giorni con avviso di segnali fuori norma, risposte «no, stavo bene» e ultimo giorno risposto (per tarare la soglia). */
+    var illnessAlertDates: String
+        get() = sp.getString("illnessAlertDates", "") ?: ""
+        set(v) = sp.edit().putString("illnessAlertDates", v).apply()
+    var illnessNoDates: String
+        get() = sp.getString("illnessNoDates", "") ?: ""
+        set(v) = sp.edit().putString("illnessNoDates", v).apply()
+    var illnessAnsweredDate: String
+        get() = sp.getString("illnessAnsweredDate", "") ?: ""
+        set(v) = sp.edit().putString("illnessAnsweredDate", v).apply()
+
     var notifyWeekly: Boolean
         get() = sp.getBoolean("notifyWeekly", true)
         set(v) = sp.edit().putBoolean("notifyWeekly", v).apply()

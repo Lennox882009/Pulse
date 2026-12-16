@@ -465,6 +465,59 @@ object Notifier {
         runCatching { nm.notify(ADVICE_ID, n) }
     }
 
+    private const val ILLNESS_ID = 7008
+    private const val ILLNESS_CHANNEL = "pulse-illness"
+    private const val ILLNESS_FIRST_MIN = 7 * 60
+
+    /** Una notifica al giorno, dopo le 7 e fuori dalle ore di silenzio, se più segnali sono fuori dalla tua norma. */
+    suspend fun checkIllness(context: Context) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyIllness || !canNotify(context) || quiet(prefs) || nowMinute() < ILLNESS_FIRST_MIN) return
+        val today = LocalDate.now()
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        if (sp.getString("illness", null) == today.toString()) return
+        val history = app.pulse.data.HealthHistoryStore(context).observeDaily(120).first()
+        val series = app.pulse.data.Insights.baselineSeries(
+            history,
+            mapOf(
+                app.pulse.data.BaselineSignal.RESP to history.mapNotNull { p -> p.respiratoryRate?.let { p.date to it } }.toMap(),
+                app.pulse.data.BaselineSignal.SKIN_TEMP to history.mapNotNull { p -> p.skinTempDelta?.let { p.date to it } }.toMap(),
+                app.pulse.data.BaselineSignal.SPO2 to history.mapNotNull { p -> p.spo2?.let { p.date to it } }.toMap(),
+            ),
+        )
+        val issues = runCatching { app.pulse.data.HealthIssueRepository(context).all() }.getOrDefault(emptyList())
+        val limit = app.pulse.data.IllnessAlert.zLimit(
+            app.pulse.data.IllnessAlert.parseDates(prefs.illnessAlertDates), app.pulse.data.IllnessAlert.parseDates(prefs.illnessNoDates), issues,
+        )
+        val r = app.pulse.data.IllnessAlert.evaluate(series, today, limit)
+        if (!r.active) return
+        val known = app.pulse.data.IllnessAlert.parseDates(prefs.illnessAlertDates)
+        prefs.illnessAlertDates = app.pulse.data.IllnessAlert.formatDates(known + today)
+        sp.edit().putString("illness", today.toString()).apply()
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(ILLNESS_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(ILLNESS_CHANNEL, "Segnali fuori norma", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Al mattino, se più segnali escono dalla tua norma"
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, ILLNESS_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_INSIGHTS, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = app.pulse.data.IllnessAlert.text(r)
+        val n = NotificationCompat.Builder(context, ILLNESS_CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Segnali fuori dalla tua norma")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text + " Apri Pulse per dirmi se stai male."))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(ILLNESS_ID, n) }
+    }
+
     private const val WEEKLY_ID = 7003
     private const val WEEKLY_CHANNEL = "pulse-weekly"
 

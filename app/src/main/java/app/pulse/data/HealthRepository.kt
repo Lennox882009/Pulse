@@ -76,8 +76,10 @@ class HealthRepository(private val context: Context) {
             client.permissionController.getGrantedPermissions()
     }.getOrDefault(false)
 
-    /** Segnali secondari di un intervallo: respirazione, scostamento della temperatura cutanea, SpO2. Nulli se non esportati o senza permesso. */
-    private suspend fun secondarySignals(start: Instant, end: Instant): Triple<Double?, Double?, Double?> {
+    /** Segnali secondari della notte: respirazione, scostamento della temperatura cutanea, SpO2. Nulli se non esportati o senza permesso. */
+    private suspend fun secondarySignals(sleep: SleepSummary?): Triple<Double?, Double?, Double?> {
+        // Solo dentro la sessione di sonno: la media del giorno mescolerebbe allenamenti e attività. Senza notte registrata, nessun valore.
+        val (start, end) = NightWindow.of(sleep) ?: return Triple(null, null, null)
         val resp = runCatching { readAll<RespiratoryRateRecord>(start, end).map { it.rate }.filter { it in 6.0..40.0 } }.getOrDefault(emptyList())
         val temp = runCatching { readAll<SkinTemperatureRecord>(start, end).flatMap { r -> r.deltas.map { it.delta.inCelsius } }.filter { it in -5.0..5.0 } }.getOrDefault(emptyList())
         val spo2 = runCatching { readAll<OxygenSaturationRecord>(start, end).map { it.percentage.value }.filter { it in 80.0..100.0 } }.getOrDefault(emptyList())
@@ -355,7 +357,7 @@ class HealthRepository(private val context: Context) {
             null
         }
 
-        val sec = secondarySignals(startToday, now)
+        val sec = secondarySignals(sleep)
         return DayMetrics(
             respiratoryRate = sec.first, skinTempDelta = sec.second, spo2 = sec.third,
             sleep = sleep,
@@ -451,7 +453,7 @@ class HealthRepository(private val context: Context) {
             } else {
                 null
             }
-            val sec = secondarySignals(dayStart, dayEnd)
+            val sec = secondarySignals(sleep)
             out += day to DayMetrics(
                 respiratoryRate = sec.first, skinTempDelta = sec.second, spo2 = sec.third,
                 sleep = sleep,

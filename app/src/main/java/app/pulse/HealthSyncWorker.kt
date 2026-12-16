@@ -73,6 +73,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         runCatching { app.pulse.notif.Notifier.checkMorning(applicationContext) }
         runCatching { app.pulse.notif.Notifier.checkHealth(applicationContext) }
         runCatching { app.pulse.notif.Notifier.checkWeekly(applicationContext) }
+        runCatching { app.pulse.notif.Notifier.checkIllness(applicationContext) }
         runCatching {
             val p = Prefs(applicationContext)
             if (p.hevyKey.isNotBlank()) HevyRepository(applicationContext, p, HealthRepository(applicationContext)).sync()

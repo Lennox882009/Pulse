@@ -38,6 +38,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | Hevy | Esercizi, serie, ripetizioni, carichi, muscolo principale e secondari | |
 | Utente | Cibo, acqua, caffeina, peso, voti, tipi di allenamento, muscoli, malanni, recuperi, obiettivi | |
 | Calendario Google | Eventi e allenamenti pianificati | |
+| 16 dic 2026 | 14 | Avviso di possibile malattia: frase a conteggio («N segnali su M fuori dalla tua norma da K notti»), una notifica al mattino (dopo le 7, fuori dal silenzio, una al giorno), domanda «stai covando qualcosa?» che registra un malessere o un falso allarme; soglia z 3,0 tarata sulle risposte (3,5 / 2,5). Respirazione, temperatura cutanea e SpO2 lette solo dentro la sessione di sonno | testo del vecchio avviso baseline; con storico già importato respirazione e temperatura cambiano significato (solo notte) alla prossima rilettura |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -321,3 +322,12 @@ TDEE osservato = media delle calorie dei giorni completi − 7700 x variazione d
 ## Coach: routine su Hevy con nomi esatti
 
 Non è una formula: il Coach riceve l'elenco completo degli esercizi di Hevy a ripetizioni (nome esatto, per muscolo principale) e deve copiare il nome identico per `ROUTINE_HEVY`. Se un nome non si trova, l'errore indica i più simili (parole in comune). Pulse non crea esercizi personalizzati in Hevy.
+
+## Avviso di possibile malattia (passo 14)
+
+Usa lo stesso confronto con la tua norma di «Variazione rispetto alla baseline» (z robusto su 28 giorni, due gruppi diversi nello stesso giorno o un segnale per 3 giorni) e lo rende un conteggio: «3 segnali su 4 fuori dalla tua norma da 2 notti: HRV, frequenza a riposo, durata del sonno». Le notti sono i giorni consecutivi fuori norma (massimo 3). Non è una diagnosi e non dà percentuali.
+
+- **Lettura notturna [scelto].** Respirazione, scostamento della temperatura cutanea e SpO2 si leggono solo dentro la sessione di sonno (`NightWindow`); senza sonno registrato il valore manca, mai la media del giorno (mescolerebbe allenamenti e attività). Il Fitbit Air non è ancora in uso: finché non arrivano questi dati l'avviso lavora su HRV, frequenza a riposo e sonno.
+- **Notifica [scelto].** Una al giorno, dopo le 7:00, fuori dalle ore di silenzio, solo se l'avviso è attivo; si spegne da Impostazioni («Segnali fuori norma») o dal Coach.
+- **Riscontro [calibrato].** Con l'avviso attivo l'app chiede «Ti senti poco bene o stai covando qualcosa?». Sì crea un malessere (tipo «malessere», 3 giorni previsti) dal primo giorno fuori norma, nella stessa sezione Salute > Malanni; No segna un falso allarme.
+- **Soglia [calibrato].** z = 3,0. Con almeno 5 risposte e almeno il 60% di falsi allarmi sale a 3,5; con almeno 2 malesseri registrati senza avviso nei 5 giorni precedenti scende a 2,5. Senza evidenza resta 3,0.
