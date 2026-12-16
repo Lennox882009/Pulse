@@ -84,6 +84,7 @@ fun InsightsPage(vm: MainViewModel, onDismiss: () -> Unit) {
                 Text("Insight", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                IllnessQuestionCard(vm)
                 if (vm.insightComment != null || vm.insightCommentBusy) {
                     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Il commento del Coach", color = C.dim, fontSize = 13.sp)

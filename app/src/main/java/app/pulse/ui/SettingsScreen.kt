@@ -438,6 +438,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             CategoryDivider()
             NotifSwitchRow("Spinta ad allenarti", "Solo con il Coach Duro o Spietato", p.notifyNudge) { vm.setNotifications(nudge = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
+            NotifSwitchRow("Segnali fuori norma", "Una notifica al mattino se più segnali (HRV, battito a riposo, sonno, respirazione, temperatura) escono dalla tua norma", p.notifyIllness) { vm.setNotifications(illness = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
             NotifSwitchRow("Riepilogo della settimana", "La domenica sera: sonno, recupero, allenamenti e un avviso se serve", p.notifyWeekly) { vm.setNotifications(weekly = it); if (it) onRequestNotificationPermission() }
         }
         Spacer(Modifier.height(4.dp))

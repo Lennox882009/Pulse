@@ -223,7 +223,7 @@ object CoachActions {
                 ActionField("riepilogo", "Riepilogo settimanale della domenica (si/no)", numeric = false),
                 ActionField("consiglio", "Consiglio per oggi al mattino (si/no)", numeric = false),
                 ActionField("letto", "Promemoria della sera per andare a letto (si/no)", numeric = false),
-                ActionField("ora_riepilogo", "Ora del riepilogo (HH:MM)", numeric = false),
+                ActionField("ora_riepilogo", "Ora del riepilogo (HH:MM)", numeric = false), ActionField("malattia", "Avviso al mattino se più segnali escono dalla tua norma (si/no)", numeric = false),
                 ActionField("diario", "Promemoria del diario del dolore (si/no)", numeric = false), ActionField("ora_diario", "Ora del diario (HH:MM)", numeric = false),
                 ActionField("verifica", "Verifica a fine periodo dei malanni (si/no)", numeric = false), ActionField("ore_verifica", "Ogni quante ore si ripete la verifica (1-12)"),
                 ActionField("recupero_dopo", "Consiglio di recupero subito dopo l'allenamento (si/no)", numeric = false),

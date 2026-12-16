@@ -132,8 +132,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Cambia le impostazioni delle notifiche (solo i campi non nulli) e riprogramma il controllo in background. */
     fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null, bedtime: Boolean? = null,
         healthDiary: Boolean? = null, diaryMin: Int? = null, healthVerify: Boolean? = null, verifyHours: Int? = null,
-        recoveryAfter: Boolean? = null, recoveryEvening: Boolean? = null, recoveryEveningMin: Int? = null,
+        recoveryAfter: Boolean? = null, recoveryEvening: Boolean? = null, recoveryEveningMin: Int? = null, illness: Boolean? = null,
     ) {
+        illness?.let { prefs.notifyIllness = it }
         recoveryAfter?.let { prefs.notifyRecoveryAfter = it }
         recoveryEvening?.let { prefs.notifyRecoveryEvening = it }
         recoveryEveningMin?.let { prefs.recoveryEveningMinute = it }
@@ -1191,8 +1192,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     app.pulse.data.BaselineSignal.SKIN_TEMP to history.mapNotNull { p -> p.skinTempDelta?.let { p.date to it } }.toMap(),
                     app.pulse.data.BaselineSignal.SPO2 to history.mapNotNull { p -> p.spo2?.let { p.date to it } }.toMap(),
                 ),
+                zLimit = illnessZLimit(),
             ),
         )
+    }
+
+    // ---- Avviso di possibile malattia ----
+
+    /** Cambia a ogni risposta o nuovo avviso, per ridisegnare le schede. */
+    var illnessRev by mutableStateOf(0)
+        private set
+
+    /** Soglia dell'avviso, tarata sulle tue risposte e sui malessere registrati. */
+    fun illnessZLimit(): Double = app.pulse.data.IllnessAlert.zLimit(
+        app.pulse.data.IllnessAlert.parseDates(prefs.illnessAlertDates), app.pulse.data.IllnessAlert.parseDates(prefs.illnessNoDates), healthIssues,
+    )
+
+    /** L'avviso di oggi, se c'è; il giorno si ricorda per tarare la soglia. */
+    fun illnessAlertToday(): app.pulse.data.IllnessAlertResult? {
+        val today = LocalDate.now()
+        val series = app.pulse.data.Insights.baselineSeries(
+            personalHistory(),
+            mapOf(
+                app.pulse.data.BaselineSignal.RESP to history.mapNotNull { p -> p.respiratoryRate?.let { p.date to it } }.toMap(),
+                app.pulse.data.BaselineSignal.SKIN_TEMP to history.mapNotNull { p -> p.skinTempDelta?.let { p.date to it } }.toMap(),
+                app.pulse.data.BaselineSignal.SPO2 to history.mapNotNull { p -> p.spo2?.let { p.date to it } }.toMap(),
+            ),
+        )
+        val r = app.pulse.data.IllnessAlert.evaluate(series, today, illnessZLimit())
+        if (!r.active) return null
+        val known = app.pulse.data.IllnessAlert.parseDates(prefs.illnessAlertDates)
+        if (today !in known) prefs.illnessAlertDates = app.pulse.data.IllnessAlert.formatDates(known + today)
+        return r
+    }
+
+    /** La domanda «stai covando qualcosa?» è aperta se c'è un avviso oggi e non hai ancora risposto. */
+    fun illnessQuestion(): app.pulse.data.IllnessAlertResult? {
+        illnessRev
+        if (prefs.illnessAnsweredDate == LocalDate.now().toString()) return null
+        return illnessAlertToday()
+    }
+
+    /** «Sì» registra un malessere (tipo Malessere) dal primo giorno fuori norma; «no» segna l'avviso come falso allarme. */
+    fun answerIllness(ill: Boolean) {
+        val today = LocalDate.now()
+        val r = illnessAlertToday()
+        prefs.illnessAnsweredDate = today.toString()
+        if (ill) {
+            addIssue(app.pulse.data.IssueType.ILLNESS, "Malessere", emptyList(), app.pulse.data.BodySide.BOTH, 3, r?.since ?: today, 3, "Registrato dopo l'avviso dei segnali fuori norma.")
+        } else {
+            prefs.illnessNoDates = app.pulse.data.IllnessAlert.formatDates(app.pulse.data.IllnessAlert.parseDates(prefs.illnessNoDates) + today)
+        }
+        illnessRev++
+        settingsRev++
     }
 
     var insightComment by mutableStateOf(prefs.insightComment.takeIf { it.isNotBlank() })
@@ -2112,6 +2164,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!coachSeesHealth) {
                 appendLine("MALANNI: l'utente ha scelto di non condividere con te i dati di salute. Non chiederli e non farne ipotesi.")
             } else {
+                illnessAlertToday()?.let { appendLine("SEGNALI FUORI NORMA: " + app.pulse.data.IllnessAlert.text(it) + " Non è una diagnosi e non dare percentuali. Se l'utente ti dice che sta male, proponi di registrarlo con MALANNO_AGGIUNGI (tipo malessere), mai senza la sua conferma.") }
                 val openIssues = healthIssues.filter { it.status != app.pulse.data.IssueStatus.CLOSED }
                 val today = LocalDate.now()
                 if (openIssues.isEmpty()) appendLine("MALANNI dell'utente (scheda Salute → Malanni): nessuno attivo.")
@@ -2781,7 +2834,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
                     nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"), bedtime = yes("letto"),
                     healthDiary = yes("diario"), diaryMin = QuietHours.parse(text("ora_diario")), healthVerify = yes("verifica"), verifyHours = i("ore_verifica"),
-                    recoveryAfter = yes("recupero_dopo"), recoveryEvening = yes("recupero_sera"), recoveryEveningMin = QuietHours.parse(text("ora_recupero")),
+                    illness = yes("malattia"), recoveryAfter = yes("recupero_dopo"), recoveryEvening = yes("recupero_sera"), recoveryEveningMin = QuietHours.parse(text("ora_recupero")),
                 )
                 true
             }

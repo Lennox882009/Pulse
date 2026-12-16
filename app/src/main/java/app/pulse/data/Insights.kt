@@ -28,6 +28,8 @@ data class InsightInput(
     val templates: Map<String, HevyTemplate> = emptyMap(),
     /** Segnali extra (respirazione, temperatura cutanea, SpO2) per giorno, solo se il dispositivo li fornisce. */
     val extraSignals: Map<BaselineSignal, Map<LocalDate, Double>> = emptyMap(),
+    /** Soglia z dell'avviso, tarata sul riscontro dell'utente. */
+    val zLimit: Double = IllnessAlert.Z_DEFAULT,
 )
 
 data class InsightResult(val week: List<WeekLine>, val insights: List<Insight>) {
@@ -184,18 +186,23 @@ object Insights {
         return out
     }
 
-    /** Variazione rispetto alla tua baseline su più segnali insieme (o su uno solo da 3 giorni). Informativa, non una diagnosi. */
-    fun baselineShift(i: InsightInput): Insight? {
+    /** Le serie giornaliere dei segnali per il confronto con la propria norma: quelle di base più le extra, se il dispositivo le dà. */
+    fun baselineSeries(points: List<DailyPoint>, extra: Map<BaselineSignal, Map<LocalDate, Double>>): Map<BaselineSignal, Map<LocalDate, Double>> {
         val series = HashMap<BaselineSignal, Map<LocalDate, Double>>()
-        series[BaselineSignal.HRV] = i.points.mapNotNull { p -> p.hrv?.let { p.date to it } }.toMap()
-        series[BaselineSignal.RHR] = i.points.mapNotNull { p -> p.rhr?.let { p.date to it } }.toMap()
-        series[BaselineSignal.SLEEP] = i.points.mapNotNull { p -> p.asleepMin?.takeIf { it > 0 }?.let { p.date to it.toDouble() } }.toMap()
-        i.extraSignals.forEach { (s, m) -> series[s] = m }
-        val r = BaselineAnomaly.detect(series, i.today)
-        if (!r.alert) return null
-        val what = r.flagged.keys.joinToString(", ") { it.label }
-        return Insight("baseline-shift", InsightKind.ALERT, "Variazione rispetto alla tua baseline",
-            "Negli ultimi giorni si discostano molto dal tuo solito (mediana di 28 giorni): $what. Controlla che il dato sia giusto e come ti senti; non è una diagnosi." +
+        series[BaselineSignal.HRV] = points.mapNotNull { p -> p.hrv?.let { p.date to it } }.toMap()
+        series[BaselineSignal.RHR] = points.mapNotNull { p -> p.rhr?.let { p.date to it } }.toMap()
+        series[BaselineSignal.SLEEP] = points.mapNotNull { p -> p.asleepMin?.takeIf { it > 0 }?.let { p.date to it.toDouble() } }.toMap()
+        extra.forEach { (s, m) -> series[s] = m }
+        return series
+    }
+
+    /** Segnali fuori dalla tua norma (conteggio e durata). Informativa, non una diagnosi. */
+    fun baselineShift(i: InsightInput): Insight? {
+        val series = baselineSeries(i.points, i.extraSignals)
+        val r = IllnessAlert.evaluate(series, i.today, i.zLimit)
+        if (!r.active) return null
+        return Insight("baseline-shift", InsightKind.ALERT, "Segnali fuori dalla tua norma",
+            IllnessAlert.text(r) +
                 (if (r.preliminary) " Baseline ancora preliminare." else "") +
                 (if (r.missing.isNotEmpty()) " Non disponibili: ${r.missing.joinToString(", ") { it.label }}." else ""),
             Mood.NEUTRAL)

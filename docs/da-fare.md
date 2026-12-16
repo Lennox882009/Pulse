@@ -25,13 +25,15 @@ Rischi da chiarire provando: verifica dell'app richiesta da Google per uso perso
 
 ## Avviso combinato di possibile malattia (respirazione, temperatura, SpO2)
 
+Stato al 16 dicembre 2026: predisposto, in attesa dei dati del Fitbit Air. Fatti: frase a conteggio, notifica del mattino, domanda di riscontro che registra un malessere (sezione Salute > Malanni) o un falso allarme, soglia calibrata sulle risposte, lettura notturna di respirazione, temperatura e SpO2, azione del Coach per la notifica. Da fare con il dispositivo: verificare con la diagnostica quali segnali arrivano, controllare che il confronto con la norma abbia dati notturni sufficienti (alcune settimane). Lo storico già importato ha respirazione e temperatura come media del giorno: si rilegge dalla prossima sincronizzazione.
+
 Idea: avvisare prima di una malattia quando più segnali si spostano insieme rispetto alla norma personale. I tre parametri sono frequenza respiratoria, scostamento della temperatura cutanea e SpO2, eventualmente insieme a frequenza a riposo più alta e HRV più bassa.
 
 Regole da rispettare, dai principi del progetto:
 - Nessuna probabilità o percentuale (sarebbe una precisione falsa). Avviso prudente a conteggio, per esempio «3 segnali su 4 fuori dalla tua norma da 2 notti».
 - Soglie e pesi non inventati: si validano sul tuo storico e si calibrano con il tuo riscontro («ero malato / no»), con una domanda nella coda dei feedback.
 - Servono prima almeno alcune settimane di dati di ogni segnale, altrimenti non c'è una norma personale. Prima di tutto verificare quali segnali arrivano davvero (diagnostica).
-- Probabilmente conviene misurare respirazione e temperatura solo dentro la sessione di sonno (oggi sono medie dell'intero giorno).
+- Respirazione e temperatura si misurano solo dentro la sessione di sonno (fatto).
 - Ogni novità visibile deve avere anche un'azione del Coach con conferma.
 
 ## Scartato di comune accordo (nessuna influenza sull'uso)
