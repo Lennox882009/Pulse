@@ -1,6 +1,6 @@
 # Da fare
 
-Elenco delle cose rimandate di proposito. Aggiornato il 15 dicembre 2026.
+Elenco delle cose rimandate di proposito. Aggiornato il 16 dicembre 2026.
 
 ## Segnali extra negli avvisi sulla baseline
 
@@ -8,7 +8,20 @@ Fatto nel passo 13a (colonne nello storico, lettura da Health Connect, avviso su
 
 ## SpO2: trovare un modo per farla arrivare
 
-Si pensa che Health Connect non riceva la saturazione di ossigeno dal Fitbit Air. Prima si controlla la riga «Saturazione di ossigeno» della diagnostica (Impostazioni, ultimi 7 giorni). Se è a 0, cercare un'alternativa (per esempio l'API web di Fitbit, che richiede un accesso con account e una nuova autorizzazione) e verificare cosa espone davvero il dispositivo. Nel frattempo la colonna resta nello storico, vuota, e non dà errori.
+Stato al 16 dicembre 2026: in attesa. Il Fitbit Air non è ancora arrivato, quindi non c'è nessun dato misurato e non si può provare niente. Non si scrive codice prima.
+
+Cosa risulta dalla documentazione Google (controllata il 16 dicembre; da riverificare quando si riparte):
+- Il Fitbit Air ha i sensori per la SpO2, ma la misura avviene solo durante il sonno (almeno 3 ore di sonno di buona qualità, band stretta, sincronizzazione al mattino). Google dichiara la SpO2 «non disponibile in tutte le regioni» senza pubblicare l'elenco: da verificare se l'Italia c'è.
+- Secondo una fonte non ufficiale Google non scrive la saturazione di ossigeno in Health Connect, ed è il motivo per cui Pulse non la riceve. Non c'è conferma diretta da Google.
+- L'API web di Fitbit è chiusa (fine ottobre / 2 novembre 2026). L'alternativa è la Google Health API (`https://health.googleapis.com/v4`, accesso OAuth con scope `health_metrics_and_measurements.readonly`). Per il Fitbit Air espone `oxygen-saturation` (campioni al minuto), `daily-oxygen-saturation`, `respiratory-rate-sleep-summary` e `daily-sleep-temperature-derivations`. Quindi lo stesso collegamento darebbe anche respirazione e temperatura solo notturne.
+
+Piano:
+1. Arriva il Fitbit Air, due o tre notti di dati.
+2. Controllare nell'app Google Health se la SpO2 compare. Se non compare (regione o altro), SpO2 esce dal progetto e l'avviso di malattia usa gli altri segnali.
+3. Se compare: collegamento diretto alla Google Health API. Serve un progetto Google Cloud creato dall'utente (API abilitata, client OAuth Android con la firma della release, sé stesso come utente di prova), guidato passo passo.
+4. Chiave e token cifrati come quelli di Hevy e Gemini, esclusi dai backup; ogni funzione visibile con la sua azione del Coach.
+
+Rischi da chiarire provando: verifica dell'app richiesta da Google per uso personale, scadenza dei token in modalità test, API nuova che può cambiare. Nel frattempo la colonna resta nello storico, vuota, e non dà errori.
 
 ## Avviso combinato di possibile malattia (respirazione, temperatura, SpO2)
 
