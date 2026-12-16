@@ -44,7 +44,7 @@ object IllnessAlert {
         var since: LocalDate? = null
         val start = if (today in flaggedDays) today else if (today.minusDays(1) in flaggedDays) today.minusDays(1) else null
         if (start != null) {
-            var d = start
+            var d: LocalDate = start
             while (d in flaggedDays && nights < 3) { nights++; since = d; d = d.minusDays(1) }
         }
         return IllnessAlertResult(r.alert, r.flagged.keys.toList(), r.available, nights, since, r.preliminary, r.missing)
