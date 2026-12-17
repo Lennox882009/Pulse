@@ -77,6 +77,29 @@ class HealthRepository(private val context: Context) {
     }.getOrDefault(false)
 
     /** Segnali secondari della notte: respirazione, scostamento della temperatura cutanea, SpO2. Nulli se non esportati o senza permesso. */
+    /** Misure della notte (FC, HRV, respirazione, SpO2) con i permessi già chiesti; un segnale senza dato resta vuoto. */
+    suspend fun nightSeries(sleep: SleepSummary): NightSeries {
+        val s = sleep.start
+        val e = sleep.end
+        fun clean(sig: NightSignal, raw: List<NightPoint>) = NightSeries.clean(sig, raw, s, e)
+        val hr = runCatching {
+            readAll<HeartRateRecord>(s, e).flatMap { r -> r.samples.map { NightPoint(it.time, it.beatsPerMinute.toDouble()) } }
+        }.getOrDefault(emptyList())
+        val hrv = runCatching {
+            readAll<HeartRateVariabilityRmssdRecord>(s, e).map { NightPoint(it.time, it.heartRateVariabilityMillis) }
+        }.getOrDefault(emptyList())
+        val resp = runCatching { readAll<RespiratoryRateRecord>(s, e).map { NightPoint(it.time, it.rate) } }.getOrDefault(emptyList())
+        val spo2 = runCatching { readAll<OxygenSaturationRecord>(s, e).map { NightPoint(it.time, it.percentage.value) } }.getOrDefault(emptyList())
+        return NightSeries(
+            mapOf(
+                NightSignal.HR to clean(NightSignal.HR, hr),
+                NightSignal.HRV to clean(NightSignal.HRV, hrv),
+                NightSignal.RESP to clean(NightSignal.RESP, resp),
+                NightSignal.SPO2 to clean(NightSignal.SPO2, spo2),
+            ),
+        )
+    }
+
     /** Riduzione della FC nel sonno rispetto alle ore da sveglio prima: usa i battiti già autorizzati, nessun permesso in più. */
     private suspend fun sleepHrDip(sleep: SleepSummary?): Double? {
         if (sleep == null) return null
