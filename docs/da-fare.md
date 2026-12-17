@@ -57,8 +57,8 @@ Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e te
 **Passo 3: grafico notturno con linguette (fatto in PR, da provare sul telefono)**
 - Sotto le fasi del sonno, linguette FC / HRV / respirazione / SpO2. FC e HRV dalla notte; le altre due quando arrivano i dati notturni. Una linguetta senza misure lo dice. Il grafico mostra le misure della sessione di sonno con una linea mobile su 7 punti; nessun valore nuovo entra nei calcoli.
 
-**Passo 4: Cardio (facoltativo)**
-- Schede con la linea di oggi confrontata con la media, e Focus cardio.
+**Passo 4: Cardio (fatto in PR, da provare sul telefono)**
+- Schede Durata attività, Energia attiva (mese contro mese scorso), VO2 max e calo della FC dopo l'allenamento nella pagina Sport; barra delle zone su ogni allenamento. Zone di frequenza e Focus cardio come schede di riepilogo: non richiesti per ora.
 
 **Alla fine:** tag v1.0.23 (lo crea l'utente), installazione e controllo di widget, scheda Hevy, migrazione del database 10 a 11, Diagnostica e Monitor. Poi arriva il Fitbit Air.
 

@@ -77,6 +77,21 @@ class HealthRepository(private val context: Context) {
     }.getOrDefault(false)
 
     /** Segnali secondari della notte: respirazione, scostamento della temperatura cutanea, SpO2. Nulli se non esportati o senza permesso. */
+    /** Ultimo VO2 max degli ultimi 90 giorni (data, ml/kg/min); null se il dispositivo non lo dà. */
+    suspend fun latestVo2Max(): Pair<Instant, Double>? = runCatching {
+        val end = Instant.now()
+        readAll<Vo2MaxRecord>(end.minus(java.time.Duration.ofDays(90)), end)
+            .filter { it.vo2MillilitersPerMinuteKilogram in 10.0..100.0 }
+            .maxByOrNull { it.time }?.let { it.time to it.vo2MillilitersPerMinuteKilogram }
+    }.getOrNull()
+
+    /** Calo della FC nel primo minuto dopo la fine dell'allenamento; null se i battiti non bastano. */
+    suspend fun heartRecovery(w: WorkoutItem): Int? = runCatching {
+        val samples = readAll<HeartRateRecord>(w.end.minusSeconds(60), w.end.plusSeconds(120))
+            .flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
+        CardioStats.heartRecovery(samples, w.end)
+    }.getOrNull()
+
     /** Misure della notte (FC, HRV, respirazione, SpO2) con i permessi già chiesti; un segnale senza dato resta vuoto. */
     suspend fun nightSeries(sleep: SleepSummary): NightSeries {
         val s = sleep.start

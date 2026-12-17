@@ -930,6 +930,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** VO2 max e calo della FC dopo l'ultimo allenamento adatto; null finché non letti. */
+    data class CardioExtras(val vo2: Pair<java.time.Instant, Double>?, val recoveryBpm: Int?, val recoveryTitle: String?)
+
+    var cardioExtras by mutableStateOf<CardioExtras?>(null)
+        private set
+
+    fun loadCardioExtras(workouts: List<app.pulse.data.WorkoutItem>) {
+        viewModelScope.launch {
+            val cutoff = java.time.Instant.now().minus(java.time.Duration.ofDays(30))
+            val candidates = workouts
+                .filter { !it.id.startsWith("hevy-") && it.start >= cutoff && java.time.Duration.between(it.start, it.end).toMinutes() >= 10 }
+                .sortedByDescending { it.end }
+                .take(3)
+            var bpm: Int? = null
+            var title: String? = null
+            for (w in candidates) {
+                val r = repo.heartRecovery(w)
+                if (r != null) { bpm = r; title = w.title; break }
+            }
+            cardioExtras = CardioExtras(repo.latestVo2Max(), bpm, title)
+        }
+    }
+
     fun loadSleepPlan() {
         viewModelScope.launch {
             tomorrowFirstEventMin = runCatching {

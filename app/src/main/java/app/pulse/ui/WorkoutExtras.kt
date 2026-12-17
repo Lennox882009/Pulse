@@ -2,6 +2,10 @@ package app.pulse.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -108,5 +112,14 @@ private fun RouteCanvas(points: List<Pair<Double, Double>>) {
         drawPath(path, line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawCircle(Color(0xFF3DBA6A), 6.dp.toPx(), at(points.first()))
         drawCircle(Color(0xFFE5484D), 6.dp.toPx(), at(points.last()))
+    }
+}
+
+/** Barra sottile con le cinque zone cardio dell'allenamento in proporzione al tempo passato in ciascuna. */
+@Composable
+fun ZoneStrip(z: IntArray) {
+    val colors = listOf(C.dim, C.recovery, C.accent, C.strain, C.bad)
+    Row(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        z.forEachIndexed { i, m -> if (m > 0) Box(Modifier.weight(m.toFloat()).height(6.dp).background(colors[i])) }
     }
 }

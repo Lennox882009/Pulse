@@ -22,7 +22,7 @@ import app.pulse.data.SleepJudgments
 import app.pulse.data.SleepLevel
 import app.pulse.data.SleepSummary
 
-private fun levelColor(l: SleepLevel?): Color = when (l) {
+internal fun levelColor(l: SleepLevel?): Color = when (l) {
     SleepLevel.EXCELLENT, SleepLevel.GOOD -> C.recovery
     SleepLevel.FAIR -> Color(0xFFE5B83B)
     SleepLevel.POOR -> C.warn
