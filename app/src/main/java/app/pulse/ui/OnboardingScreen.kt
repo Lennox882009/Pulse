@@ -87,7 +87,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                     "Tutto resta sul tuo telefono.",
                     listOf(
                         "Pulse non ha un account e non invia i dati a nessun server.",
-                        "Solo se attivi il Coach AI, un riassunto dei tuoi dati viene inviato a Gemini con la tua chiave personale.",
+                        "Solo se attivi il Coach AI, un riassunto dei tuoi dati viene inviato a Gemini con la tua chiave personale. Con una chiave gratuita Google può usarlo per migliorare i suoi prodotti.",
                         "Puoi cambiare permessi e impostazioni quando vuoi.",
                     ),
                 )

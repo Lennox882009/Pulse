@@ -327,7 +327,8 @@ private fun KeySheet(vm: MainViewModel, entry: ApiKeyEntry?, onDismiss: () -> Un
     DetailSheet(onDismiss) {
         Text(if (entry == null) "Aggiungi chiave" else entry.name, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Creala su aistudio.google.com/apikey, in un progetto Google diverso dalle altre chiavi. Con il piano gratuito Google può usare i messaggi per migliorare i suoi prodotti.",
+            "Creala su aistudio.google.com/apikey, in un progetto Google diverso dalle altre chiavi. Con il piano gratuito Google può usare i messaggi, dati di salute compresi, per migliorare i suoi prodotti; " +
+                "con una chiave a pagamento no. Nello Spazio economico europeo, in Svizzera e nel Regno Unito le condizioni di Google richiedono il piano a pagamento.",
             color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
         )
         GlassField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
