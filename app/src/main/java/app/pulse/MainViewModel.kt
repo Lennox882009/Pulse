@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import app.pulse.data.FeedbackRepository
 import app.pulse.data.HealthWriter
 import app.pulse.data.HevyRoutine
+import app.pulse.data.SleepSummary
 import app.pulse.data.MonthlyReport
 import app.pulse.data.ReportPdf
 import app.pulse.data.PulseDatabaseProvider
@@ -916,6 +917,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
     var tomorrowFirstEventMin by mutableStateOf<Int?>(null)
         private set
+
+    /** Misure della notte mostrata, con la chiave dell'inizio del sonno per non rileggerle ad ogni ridisegno. */
+    var nightSeries by mutableStateOf<Pair<java.time.Instant, app.pulse.data.NightSeries>?>(null)
+        private set
+
+    fun loadNightSeries(sleep: SleepSummary) {
+        if (nightSeries?.first == sleep.start) return
+        viewModelScope.launch {
+            val s = runCatching { repo.nightSeries(sleep) }.getOrDefault(app.pulse.data.NightSeries.EMPTY)
+            nightSeries = sleep.start to s
+        }
+    }
 
     fun loadSleepPlan() {
         viewModelScope.launch {

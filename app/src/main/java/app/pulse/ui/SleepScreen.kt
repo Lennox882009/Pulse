@@ -98,6 +98,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         Text("Il dispositivo non ha fornito le fasi del sonno: vedi solo la durata complessiva.", color = C.dim, fontSize = 13.sp)
                     }
                 }
+                NightChartCard(vm, sl)
                 if (sl.hasStages) {
                     val phases = phasesOf(sl)
                     Box(Modifier) {
