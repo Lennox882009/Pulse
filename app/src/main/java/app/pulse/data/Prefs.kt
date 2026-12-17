@@ -45,6 +45,10 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("notifyIllness", v).apply()
 
     /** Giorni con avviso di segnali fuori norma, risposte «no, stavo bene» e ultimo giorno risposto (per tarare la soglia). */
+    /** Riquadri del Monitor della salute nell'ordine scelto; vuoto = tutti nell'ordine standard. */
+    var monitorTiles: String
+        get() = sp.getString("monitorTiles", "") ?: ""
+        set(v) = sp.edit().putString("monitorTiles", v).apply()
     var illnessAlertDates: String
         get() = sp.getString("illnessAlertDates", "") ?: ""
         set(v) = sp.edit().putString("illnessAlertDates", v).apply()

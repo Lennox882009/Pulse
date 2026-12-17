@@ -376,6 +376,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Gli esercizi di Hevy più simili a un nome scritto dal Coach, per la card della routine. */
     fun hevyRanked(name: String): List<app.pulse.data.HevyRoutine.Scored> = app.pulse.data.HevyRoutine.ranked(name, hevyTemplates.values)
 
+    /** I riquadri del Monitor della salute, visibili e in ordine. */
+    fun monitorTiles(): List<app.pulse.data.MonitorTile> {
+        @Suppress("UNUSED_VARIABLE") val rev = settingsRev
+        return app.pulse.data.HealthMonitor.parse(prefs.monitorTiles)
+    }
+
+    fun setMonitorTiles(tiles: List<app.pulse.data.MonitorTile>) {
+        prefs.monitorTiles = app.pulse.data.HealthMonitor.format(tiles)
+        settingsRev++
+    }
+
     /** Calendari mostrati nei widget; null o vuoto = nessuno. */
     fun setWidgetCalendars(ids: Set<Long>?) {
         prefs.widgetCalendarIds = ids
@@ -2108,6 +2119,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Giornata di diario: [[DIARIO_GIORNATA {"data":"2026-12-14","stato":"completa"}]] (stato: completa, incompleta oppure automatica). Un giorno incompleto non conta per il fabbisogno osservato; non contare mai zero calorie per un giorno non scritto.""")
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
+            appendLine("""Monitor della salute in Oggi (riquadri e ordine): [[MONITOR_RIQUADRI {"riquadri":"HRV, FC a riposo, Sonno"}]] (nomi tra Respirazione, FC a riposo, HRV, SpO2, Temperatura, Sonno nell'ordine voluto; "tutti" o "nessuno"). Respirazione, SpO2 e temperatura mostrano «Nessun dato» finché il dispositivo non li dà.""")
             appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","diario":"si","ora_diario":"20:00","verifica":"si","ore_verifica":2,"silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
@@ -3171,6 +3183,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         true
                     }
                 }
+            }
+            "MONITOR_RIQUADRI" -> {
+                val tiles = text("riquadri")?.let { app.pulse.data.HealthMonitor.fromCoach(it) }
+                if (tiles == null) { error = "Non riconosco quei riquadri."; false } else { setMonitorTiles(tiles); true }
             }
             "CALENDARI_WIDGET" -> {
                 val v = text("mostra")?.lowercase()

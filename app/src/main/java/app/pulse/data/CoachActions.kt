@@ -366,6 +366,13 @@ object CoachActions {
             doneText = "Calendari aggiornati ✓",
         ),
         ActionSpec(
+            "MONITOR_RIQUADRI", "Riquadri del Monitor della salute", "Applica",
+            listOf(ActionField("riquadri", "Riquadri nell'ordine voluto (Respirazione, FC a riposo, HRV, SpO2, Temperatura, Sonno), \"tutti\" oppure \"nessuno\"", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> "Monitor: ${f["riquadri"] ?: "?"}" },
+            doneText = "Monitor aggiornato ✓",
+        ),
+        ActionSpec(
             "CALENDARI_WIDGET", "Calendari nei widget", "Applica",
             listOf(ActionField("mostra", "Calendari (nomi separati da virgola, \"tutti\" oppure \"nessuno\")", numeric = false)),
             onlyPresent = true,

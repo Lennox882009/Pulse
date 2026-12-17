@@ -40,7 +40,7 @@ Regole da rispettare, dai principi del progetto:
 
 Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e tessera «Pro» no. Ogni passo è una PR separata, con CI verde e unione solo su conferma.
 
-**Passo 1: Monitor della salute (da fare per primo)**
+**Passo 1: Monitor della salute (fatto in PR, da provare sul telefono)**
 - Sei riquadri: respirazione, frequenza a riposo, HRV, SpO2, temperatura, sonno. Ognuno ha valore, una parola («Più elevato», «Normale», «Più ridotta») e una barra con la posizione rispetto alla tua norma.
 - Posizione: schermata Oggi, abbastanza in alto. Da valutare la possibilità di riordinare i riquadri di Oggi.
 - Confronto con la norma: stessi 28 giorni e stesso z robusto dell'avviso di malattia, così i due non si contraddicono.
@@ -48,7 +48,7 @@ Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e te
 - Un tocco su un riquadro apre il grafico dei 28 giorni con la fascia normale.
 - Le soglie delle parole sono valori scelti e vanno dichiarate in `docs/formule.md`; si calibrano sul riscontro solo dove esiste.
 - Azione del Coach: scegliere quali riquadri mostrare e in che ordine, con scheda di conferma.
-- Test sulla classificazione delle parole.
+- Test sulla classificazione delle parole (fatti). Riordino: nelle Impostazioni e dal Coach; un trascinamento direttamente in Oggi resta da valutare.
 
 **Passo 2: giudizi del sonno**
 - Sei giudizi con parola e barra: durata, riduzione della frequenza cardiaca, REM, profondo, efficienza, continuità.

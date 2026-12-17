@@ -39,6 +39,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | Utente | Cibo, acqua, caffeina, peso, voti, tipi di allenamento, muscoli, malanni, recuperi, obiettivi | |
 | Calendario Google | Eventi e allenamenti pianificati | |
 | 16 dic 2026 | 14 | Avviso di possibile malattia: frase a conteggio («N segnali su M fuori dalla tua norma da K notti»), una notifica al mattino (dopo le 7, fuori dal silenzio, una al giorno), domanda «stai covando qualcosa?» che registra un malessere o un falso allarme; soglia z 3,0 tarata sulle risposte (3,5 / 2,5). Respirazione, temperatura cutanea e SpO2 lette solo dentro la sessione di sonno | testo del vecchio avviso baseline; con storico già importato respirazione e temperatura cambiano significato (solo notte) alla prossima rilettura |
+| 17 dic 2026 | 15 | Monitor della salute in Oggi: sei riquadri (respirazione, FC a riposo, HRV, SpO2, temperatura, sonno) con valore, parola e barra rispetto alla tua norma dei 28 giorni | nessun punteggio esistente cambia; riquadro nuovo |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -331,3 +332,14 @@ Usa lo stesso confronto con la tua norma di «Variazione rispetto alla baseline�
 - **Notifica [scelto].** Titolo «Possibile malattia in arrivo?» (mai una certezza), una al giorno, dopo le 7:00, fuori dalle ore di silenzio, solo se l'avviso è attivo; si spegne da Impostazioni («Segnali fuori norma») o dal Coach.
 - **Riscontro [calibrato].** Con l'avviso attivo l'app chiede «Ti senti poco bene o stai covando qualcosa?». Sì crea un malessere (tipo «malessere», 3 giorni previsti) dal primo giorno fuori norma, nella stessa sezione Salute > Malanni; No segna un falso allarme.
 - **Soglia [calibrato].** z = 3,0. Con almeno 5 risposte e almeno il 60% di falsi allarmi sale a 3,5; con almeno 2 malesseri registrati senza avviso nei 5 giorni precedenti scende a 2,5. Senza evidenza resta 3,0.
+
+## Monitor della salute (passo 15)
+
+Sei riquadri nella schermata Oggi, in alto: respirazione, FC a riposo, HRV, SpO2, temperatura cutanea, sonno. Ognuno mostra il valore del giorno, una parola e una barra verticale con la fascia della tua norma e un punto per dove sei.
+
+- **Norma.** Stessi 28 giorni precedenti (giorno in esame escluso), stesso z robusto `0,6745 × (x − mediana) / MAD` (con MAD = 0 lo scarto medio assoluto) e stessi intervalli plausibili per sensore dell'avviso di possibile malattia, così i due non si contraddicono. Servono almeno 7 giorni di quel segnale: prima, «In costruzione», senza barra.
+- **Parola [scelto].** |z| < 1,0 «Normale»; z ≥ 1,0 la parola dell'alto («Più elevata», «Più alta», «Più lungo»); z ≤ −1,0 quella del basso. La soglia 1,0 è scelta a mano, senza base verificabile. Se non c'è variabilità nello storico (z non calcolabile) non si dà nessun giudizio.
+- **Colore.** Arancione solo per lo scostamento sfavorevole: in alto per FC a riposo, respirazione e temperatura; in basso per HRV, SpO2 e sonno. L'altro verso è mostrato in neutro, mai come un problema.
+- **Barra.** Posizione = (z limitato tra −3 e +3 + 3) / 6; il punto in alto è «sopra la norma». Fine scala a |z| = 3, come la soglia dell'avviso.
+- **Senza dato.** «Nessun dato» (oggi respirazione, SpO2 e temperatura finché il Fitbit Air non li fornisce di notte).
+- **Impostazioni e Coach.** Quali riquadri e in che ordine: Impostazioni, Collegamenti e aspetto; Coach con l'azione MONITOR_RIQUADRI (scheda di conferma). Un tocco su un riquadro apre il grafico dei giorni.

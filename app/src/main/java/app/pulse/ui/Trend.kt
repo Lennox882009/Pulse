@@ -17,6 +17,9 @@ enum class TrendMetric(
     SLEEP("Sonno", C.sleep, false, { "%.0f".format(it) }, { it.sleepScore?.toDouble() }),
     HRV("HRV", C.recovery, false, { "%.0f ms".format(it) }, { it.hrv }),
     RHR("FC a riposo", C.bad, false, { "%.0f bpm".format(it) }, { it.rhr }),
+    RESP("Respirazione", C.recovery, false, { "%.1f giri/min".format(it) }, { it.respiratoryRate }),
+    SPO2("SpO2", C.sleep, false, { "%.1f%%".format(it) }, { it.spo2 }),
+    TEMP("Temperatura cutanea", C.warn, false, { "%+.1f °C".format(it) }, { it.skinTempDelta }),
 }
 
 /** Serie degli ultimi [days] giorni per una metrica, con null dove manca il dato. */
