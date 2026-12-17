@@ -134,9 +134,12 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
         ChatHeader(vm, onMenu = { drawer = true }, onStyle = { styleSheet = true })
         if (!hasKey) {
             PCard(Modifier.padding(16.dp)) {
-                Text("Serve una chiave Gemini (gratuita)", color = C.text, fontSize = 15.sp)
+                Text("Serve una chiave Gemini", color = C.text, fontSize = 15.sp)
                 Text(
-                    "Creala su aistudio.google.com/apikey e incollala in Impostazioni (icona ingranaggio).",
+                    "Creala su aistudio.google.com/apikey e incollala in Impostazioni (icona ingranaggio). " +
+                        "Con una chiave gratuita Google può usare ciò che invii, dati di salute compresi, per migliorare i suoi prodotti: " +
+                        "per i dati di salute conviene una chiave a pagamento, che nello Spazio economico europeo è obbligatoria. " +
+                        "Il Coach è informativo e non sostituisce un medico.",
                     color = C.dim,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp),
