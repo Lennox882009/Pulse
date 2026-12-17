@@ -50,9 +50,9 @@ Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e te
 - Azione del Coach: scegliere quali riquadri mostrare e in che ordine, con scheda di conferma.
 - Test sulla classificazione delle parole (fatti). Riordino: nelle Impostazioni e dal Coach; un trascinamento direttamente in Oggi resta da valutare.
 
-**Passo 2: giudizi del sonno**
+**Passo 2: giudizi del sonno (fatto in PR, da provare sul telefono)**
 - Sei giudizi con parola e barra: durata, riduzione della frequenza cardiaca, REM, profondo, efficienza, continuità.
-- Prima del codice si propongono intervalli e origine di ciascuno (studio o scelta), da approvare. Non si copiano quelli di Bevel.
+- Cinque livelli (Ottimo, Adeguato, Sufficiente, Mediocre, Scarso) nella pagina Sonno. Soglie e origine in `docs/formule.md` (passo 16). Le fonti degli studi citati a memoria vanno riverificate quando si ha tempo.
 
 **Passo 3: grafico notturno con linguette**
 - Sotto le fasi del sonno, linguette FC / HRV / respirazione / SpO2. FC e HRV dalla notte; le altre due quando arrivano i dati notturni.

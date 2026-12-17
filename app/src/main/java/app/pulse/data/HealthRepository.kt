@@ -77,6 +77,16 @@ class HealthRepository(private val context: Context) {
     }.getOrDefault(false)
 
     /** Segnali secondari della notte: respirazione, scostamento della temperatura cutanea, SpO2. Nulli se non esportati o senza permesso. */
+    /** Riduzione della FC nel sonno rispetto alle ore da sveglio prima: usa i battiti già autorizzati, nessun permesso in più. */
+    private suspend fun sleepHrDip(sleep: SleepSummary?): Double? {
+        if (sleep == null) return null
+        val from = sleep.start.minus(java.time.Duration.ofHours(SleepJudgments.WAKING_HOURS))
+        val samples: List<Pair<Instant, Int>> = runCatching {
+            readAll<HeartRateRecord>(from, sleep.end).flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
+        }.getOrDefault(emptyList())
+        return SleepJudgments.heartDipPct(samples, sleep.start, sleep.end)
+    }
+
     private suspend fun secondarySignals(sleep: SleepSummary?): Triple<Double?, Double?, Double?> {
         // Solo dentro la sessione di sonno: la media del giorno mescolerebbe allenamenti e attività. Senza notte registrata, nessun valore.
         val (start, end) = NightWindow.of(sleep) ?: return Triple(null, null, null)
@@ -360,6 +370,7 @@ class HealthRepository(private val context: Context) {
         val sec = secondarySignals(sleep)
         return DayMetrics(
             respiratoryRate = sec.first, skinTempDelta = sec.second, spo2 = sec.third,
+            sleepHrDip = sleepHrDip(sleep),
             sleep = sleep,
             sleepHistory = history,
             hrv = hrv,
@@ -456,6 +467,8 @@ class HealthRepository(private val context: Context) {
             val sec = secondarySignals(sleep)
             out += day to DayMetrics(
                 respiratoryRate = sec.first, skinTempDelta = sec.second, spo2 = sec.third,
+                // solo per gli ultimi giorni: una lettura in più per ogni notte rallenterebbe l'import dello storico
+                sleepHrDip = if (!day.isBefore(LocalDate.now().minusDays(14))) sleepHrDip(sleep) else null,
                 sleep = sleep,
                 sleepHistory = emptyList(),
                 hrv = hrv,

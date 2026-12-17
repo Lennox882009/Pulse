@@ -40,6 +40,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | Calendario Google | Eventi e allenamenti pianificati | |
 | 16 dic 2026 | 14 | Avviso di possibile malattia: frase a conteggio («N segnali su M fuori dalla tua norma da K notti»), una notifica al mattino (dopo le 7, fuori dal silenzio, una al giorno), domanda «stai covando qualcosa?» che registra un malessere o un falso allarme; soglia z 3,0 tarata sulle risposte (3,5 / 2,5). Respirazione, temperatura cutanea e SpO2 lette solo dentro la sessione di sonno | testo del vecchio avviso baseline; con storico già importato respirazione e temperatura cambiano significato (solo notte) alla prossima rilettura |
 | 17 dic 2026 | 15 | Monitor della salute in Oggi: sei riquadri (respirazione, FC a riposo, HRV, SpO2, temperatura, sonno) con valore, parola e barra rispetto alla tua norma dei 28 giorni | nessun punteggio esistente cambia; riquadro nuovo |
+| 17 dic 2026 | 16 | Pagina Sonno: sei giudizi sulla notte (durata, riduzione della frequenza cardiaca, REM, profondo, efficienza, continuità) con cinque livelli | nessun punteggio cambia; vista nuova |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -343,3 +344,18 @@ Sei riquadri nella schermata Oggi, in alto: respirazione, FC a riposo, HRV, SpO2
 - **Barra.** Posizione = (z limitato tra −3 e +3 + 3) / 6; il punto in alto è «sopra la norma». Fine scala a |z| = 3, come la soglia dell'avviso.
 - **Senza dato.** «Nessun dato» (oggi respirazione, SpO2 e temperatura finché il Fitbit Air non li fornisce di notte).
 - **Impostazioni e Coach.** Quali riquadri e in che ordine: Impostazioni, Collegamenti e aspetto; Coach con l'azione MONITOR_RIQUADRI (scheda di conferma). Un tocco su un riquadro apre il grafico dei giorni.
+
+## Giudizi del sonno (passo 16)
+
+Sei giudizi nella pagina Sonno, sotto le fasi. Sono una **vista**: non entrano nel punteggio del sonno né nel Recupero. Cinque livelli: Ottimo, Adeguato, Sufficiente, Mediocre, Scarso (barra 100, 80, 60, 40, 20 %). Senza il dato il giudizio dice «Nessun dato». Le soglie sono dal livello migliore al peggiore.
+
+| Giudizio | Misura | Soglie | Origine |
+|---|---|---|---|
+| Durata | sonno effettivo / tuo obiettivo | ≥100 %, ≥90, ≥80, ≥65 | obiettivo tuo; percentuali **[scelte]** |
+| Efficienza | sonno effettivo / tempo a letto | ≥90 %, ≥85, ≥80, ≥70 | 85 % come minimo normale da consenso di esperti **[studio]**, il resto **[scelto]** |
+| Continuità | minuti svegli nella notte (solo con le fasi) | ≤20, ≤30, ≤45, ≤60 | 20 min da consenso di esperti **[studio]**, il resto **[scelto]** |
+| REM | quota sul sonno effettivo (solo con le fasi) | fascia 20-25 %; scarto dalla fascia ≤3, ≤6, ≤10 punti | fascia tipica dell'adulto **[studio]**, margini **[scelti]** |
+| Profondo | quota sul sonno effettivo (solo con le fasi) | ≥13 %, ≥10, ≥8, ≥5 | quota tipica, in calo con l'età **[studio]**; nessuna correzione per età **[scelto]** |
+| Riduzione della FC | 1 − FC mediana nel sonno / FC mediana da sveglio nelle 16 ore prima | ≥15 %, ≥10, ≥7, ≥3 | un calo del 10-20 % è tipico, prove deboli per la FC **[scelto]** |
+
+La riduzione della FC usa i battiti già autorizzati in Health Connect (nessun permesso in più) e serve almeno 10 battiti nel sonno e 30 da sveglio; gli allenamenti nelle 16 ore prima rialzano la FC da sveglio (la mediana li attenua, non li toglie), quindi il calo può risultare sovrastimato dopo una giornata di sport. Si legge solo per gli ultimi 14 giorni, per non rallentare l'import dello storico. Le fasi del sonno misurate da un braccialetto sono meno precise di un esame in laboratorio: la scheda lo dice.
