@@ -71,6 +71,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         Modifier.weight(1f),
                     ) { onOpenDetail(TrendMetric.SLEEP) }
                 }
+                MonitorCard(vm, m, onOpenDetail)
                 if (vm.prefs.calendarEnabled) CalendarCard(vm)
                 MorningCard(vm)
                 FeedbackCard(vm)

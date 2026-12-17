@@ -177,6 +177,18 @@ private fun Explanation(metric: TrendMetric, m: DayMetrics, healthNote: String? 
                 Line("FC a riposo", rhrText(m))
                 Note("Un battito a riposo più alto del solito può indicare stanchezza, stress o malattia in arrivo.")
             }
+            TrendMetric.RESP -> {
+                Line("Respirazione", m.respiratoryRate?.let { "%.1f giri/min".format(it) } ?: "nessun dato")
+                Note("Frequenza respiratoria della notte, confrontata con la tua norma. Se il dispositivo non la dà, il riquadro resta vuoto.")
+            }
+            TrendMetric.SPO2 -> {
+                Line("SpO2", m.spo2?.let { "%.1f%%".format(it) } ?: "nessun dato")
+                Note("Saturazione di ossigeno misurata di notte. Non è disponibile su tutti i dispositivi e in tutte le regioni.")
+            }
+            TrendMetric.TEMP -> {
+                Line("Temperatura cutanea", m.skinTempDelta?.let { "%+.1f °C rispetto alla tua norma".format(it) } ?: "nessun dato")
+                Note("È uno scostamento dalla tua norma, non una temperatura assoluta, e non è una misura medica.")
+            }
         }
     }
 }
