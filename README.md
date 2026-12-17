@@ -43,6 +43,23 @@ La pubblicazione di un tag nel formato `vMAJOR.MINOR.PATCH` genera l'APK firmato
 
 Crea una chiave API in Google AI Studio e inseriscila in Impostazioni. Il modello si configura lì. Un errore del Coach può dipendere da chiave, modello, quota o rete; non condividere la chiave nei report o negli screenshot.
 
+**Chiave gratuita o a pagamento.** Secondo le [condizioni del Gemini API](https://ai.google.dev/gemini-api/terms-archive/terms_12_18_25) (versione del 18 dicembre 2025, da riverificare), con una chiave gratuita Google può usare ciò che invii per migliorare i suoi prodotti e revisori umani possono leggerlo; il testo chiede di non inviare informazioni personali o sensibili. Con una chiave collegata a un progetto Google Cloud con fatturazione attiva Google dichiara di non usare i prompt per migliorare i prodotti. Poiché il Coach riceve dati di salute, per un uso serio ti consigliamo una chiave a pagamento, oppure di non attivare il Coach.
+
+**Spazio economico europeo, Svizzera, Regno Unito.** Le stesse condizioni prevedono che chi rende un'applicazione disponibile a utenti in queste aree usi solo il piano a pagamento. Pulse non distribuisce chiavi: ognuno usa la propria, ed è responsabile di rispettare le condizioni di Google.
+
+**Età e consigli medici.** Le condizioni di Google richiedono almeno 18 anni per usare le API e vietano l'uso per consigli medici o in pratica clinica. Il Coach è informativo, non sostituisce un medico e non fa diagnosi.
+
+## Privacy
+
+- Nessun account, nessun server di Pulse, nessuna analisi d'uso né pubblicità.
+- I dati di salute si leggono da Health Connect e si salvano in un database sul telefono. Il backup di Android può includere quel database (è una tua scelta di Android); le chiavi API sono cifrate con Android Keystore e escluse dai backup e dal trasferimento tra telefoni.
+- Solo il Coach, se lo attivi, invia dati a Google (vedi sopra). Hevy, se lo colleghi, riceve solo ciò che serve a leggere e creare le schede, con la tua chiave.
+- Non incollare mai chiavi, dati di salute o screenshot personali in issue o PR pubbliche. Per problemi di sicurezza vedi [SECURITY.md](SECURITY.md).
+
+## Licenza
+
+[MIT](LICENSE). Puoi copiare, modificare e distribuire il codice liberamente; il software è fornito così com'è, senza garanzie. Pulse non è un dispositivo medico.
+
 ## Punteggi
 
 Recupero, sforzo e sonno sono stime basate su formule trasparenti in `app/src/main/java/app/pulse/data/Scores.kt`. Non sono misurazioni cliniche né dispositivi medici.
