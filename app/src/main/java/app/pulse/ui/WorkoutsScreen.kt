@@ -83,6 +83,7 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                     }
                 }
                 if (section == 0) {
+                    item { CardioCards(vm, all) }
                     item { KindQuestionCards(vm, all) }
                     item { LoadCard(vm) }
                     item { AdviceCard(vm) }
@@ -210,6 +211,10 @@ private fun WorkoutCard(w: WorkoutItem, kind: app.pulse.data.WorkoutKind?, durin
             Mini("FC media", w.avgHr?.let { "$it bpm" } ?: "--")
             if (w.distanceM != null) Mini("Distanza", app.pulse.data.WorkoutStats.distanceText(w.distanceM)) else Mini("FC max", w.maxHr?.let { "$it bpm" } ?: "--")
             Mini("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
+        }
+        w.zones?.takeIf { z -> z.sum() > 0 }?.let { z ->
+            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+            ZoneStrip(z)
         }
     }
 }

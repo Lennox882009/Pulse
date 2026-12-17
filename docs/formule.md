@@ -41,6 +41,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 16 dic 2026 | 14 | Avviso di possibile malattia: frase a conteggio («N segnali su M fuori dalla tua norma da K notti»), una notifica al mattino (dopo le 7, fuori dal silenzio, una al giorno), domanda «stai covando qualcosa?» che registra un malessere o un falso allarme; soglia z 3,0 tarata sulle risposte (3,5 / 2,5). Respirazione, temperatura cutanea e SpO2 lette solo dentro la sessione di sonno | testo del vecchio avviso baseline; con storico già importato respirazione e temperatura cambiano significato (solo notte) alla prossima rilettura |
 | 17 dic 2026 | 15 | Monitor della salute in Oggi: sei riquadri (respirazione, FC a riposo, HRV, SpO2, temperatura, sonno) con valore, parola e barra rispetto alla tua norma dei 28 giorni | nessun punteggio esistente cambia; riquadro nuovo |
 | 17 dic 2026 | 16 | Pagina Sonno: sei giudizi sulla notte (durata, riduzione della frequenza cardiaca, REM, profondo, efficienza, continuità) con cinque livelli | nessun punteggio cambia; vista nuova |
+| 17 dic 2026 | 17 | Pagina Sport: schede Durata attività, Energia attiva (mese in corso contro mese scorso), VO2 max, calo della FC dopo l'allenamento; barra delle zone su ogni allenamento | nessun punteggio cambia; viste nuove |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -359,3 +360,12 @@ Sei giudizi nella pagina Sonno, sotto le fasi. Sono una **vista**: non entrano n
 | Riduzione della FC | 1 − FC mediana nel sonno / FC mediana da sveglio nelle 16 ore prima | ≥15 %, ≥10, ≥7, ≥3 | un calo del 10-20 % è tipico, prove deboli per la FC **[scelto]** |
 
 La riduzione della FC usa i battiti già autorizzati in Health Connect (nessun permesso in più) e serve almeno 10 battiti nel sonno e 30 da sveglio; gli allenamenti nelle 16 ore prima rialzano la FC da sveglio (la mediana li attenua, non li toglie), quindi il calo può risultare sovrastimato dopo una giornata di sport. Si legge solo per gli ultimi 14 giorni, per non rallentare l'import dello storico. Le fasi del sonno misurate da un braccialetto sono meno precise di un esame in laboratorio: la scheda lo dice.
+
+## Schede Cardio (passo 17)
+
+Viste della pagina Sport; non entrano in nessun punteggio.
+
+- **Durata attività e Energia attiva.** Somma cumulata, giorno per giorno, delle durate e delle calorie dei tuoi allenamenti (esclusi quelli nascosti) nel mese in corso, contro la linea del mese scorso. Il testo dice quanto avevi allo stesso giorno del mese scorso. Le calorie sono quelle registrate dal dispositivo per l'allenamento; se mancano valgono 0.
+- **VO2 max.** L'ultimo valore degli ultimi 90 giorni letto da Health Connect (intervallo plausibile 10-100 ml/kg/min), senza giudizio: i valori di riferimento dipendono da età e sesso e non li uso. Senza dato: «Nessun dato».
+- **Calo della FC dopo l'allenamento.** Media della FC negli ultimi 30 s dell'allenamento meno la media tra 30 e 90 s dopo la fine, sul più recente allenamento (ultimi 30 giorni, almeno 10 minuti, non di Hevy) tra gli ultimi tre che abbiano abbastanza battiti. Serve una FC finale di almeno 110 bpm (sotto, il calo non è confrontabile). Livelli **[scelti]**: ≥25 Ottimo, ≥18 Adeguato, ≥12 Sufficiente, ≥8 Mediocre, sotto Scarso; 12 battiti come minimo normale è un valore da studi **[studio]**, da riverificare. I pesi non si valutano: le pause tra le serie falsano il calo.
+- **Zone su ogni allenamento.** Barra sottile nell'elenco con i minuti nelle cinque zone (le stesse del dettaglio).
