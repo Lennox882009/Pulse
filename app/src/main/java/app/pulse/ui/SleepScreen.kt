@@ -111,6 +111,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 }
             }
 
+            sl?.let { SleepJudgmentsCard(it, (vm.prefs.sleepTargetH * 60).toInt(), m.sleepHrDip) }
             androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadSleepPlan() }
             vm.sleepPlan()?.let { p ->
                 PCard(Modifier) {

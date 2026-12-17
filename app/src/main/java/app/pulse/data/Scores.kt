@@ -78,6 +78,8 @@ data class DayMetrics(
     val respiratoryRate: Double? = null,
     val skinTempDelta: Double? = null,
     val spo2: Double? = null,
+    /** Riduzione percentuale della FC mediana nel sonno rispetto alla FC da sveglio; nulla se i battiti non bastano. */
+    val sleepHrDip: Double? = null,
     /** Notti valide di HRV prima di oggi e stato della baseline (solo per i dati letti ora; nullo se non noto). */
     val hrvNights: Int? = null,
     val hrvBaselineStatus: HrvBaselineStatus? = null,
