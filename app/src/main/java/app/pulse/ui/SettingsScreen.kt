@@ -31,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -391,7 +390,7 @@ private fun NotifSwitchRow(title: String, sub: String, checked: Boolean, onChang
             Text(title, color = C.text, fontSize = 15.sp)
             Text(sub, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        PulseSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -521,7 +520,7 @@ private fun ColumnScope.LearnedSection(vm: MainViewModel) {
             Text("Applica calibrazione personale (V2)", color = C.text, fontSize = 14.sp)
             Text("Spenta: valori grezzi, senza nessuna correzione. I valori standard restano sempre nel dettaglio.", color = C.dim, fontSize = 12.sp)
         }
-        Switch(checked = active, onCheckedChange = { vm.setCalibrationV2(it) })
+        PulseSwitch(checked = active, onCheckedChange = { vm.setCalibrationV2(it) })
     }
     all.forEach { e ->
         val first = e.category == app.pulse.data.CalibrationCategory.RECUPERO
@@ -551,7 +550,7 @@ private fun CalendarPage(vm: MainViewModel, onRequestCalendarPermission: () -> U
     PageColumn {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Usa il calendario", color = C.text, modifier = Modifier.weight(1f))
-            Switch(checked = on, onCheckedChange = {
+            PulseSwitch(checked = on, onCheckedChange = {
                 on = it
                 vm.setCalendar(it)
                 if (it && !vm.hasCalendarPermission()) onRequestCalendarPermission()
@@ -784,7 +783,7 @@ private fun ColumnScope.LookContent(vm: MainViewModel) {
                 Text("Nero AMOLED", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text("Solo nel modo scuro, per risparmiare batteria", color = C.dim, fontSize = 12.sp)
             }
-            androidx.compose.material3.Switch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
+            PulseSwitch(checked = vm.amoled, onCheckedChange = { vm.changeAmoled(it) })
         }
     }
     PCard {

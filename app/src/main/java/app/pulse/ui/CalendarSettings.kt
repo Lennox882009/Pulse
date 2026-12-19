@@ -165,7 +165,7 @@ fun CalendarAutoSection(vm: MainViewModel) {
     SectionTitle("Allenamenti dal calendario")
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text("Registrali da soli quando finiscono", color = C.text, modifier = Modifier.weight(1f))
-        androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; vm.setCalendarAuto(auto = it) })
+        PulseSwitch(checked = on, onCheckedChange = { on = it; vm.setCalendarAuto(auto = it) })
     }
     Text(
         "Un evento con una di queste parole nel titolo diventa un allenamento (tipo, ora e durata dall'evento; battito e calorie dal Fitbit se ci sono) e ti arriva una notifica con Annulla. Se il Fitbit ha già registrato la sessione, non la duplico.",

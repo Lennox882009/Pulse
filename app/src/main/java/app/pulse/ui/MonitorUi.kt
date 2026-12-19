@@ -154,7 +154,7 @@ fun MonitorSettings(vm: MainViewModel) {
 @Composable
 private fun MonitorSettingsRow(t: MonitorTile, on: Boolean, canUp: Boolean, canDown: Boolean, onToggle: () -> Unit, onUp: () -> Unit, onDown: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.Switch(checked = on, onCheckedChange = { onToggle() })
+        PulseSwitch(checked = on, onCheckedChange = { onToggle() })
         Text(t.label, color = if (on) C.text else C.dim, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
         androidx.compose.material3.TextButton(onClick = onUp, enabled = canUp) { Text("▲", color = if (canUp) C.text else C.dim.copy(alpha = 0.4f)) }
         androidx.compose.material3.TextButton(onClick = onDown, enabled = canDown) { Text("▼", color = if (canDown) C.text else C.dim.copy(alpha = 0.4f)) }

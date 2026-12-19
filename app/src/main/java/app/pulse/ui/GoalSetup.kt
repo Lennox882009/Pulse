@@ -20,7 +20,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -223,7 +222,7 @@ private fun ResultStep(vm: MainViewModel, r: SetupResult, askCoach: Boolean, onA
     if (vm.prefs.keyEntries.isNotEmpty()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Chiedi al Coach di commentarli", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Switch(checked = askCoach, onCheckedChange = onAsk)
+            PulseSwitch(checked = askCoach, onCheckedChange = onAsk)
         }
     }
     Button(
