@@ -47,12 +47,22 @@ class CalendarWorkoutsTest {
         assertEquals(1, CalendarWorkouts.toRegister(listOf(e), kw, now, emptySet(), listOf(wk(-400, -300))).size)
     }
 
-    @Test fun gymEventsAreLeftToHevyWhenConnected() {
+    @Test fun excludedWordsSkipEventsRegardlessOfCase() {
         val gym = ev("Palestra gambe", -100, -20)
+        val gym2 = ev("palestra", -100, -20)
         val run = ev("Corsa", -100, -20)
+        val workout = ev("Allenamento basket", -100, -20)
+        val ex = CalendarWorkouts.parseExclude("palestra")
         assertEquals(1, CalendarWorkouts.toRegister(listOf(gym), kw, now, emptySet(), emptyList()).size)
-        assertEquals(0, CalendarWorkouts.toRegister(listOf(gym), kw, now, emptySet(), emptyList(), skipGym = true).size)
-        assertEquals(1, CalendarWorkouts.toRegister(listOf(run), kw, now, emptySet(), emptyList(), skipGym = true).size)
+        assertEquals(0, CalendarWorkouts.toRegister(listOf(gym), kw, now, emptySet(), emptyList(), exclude = ex).size)
+        assertEquals(0, CalendarWorkouts.toRegister(listOf(gym2), kw, now, emptySet(), emptyList(), exclude = ex).size)
+        assertEquals(1, CalendarWorkouts.toRegister(listOf(run), kw, now, emptySet(), emptyList(), exclude = ex).size)
+        assertEquals(1, CalendarWorkouts.toRegister(listOf(workout), listOf("allenamento"), now, emptySet(), emptyList(), exclude = ex).size)
+    }
+
+    @Test fun parseExcludeHandlesSeparatorsAndBlank() {
+        assertEquals(listOf("palestra", "pesi"), CalendarWorkouts.parseExclude(" Palestra, pesi ;PESI"))
+        assertEquals(emptyList<String>(), CalendarWorkouts.parseExclude("  "))
     }
 
     @Test fun durationText() {

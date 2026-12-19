@@ -328,12 +328,14 @@ object CoachActions {
             listOf(
                 ActionField("auto", "Registra da solo gli allenamenti del calendario (si/no)", numeric = false),
                 ActionField("parole", "Parole chiave nel titolo, separate da virgola (vuoto = elenco di base)", numeric = false),
+                ActionField("escludi", "Parole da non registrare mai, separate da virgola (vuoto = nessuna)", numeric = false),
             ),
             onlyPresent = true,
             summary = { f ->
                 listOfNotNull(
                     num(f["auto"])?.let { "registrazione automatica: $it" },
                     num(f["parole"])?.let { "parole: $it" },
+                    num(f["escludi"])?.let { "da non registrare: $it" },
                 ).joinToString(" · ")
             },
             doneText = "Impostazioni del calendario aggiornate ✓",

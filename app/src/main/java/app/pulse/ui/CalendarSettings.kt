@@ -161,13 +161,14 @@ fun CalendarAutoSection(vm: MainViewModel) {
     val p = vm.prefs
     var on by remember { mutableStateOf(p.calendarAuto) }
     var words by remember { mutableStateOf(p.calendarKeywords) }
+    var exclude by remember { mutableStateOf(p.calendarExclude) }
     SectionTitle("Allenamenti dal calendario")
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text("Registrali da soli quando finiscono", color = C.text, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; vm.setCalendarAuto(auto = it) })
     }
     Text(
-        "Un evento con una di queste parole nel titolo diventa un allenamento (tipo, ora e durata dall'evento; battito e calorie dal Fitbit se ci sono) e ti arriva una notifica con Annulla. Se il Fitbit ha già registrato la sessione, non la duplico. Con Hevy collegato le sedute in palestra (palestra, pesi, gym, forza, allenamento, workout) non le registro: restano nel calendario e inizio, fine e dati vengono solo da Hevy.",
+        "Un evento con una di queste parole nel titolo diventa un allenamento (tipo, ora e durata dall'evento; battito e calorie dal Fitbit se ci sono) e ti arriva una notifica con Annulla. Se il Fitbit ha già registrato la sessione, non la duplico.
         color = C.dim, fontSize = 12.sp,
     )
     GlassField(
@@ -176,6 +177,15 @@ fun CalendarAutoSection(vm: MainViewModel) {
         placeholder = { Text(app.pulse.data.CalendarWorkouts.defaultKeywords.joinToString(", ")) },
     )
     Text("Lascia vuoto per usare l'elenco di base qui sopra.", color = C.dim, fontSize = 12.sp)
+    GlassField(
+        exclude, { exclude = it; vm.setCalendarAuto(exclude = it) }, Modifier.fillMaxWidth().padding(top = 12.dp),
+        label = { Text("Da non registrare mai (separate da virgola)") },
+        placeholder = { Text("palestra") },
+    )
+    Text(
+        "Un evento con una di queste parole nel titolo non lo registro, anche se contiene una parola chiave (maiuscole e minuscole non contano). Serve per le sedute che arrivano da un'altra app, come la palestra da Hevy: restano nel calendario e i dati vengono solo da lì. Con Hevy collegato parte da «palestra»; lascia vuoto per registrare tutto.",
+        color = C.dim, fontSize = 12.sp,
+    )
 }
 
 /** Calendari mostrati nei widget della schermata Home: scelti a parte, nessuno finché non li spunti. */
