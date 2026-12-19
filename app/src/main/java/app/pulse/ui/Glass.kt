@@ -237,7 +237,7 @@ fun PulseSwitch(
         spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
         label = "switchPress",
     )
-    val track by animateColorAsState(if (checked) p.accent else p.navTint, label = "switchTrack")
+    val track by animateColorAsState(if (checked) p.accent else p.text.copy(alpha = 0.12f), label = "switchTrack")
     val thumb by animateColorAsState(if (checked) p.onAccent else p.dim, label = "switchThumb")
     val trackW = 52.dp
     val trackH = 32.dp
