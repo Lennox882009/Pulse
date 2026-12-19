@@ -28,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,61 +104,106 @@ fun GlassIconButton(icon: ImageVector, contentDescription: String, onClick: () -
     }
 }
 
-/** Barra di navigazione fluttuante di vetro con indicatore a molla. */
+/**
+ * Barra di navigazione fluttuante di vetro. L'indicatore è uno solo e scivola da una voce all'altra:
+ * con [position] (pagina + frazione di scorrimento) segue il dito durante lo swipe, senza va alla voce [selected] con una molla.
+ */
 @Composable
 fun GlassNavBar(
     titles: List<String>,
     icons: List<ImageVector>,
     selected: Int,
     onSelect: (Int) -> Unit,
+    position: (() -> Float)? = null,
 ) {
     val p = C.palette
+    val lefts = remember { mutableStateListOf<Float>().apply { repeat(titles.size) { add(0f) } } }
+    val widths = remember { mutableStateListOf<Float>().apply { repeat(titles.size) { add(0f) } } }
+    var barLeft by remember { mutableFloatStateOf(0f) }
+    val springPos by animateFloatAsState(
+        selected.coerceAtLeast(0).toFloat(),
+        spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        label = "navPos",
+    )
+    val visible by animateFloatAsState(if (selected >= 0) 1f else 0f, label = "navVisible")
     Box(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 18.dp, end = 18.dp, bottom = 12.dp, top = 6.dp),
     ) {
-        Row(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .height(68.dp)
                 .clip(RoundedCornerShape(34.dp))
                 .background(p.navTint)
                 .border(1.dp, C.line, RoundedCornerShape(34.dp))
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically,
+                .onGloballyPositioned { barLeft = it.positionInRoot().x },
         ) {
-            titles.forEachIndexed { i, title ->
-                val on = i == selected
-                val fill by animateColorAsState(if (on) p.accent else Color.Transparent, label = "navFill")
-                val tint by animateColorAsState(if (on) p.onAccent else p.dim, label = "navTint")
-                val scale by animateFloatAsState(
-                    if (on) 1f else 0.92f,
-                    spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-                    label = "navScale",
-                )
-                Column(
-                    Modifier
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .defaultMinSize(minWidth = 56.dp)
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(fill)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { onSelect(i) }
-                        .padding(horizontal = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(icons[i], contentDescription = title, tint = tint, modifier = Modifier.size(22.dp))
-                    Text(title, color = tint, fontSize = 10.sp)
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer { alpha = visible }
+                    .offset {
+                        val pos = (position?.invoke() ?: springPos).coerceIn(0f, (titles.size - 1).toFloat())
+                        val i = pos.toInt().coerceAtMost(titles.size - 1)
+                        val j = (i + 1).coerceAtMost(titles.size - 1)
+                        val f = pos - i
+                        IntOffset((lefts[i] + (lefts[j] - lefts[i]) * f).roundToInt(), 0)
+                    }
+                    .layout { measurable, constraints ->
+                        val pos = (position?.invoke() ?: springPos).coerceIn(0f, (titles.size - 1).toFloat())
+                        val i = pos.toInt().coerceAtMost(titles.size - 1)
+                        val j = (i + 1).coerceAtMost(titles.size - 1)
+                        val w = (widths[i] + (widths[j] - widths[i]) * (pos - i)).roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(p.accent),
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                titles.forEachIndexed { i, title ->
+                    val on = i == selected
+                    val tint by animateColorAsState(if (on) p.onAccent else p.dim, label = "navTint")
+                    val scale by animateFloatAsState(
+                        if (on) 1f else 0.92f,
+                        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                        label = "navScale",
+                    )
+                    Column(
+                        Modifier
+                            .onGloballyPositioned {
+                                lefts[i] = it.positionInRoot().x - barLeft
+                                widths[i] = it.size.width.toFloat()
+                            }
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .defaultMinSize(minWidth = 56.dp)
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(26.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onSelect(i) }
+                            .padding(horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(icons[i], contentDescription = title, tint = tint, modifier = Modifier.size(22.dp))
+                        Text(title, color = tint, fontSize = 10.sp)
+                    }
                 }
             }
         }
