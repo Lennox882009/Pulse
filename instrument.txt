@@ -1,0 +1,157 @@
+INSTRUMENTATION_STATUS: class=app.pulse.ScreenshotTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+app.pulse.ScreenshotTest:
+INSTRUMENTATION_STATUS: test=walkThroughApp
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.pulse.ScreenshotTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Passi falliti:
+15_cibo_cerca: AssertionError Failed to capture a node to bitmap.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (isRoot)
+Nodes found:
+1) Node #1 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+Has 1 child
+2) Node #2012 at (l=0.0, t=0.0, r=840.0, b=904.0)px
+Has 1 child
+
+22_aspetto: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Aspetto' (ignoreCase: false))
+
+23_tema_chiaro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Chiaro' (ignoreCase: false))
+
+24_tema_scuro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Scuro' (ignoreCase: false))
+
+25_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+28_dati: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Dati e permessi' (ignoreCase: false))
+
+29_diagnostica: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Prepara diagnostica' (ignoreCase: false))
+
+30_dati_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+41_chi_sei: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Chi sei' (ignoreCase: false))
+
+43_imposta_obiettivi: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Imposta obiettivi' (ignoreCase: false))
+
+44_imposta_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at app.pulse.ScreenshotTest.walkThroughApp(ScreenshotTest.kt:174)
+
+INSTRUMENTATION_STATUS: stream=
+Error in walkThroughApp(app.pulse.ScreenshotTest):
+java.lang.AssertionError: Passi falliti:
+15_cibo_cerca: AssertionError Failed to capture a node to bitmap.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (isRoot)
+Nodes found:
+1) Node #1 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+Has 1 child
+2) Node #2012 at (l=0.0, t=0.0, r=840.0, b=904.0)px
+Has 1 child
+
+22_aspetto: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Aspetto' (ignoreCase: false))
+
+23_tema_chiaro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Chiaro' (ignoreCase: false))
+
+24_tema_scuro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Scuro' (ignoreCase: false))
+
+25_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+28_dati: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Dati e permessi' (ignoreCase: false))
+
+29_diagnostica: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Prepara diagnostica' (ignoreCase: false))
+
+30_dati_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+41_chi_sei: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Chi sei' (ignoreCase: false))
+
+43_imposta_obiettivi: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Imposta obiettivi' (ignoreCase: false))
+
+44_imposta_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at app.pulse.ScreenshotTest.walkThroughApp(ScreenshotTest.kt:174)
+
+INSTRUMENTATION_STATUS: test=walkThroughApp
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 95.656
+There was 1 failure:
+1) walkThroughApp(app.pulse.ScreenshotTest)
+java.lang.AssertionError: Passi falliti:
+15_cibo_cerca: AssertionError Failed to capture a node to bitmap.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (isRoot)
+Nodes found:
+1) Node #1 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+Has 1 child
+2) Node #2012 at (l=0.0, t=0.0, r=840.0, b=904.0)px
+Has 1 child
+
+22_aspetto: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Aspetto' (ignoreCase: false))
+
+23_tema_chiaro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Chiaro' (ignoreCase: false))
+
+24_tema_scuro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Scuro' (ignoreCase: false))
+
+25_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+28_dati: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Dati e permessi' (ignoreCase: false))
+
+29_diagnostica: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Prepara diagnostica' (ignoreCase: false))
+
+30_dati_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+41_chi_sei: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Chi sei' (ignoreCase: false))
+
+43_imposta_obiettivi: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains 'Imposta obiettivi' (ignoreCase: false))
+
+44_imposta_indietro: AssertionError Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (ContentDescription = 'Indietro' (ignoreCase: false))
+
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at app.pulse.ScreenshotTest.walkThroughApp(ScreenshotTest.kt:174)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+exit=0
+no widget shots
