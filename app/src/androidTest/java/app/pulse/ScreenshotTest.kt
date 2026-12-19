@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
@@ -158,6 +159,32 @@ class ScreenshotTest {
         step("36_limiti") { click("Modifica i limiti"); settle() }
         step("37_limiti_indietro") { clickDesc("Indietro"); clickDesc("Indietro"); clickDesc("Indietro"); settle() }
         step("38_coach_chat") { clickDesc("Coach"); settle() }
+        // Chat del Coach: messaggi di prova, modifica sul posto, rigenera su una risposta vecchia, barra con del testo.
+        step("38b_coach_messaggi") {
+            val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[MainViewModel::class.java]
+            rule.runOnUiThread {
+                vm.chat.clear()
+                vm.chat.addAll(
+                    listOf(
+                        app.pulse.data.ChatMessage(role = "user", text = "Come sto oggi?"),
+                        app.pulse.data.ChatMessage(role = "model", text = "Hai dormito poco ma il recupero è discreto: oggi va bene un allenamento leggero.", modelLabel = "Gemini Flash"),
+                        app.pulse.data.ChatMessage(role = "user", text = "E domani cosa mi consigli di fare per recuperare meglio?"),
+                        app.pulse.data.ChatMessage(role = "model", text = "Domani punta su una camminata e vai a letto un'ora prima.", modelLabel = "Gemini Flash"),
+                    ),
+                )
+            }
+            settle()
+        }
+        step("38c_modifica_sul_posto") { rule.onAllNodesWithContentDescription("Modifica il messaggio")[0].performClick(); settle() }
+        step("38d_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
+        step("38e_modifica_vecchia") { rule.onAllNodesWithContentDescription("Modifica il messaggio")[1].performClick(); settle() }
+        step("38f_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
+        step("38g_rigenera_vecchia") { rule.onAllNodesWithText("Rigenera")[1].performClick(); settle() }
+        step("38h_rigenera_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
+        step("38i_scrivendo") {
+            rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Ciao coach, una domanda")
+            settle()
+        }
         step("39_cronologia") { clickDesc("Cronologia chat"); settle() }
         step("40_cronologia_chiusa") { rule.onAllNodesWithText("Nuova chat")[1].performClick(); settle() }
         step("45_foto_avviso") {
