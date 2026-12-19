@@ -300,6 +300,11 @@ class Prefs(context: Context) {
         get() = sp.getString("calendarKeywords", "") ?: ""
         set(v) = sp.edit().putString("calendarKeywords", v).apply()
 
+    /** Parole che escludono un evento dalla registrazione. Mai scelte: con Hevy collegato parte da «palestra» (le sedute arrivano da Hevy), senza resta vuoto. */
+    var calendarExclude: String
+        get() = sp.getString("calendarExclude", null) ?: if (hevyKey.isNotBlank()) "palestra" else ""
+        set(v) = sp.edit().putString("calendarExclude", v).apply()
+
     var workoutKinds: List<WorkoutKind>
         get() = WorkoutKinds.kindsFromJson(sp.getString("workoutKinds", null))
         set(v) = sp.edit().putString("workoutKinds", WorkoutKinds.kindsToJson(v)).apply()

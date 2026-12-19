@@ -1728,9 +1728,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRev++
     }
 
-    fun setCalendarAuto(auto: Boolean? = null, keywords: String? = null) {
+    fun setCalendarAuto(auto: Boolean? = null, keywords: String? = null, exclude: String? = null) {
         auto?.let { prefs.calendarAuto = it }
         keywords?.let { prefs.calendarKeywords = it }
+        exclude?.let { prefs.calendarExclude = it }
         settingsRev++
         viewModelScope.launch { runCatching { HealthSyncScheduler.ensureScheduled(appContext) } }
     }
@@ -2208,7 +2209,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine()
             }
             sleepPlan()?.let { p -> appendLine("SONNO: " + (if (p.standardOnly) "nessuna notte registrata negli ultimi 7 giorni, piano standard senza compensazione; " else "debito ${SleepPlanner.debtText(p.debtMin)} negli ultimi ${p.nights} giorni con dati; ") + "stanotte a letto entro le ${SleepPlanner.fmt(p.bedtimeMin)} (sveglia ${SleepPlanner.fmt(p.wakeMin)}, ${p.wakeReason})."); appendLine() }
-            appendLine("ALLENAMENTI DAL CALENDARIO: Pulse registra da solo gli eventi del calendario con una parola chiave nel titolo (palestra, basket, corsa…) quando finiscono e avvisa con Annulla. Per accendere/spegnere o cambiare le parole: [[CALENDARIO_ALLENAMENTI {\"auto\":\"si\",\"parole\":\"palestra, basket, corsa\"}]]. La pagina Calendario si apre dall'icona in alto a sinistra.")
+            appendLine("ALLENAMENTI DAL CALENDARIO: Pulse registra da solo gli eventi del calendario con una parola chiave nel titolo (palestra, basket, corsa…) quando finiscono e avvisa con Annulla. Per accendere/spegnere o cambiare le parole: [[CALENDARIO_ALLENAMENTI {\"auto\":\"si\",\"parole\":\"palestra, basket, corsa\"}]]. Gli eventi con una parola da non registrare nel titolo (oggi: \"${prefs.calendarExclude}\") non si registrano mai: per cambiarle usa \"escludi\" (vuoto = nessuna). La pagina Calendario si apre dall'icona in alto a sinistra.")
             if (!coachSeesHealth) {
                 appendLine("MALANNI: l'utente ha scelto di non condividere con te i dati di salute. Non chiederli e non farne ipotesi.")
             } else {
@@ -2940,7 +2941,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "CALENDARIO_ALLENAMENTI" -> {
                 val a = text("auto")?.lowercase()?.let { it == "si" || it == "sì" || it == "true" }
                 val w = text("parole")
-                if (a == null && w == null) false else { setCalendarAuto(a, w); true }
+                val x = text("escludi")
+                if (a == null && w == null && x == null) false else { setCalendarAuto(a, w, x); true }
             }
             "REPORT_MESE" -> {
                 val now = java.time.YearMonth.now()

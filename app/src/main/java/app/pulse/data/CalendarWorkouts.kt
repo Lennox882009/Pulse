@@ -12,12 +12,13 @@ object CalendarWorkouts {
         "calcio", "calcetto", "tennis", "padel", "yoga", "pilates", "bici", "ciclismo", "camminata", "trekking",
         "hiit", "crossfit", "boxe", "sci", "arrampicata",
     )
-    /** Parole di una seduta in palestra: con Hevy collegato quelle sedute arrivano da Hevy, non dal calendario. */
-    val gymWords = listOf("palestra", "pesi", "gym", "forza", "allenamento", "workout")
+    /** Parole scelte dall'utente: un evento che le contiene nel titolo non si registra mai (maiuscole e minuscole non contano). */
+    fun parseExclude(csv: String): List<String> =
+        csv.split(',', '\n', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
 
-    fun isGym(title: String): Boolean {
+    fun isExcluded(title: String, exclude: List<String>): Boolean {
         val t = title.lowercase()
-        return gymWords.any { t.contains(it) }
+        return exclude.any { t.contains(it) }
     }
 
     const val MIN_AFTER_END_MIN = 10L
@@ -43,7 +44,7 @@ object CalendarWorkouts {
         now: Instant,
         done: Set<String>,
         existing: List<WorkoutItem>,
-        skipGym: Boolean = false,
+        exclude: List<String> = emptyList(),
     ): List<CalendarWorkout> {
         val out = mutableListOf<CalendarWorkout>()
         for (e in events) {
@@ -57,7 +58,7 @@ object CalendarWorkouts {
             if (end.isAfter(now.minusSeconds(MIN_AFTER_END_MIN * 60))) continue
             if (end.isBefore(now.minusSeconds(MAX_AGE_HOURS * 3600))) continue
             val sport = match(e.title, keywords) ?: continue
-            if (skipGym && isGym(e.title)) continue
+            if (isExcluded(e.title, exclude)) continue
             if (existing.any { overlapMinutes(start, end, it.start, it.end) * 2 >= minutes }) continue
             out += CalendarWorkout(k, e.title.trim(), sport, start, end)
         }
