@@ -1,6 +1,7 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
@@ -95,7 +96,7 @@ fun NutritionScreen(vm: MainViewModel) {
                 Text("Inserisci a mano", color = C.accent, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        Box(Modifier) {
+        Box(Modifier.animateContentSize()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader("Pasti di oggi", if (today.isNotEmpty()) "tocca per i dettagli" else null)
                 DiaryDayToggles(vm)

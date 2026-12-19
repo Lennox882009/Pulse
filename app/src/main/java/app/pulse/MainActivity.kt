@@ -186,8 +186,9 @@ fun PulseApp(
         val target = tab.coerceIn(0, tabs.size - 1)
         if (pagerState.currentPage != target || pagerState.targetPage != target) pagerState.animateScrollToPage(target)
     }
+    val tick = app.pulse.ui.rememberTick()
     androidx.compose.runtime.LaunchedEffect(pagerState) {
-        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.drop(1).collect { if (it != tabState.intValue) tabState.intValue = it }
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.drop(1).collect { if (it != tabState.intValue) { tick(); tabState.intValue = it } }
     }
     var showSettings by settingsState
     var detailName by detailState

@@ -120,6 +120,7 @@ fun GlassNavBar(
     position: (() -> Float)? = null,
 ) {
     val p = C.palette
+    val tick = rememberTick()
     val lefts = remember { mutableStateListOf<Float>().apply { repeat(titles.size) { add(0f) } } }
     val widths = remember { mutableStateListOf<Float>().apply { repeat(titles.size) { add(0f) } } }
     var barLeft by remember { mutableFloatStateOf(0f) }
@@ -199,7 +200,7 @@ fun GlassNavBar(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                            ) { onSelect(i) }
+                            ) { if (i != selected) tick(); onSelect(i) }
                             .padding(horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -248,10 +249,11 @@ fun PulseSwitch(
     val w = 20.dp + 12.dp * stretch + 4.dp * grow
     val h = 20.dp - 5.dp * stretch + 2.dp * grow
     val x = (pad + (trackW - pad * 2 - w) * pos).coerceIn(2.dp, trackW - 2.dp - w)
+    val tick = rememberTick()
     val toggle = if (onCheckedChange != null) {
         Modifier.toggleable(
             value = checked, enabled = enabled, role = Role.Switch,
-            interactionSource = source, indication = null, onValueChange = onCheckedChange,
+            interactionSource = source, indication = null, onValueChange = { tick(); onCheckedChange(it) },
         )
     } else Modifier
     Box(

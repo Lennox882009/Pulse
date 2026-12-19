@@ -182,12 +182,12 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (vm.sending) item(key = "typing") { Text("Il coach sta scrivendo…", color = C.dim, fontSize = 13.sp) }
+                if (vm.sending) item(key = "typing") { TypingDots(C.dim, Modifier.animateItem().padding(start = 6.dp, top = 6.dp, bottom = 6.dp)) }
                 val shown = vm.chat.toList().asReversed()
                 itemsIndexed(shown, key = { i, _ -> shown.size - 1 - i }) { revIndex, msg ->
                     val msgIndex = shown.size - 1 - revIndex
                     val mine = msg.role == "user"
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().animateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (mine && vm.editingIndex == msgIndex) InlineEditor(
                             vm, editText, { editText = it }, laterCount = vm.chat.size - 1 - msgIndex,
                         ) else Row(
@@ -491,6 +491,7 @@ internal fun ActionCard(
 ) {
     val spec = CoachActions.specs[action.tag] ?: return
     var editing by remember { mutableStateOf(false) }
+    val wasSaved = remember { action.saved }
     val choices = remember { mutableStateMapOf<Int, String>() }
     val isRoutine = action.tag == "ROUTINE_HEVY" && ranker != null
     // Ogni esercizio parte con il nome vero di Hevy (o quello scelto da te): la routine non fallisce per un nome sbagliato.
@@ -536,12 +537,16 @@ internal fun ActionCard(
                 Text("Annullato", color = C.dim, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppliedCheck(C.recovery, animate = !wasSaved, modifier = Modifier.padding(end = 8.dp))
                     Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     androidx.compose.material3.TextButton(onClick = onUndo) { Text("Annulla", color = C.accent) }
                 }
             }
         } else if (action.saved) {
-            Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppliedCheck(C.recovery, animate = !wasSaved, modifier = Modifier.padding(end = 8.dp))
+                Text(spec.doneText, color = C.recovery, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
         } else {
             Button(
                 onClick = { send(action) },

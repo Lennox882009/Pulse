@@ -55,8 +55,8 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier) { Hero(m) { onOpenDetail(TrendMetric.RECOVERY) } }
-                Row(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.enterStagger(0)) { Hero(m) { onOpenDetail(TrendMetric.RECOVERY) } }
+                Row(Modifier.enterStagger(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val g = Scores.strainGoal(m.recovery)
                     ScoreCard(
                         "Sforzo", C.strain, m.strain.toFloat(), "%.1f".format(m.strain), " / 21",
@@ -71,14 +71,20 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         Modifier.weight(1f),
                     ) { onOpenDetail(TrendMetric.SLEEP) }
                 }
-                MonitorCard(vm, m, onOpenDetail)
-                if (vm.prefs.calendarEnabled) CalendarCard(vm)
-                MorningCard(vm)
-                FeedbackCard(vm)
-                RecoveryTipCard(vm)
-                if (vm.selectedDate == null) InsightsCard(vm)
-                if (vm.selectedDate == null) LoadCard(vm, compact = true)
-                Box(Modifier) {
+                Column(Modifier.enterStagger(2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MonitorCard(vm, m, onOpenDetail)
+                    if (vm.prefs.calendarEnabled) CalendarCard(vm)
+                    MorningCard(vm)
+                    FeedbackCard(vm)
+                    RecoveryTipCard(vm)
+                }
+                if (vm.selectedDate == null) {
+                    Column(Modifier.enterStagger(3), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        InsightsCard(vm)
+                        LoadCard(vm, compact = true)
+                    }
+                }
+                Box(Modifier.enterStagger(4)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader("Dati di oggi", "tocca per i dettagli")
                         DataList {

@@ -55,7 +55,7 @@ fun BodySection(vm: MainViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader("Acqua, caffeina e peso", "tocca per i dettagli")
         BodyCard(
-            "Acqua", "$water ml", " / ${vm.prefs.waterGoalMl} ml",
+            "Acqua", water.toFloat(), { "${it.toInt()} ml" }, " / ${vm.prefs.waterGoalMl} ml",
             water.toFloat() / vm.prefs.waterGoalMl.coerceAtLeast(1), C.accent, { sheet = "acqua" },
         ) {
             Button(
@@ -65,12 +65,12 @@ fun BodySection(vm: MainViewModel) {
             ) { Text("+250 ml", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
         }
         BodyCard(
-            "Caffeina", "$caffeine mg", " / ${vm.prefs.caffeineLimitMg} mg",
+            "Caffeina", caffeine.toFloat(), { "${it.toInt()} mg" }, " / ${vm.prefs.caffeineLimitMg} mg",
             caffeine.toFloat() / vm.prefs.caffeineLimitMg.coerceAtLeast(1),
             if (caffeine > vm.prefs.caffeineLimitMg) C.bad else C.strain, { sheet = "caffeina" },
         )
         BodyCard(
-            "Peso", weight?.let { "${kgText(it.kg)} kg" } ?: "--",
+            "Peso", weight?.kg?.toFloat(), { "${kgText(it.toDouble())} kg" },
             if (vm.prefs.weightGoalKg > 0f) " / obiettivo ${kgText(vm.prefs.weightGoalKg.toDouble())} kg" else "",
             null, C.recovery, { sheet = "peso" },
             caption = if (weight != null && weekAgo != null) {
@@ -89,7 +89,8 @@ fun BodySection(vm: MainViewModel) {
 @Composable
 private fun BodyCard(
     title: String,
-    value: String,
+    value: Float?,
+    format: (Float) -> String,
     suffix: String,
     fraction: Float?,
     color: Color,
@@ -108,7 +109,8 @@ private fun BodyCard(
             Column(Modifier.weight(1f)) {
                 Text(title, color = C.dim, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(value, color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    val shown = value?.let { rememberSpringValue(it, "body-num-$title") }
+                    Text(shown?.let(format) ?: "--", color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.popOn(value))
                     if (suffix.isNotEmpty()) Text(suffix, color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 3.dp))
                 }
             }

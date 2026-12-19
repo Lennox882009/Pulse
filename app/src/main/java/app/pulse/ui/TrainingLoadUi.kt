@@ -47,7 +47,8 @@ fun LoadCard(vm: MainViewModel, compact: Boolean = false, modifier: Modifier = M
             Text("Carico ultimi 7 giorni", color = C.dim, fontSize = 13.sp)
             Text("${l.current.sessions} sessioni · ${fmtMin(l.current.minutes)}", color = C.dim, fontSize = 13.sp)
         }
-        Text("%.0f".format(l.current.load), color = if (l.warning) C.warn else C.strain, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        val shownLoad = rememberSpringValue(l.current.load.toFloat(), "load-now")
+        Text("%.0f".format(shownLoad), color = if (l.warning) C.warn else C.strain, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text(ratioText(l), color = C.dim, fontSize = 12.sp)
         if (l.warning) {
             Text(

@@ -114,6 +114,7 @@ fun SectionHeader(title: String, hint: String? = null) {
 /** Selettore a pillole: l'indicatore con l'accento scivola da una voce all'altra. */
 @Composable
 fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val tick = rememberTick()
     val gap = 2.dp
     Box(modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(3.dp)) {
         BoxWithConstraints {
@@ -142,7 +143,7 @@ fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
                             .weight(1f)
                             .height(34.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .clickable { onSelect(i) },
+                            .clickable { if (i != selected) tick(); onSelect(i) },
                         contentAlignment = Alignment.Center,
                     ) { Text(label, color = fg, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                 }
