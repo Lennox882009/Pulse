@@ -104,11 +104,11 @@ fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () 
                 val dupes = vm.duplicateCandidates()
                 items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
                 itemsIndexed(recent, key = { _, w -> w.id }) { _, w ->
-                    WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w }
+                    Box(Modifier.animateItem()) { WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w } }
                 }
                 if (older.isNotEmpty()) {
                     item { Text("Più vecchi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
-                    items(older.take(olderShown), key = { it.id }) { w -> WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w } }
+                    items(older.take(olderShown), key = { it.id }) { w -> Box(Modifier.animateItem()) { WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w } } }
                     if (older.size > olderShown) item {
                         androidx.compose.material3.TextButton(onClick = { olderShown += 20 }) {
                             Text("Mostra altri (${older.size - olderShown})", color = C.accent, fontSize = 13.sp)

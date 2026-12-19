@@ -89,7 +89,8 @@ private fun MonitorTileView(s: MonitorState, modifier: Modifier, onClick: () -> 
             Text(s.tile.label, color = C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (s.value != null) {
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-                    Text(s.tile.format(s.value), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    val shown = rememberSpringValue(s.value.toFloat(), "mon-${s.tile.name}")
+                    Text(s.tile.format(shown.toDouble()), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     if (s.tile.unit.isNotEmpty()) Text(" " + s.tile.unit, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
                 }
             }

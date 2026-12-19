@@ -50,8 +50,8 @@ fun CardioCards(vm: MainViewModel, workouts: List<WorkoutItem>) {
     val extras = vm.cardioExtras
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TrendCard("Durata attività", durationText(dur.total), dur, ::durationText, Modifier.weight(1f))
-            TrendCard("Energia attiva", "%.0f kcal".format(en.total), en, { "%.0f kcal".format(it) }, Modifier.weight(1f))
+            TrendCard("Durata attività", dur, ::durationText, Modifier.weight(1f))
+            TrendCard("Energia attiva", en, { "%.0f kcal".format(it) }, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val vo2 = extras?.vo2
@@ -75,10 +75,11 @@ fun CardioCards(vm: MainViewModel, workouts: List<WorkoutItem>) {
 }
 
 @Composable
-private fun TrendCard(title: String, value: String, c: CardioStats.Cumulative, fmt: (Double) -> String, modifier: Modifier) {
+private fun TrendCard(title: String, c: CardioStats.Cumulative, fmt: (Double) -> String, modifier: Modifier) {
     Column(modifier.glass(RoundedCornerShape(20.dp)).padding(14.dp)) {
         Text(title, color = C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        val shownTotal = rememberSpringValue(c.total.toFloat(), "cardio-$title")
+        Text(fmt(shownTotal.toDouble()), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
         Text("questo mese · mese scorso ${fmt(c.prevAtSameDay)}", color = C.dim, fontSize = 11.sp, lineHeight = 14.sp)
         Spacer(Modifier.height(8.dp))
         val top = maxOf(c.previous.maxOrNull() ?: 0.0, c.total, 1.0)
