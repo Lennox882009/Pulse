@@ -52,21 +52,15 @@ private fun Centered(modifier: GlanceModifier, content: @Composable () -> Unit) 
     Box(modifier = modifier, contentAlignment = Alignment.Center) { content() }
 }
 
-/** Altezza riservata alla nota "dati non sincronizzati" sotto i cerchi (zero se i dati di oggi ci sono). */
-private fun syncNoteH(snap: WidgetSnapshot, s: Float): Float = if (snap.hasHealth) 0f else s * 20f
-
 /** I tre cerchi Recupero, Sforzo e Sonno: grandi quanto lo spazio permette, con una riga di dettaglio quando il widget è grande. */
 @Composable
 private fun CirclesRow(snap: WidgetSnapshot, ringDp: Float, s: Float, detail: Boolean) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-            Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) else null)
-            Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
-            Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null)
-            Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
-            Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } else null)
-        }
-        if (!snap.hasHealth) WText("Apri Pulse per sincronizzare i dati di oggi", s.sp(11), WC.dim)
+    Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+        Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) else null)
+        Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
+        Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null)
+        Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
+        Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } else null)
     }
 }
 
@@ -188,7 +182,7 @@ class OverviewWidget : GlanceAppWidget() {
                 val avail = m.innerH - m.buttonsH
                 val detail = m.h >= 420f
                 val slot = avail / 3f
-                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail) + syncNoteH(snap, m.s), 4f * m.s, m.innerW * 0.26f, max = 160f)
+                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail), 4f * m.s, m.innerW * 0.26f, max = 160f)
                 val foodRing = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.30f, max = 150f)
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
                     Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail) }
@@ -222,7 +216,7 @@ class GiantWidget : GlanceAppWidget() {
                 val avail = m.innerH - m.buttonsH
                 val detail = m.h >= 480f
                 val slot = avail / 4f
-                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail) + syncNoteH(snap, m.s), 4f * m.s, m.innerW * 0.26f)
+                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail), 4f * m.s, m.innerW * 0.26f)
                 val foodRing = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.30f, max = 150f)
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
                     Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail) }
