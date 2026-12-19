@@ -52,15 +52,21 @@ private fun Centered(modifier: GlanceModifier, content: @Composable () -> Unit) 
     Box(modifier = modifier, contentAlignment = Alignment.Center) { content() }
 }
 
+/** Altezza riservata alla nota "dati non sincronizzati" sotto i cerchi (zero se i dati di oggi ci sono). */
+private fun syncNoteH(snap: WidgetSnapshot, s: Float): Float = if (snap.hasHealth) 0f else s * 20f
+
 /** I tre cerchi Recupero, Sforzo e Sonno: grandi quanto lo spazio permette, con una riga di dettaglio quando il widget è grande. */
 @Composable
 private fun CirclesRow(snap: WidgetSnapshot, ringDp: Float, s: Float, detail: Boolean) {
-    Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) else null)
-        Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
-        Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null)
-        Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
-        Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } else null)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+            Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) else null)
+            Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
+            Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null)
+            Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
+            Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } else null)
+        }
+        if (!snap.hasHealth) WText("Apri Pulse per sincronizzare i dati di oggi", s.sp(11), WC.dim)
     }
 }
 
@@ -154,7 +160,7 @@ class FoodWidget : GlanceAppWidget() {
             val m = Metrics(size.width.value, size.height.value, 300f, 150f)
             Shell(m.s) {
                 val panelH = m.innerH - m.buttonsH
-                val ring = minOf(m.innerW * 0.36f, panelH * 0.78f).coerceIn(56f, 190f)
+                val ring = WidgetMath.ringFit(panelH, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.36f, max = 190f)
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
                     Centered(GlanceModifier.fillMaxSize()) { FoodPanel(snap, ring, m.s, withMacros = m.w >= 220f, detail = m.h >= 190f) }
                 }
@@ -180,11 +186,13 @@ class OverviewWidget : GlanceAppWidget() {
             val m = Metrics(size.width.value, size.height.value, 300f, 330f)
             Shell(m.s) {
                 val avail = m.innerH - m.buttonsH
-                val ring = minOf(m.innerW * 0.26f, avail * 0.27f).coerceIn(48f, 160f)
-                val foodRing = minOf(m.innerW * 0.30f, avail * 0.27f).coerceIn(48f, 150f)
+                val detail = m.h >= 420f
+                val slot = avail / 3f
+                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail) + syncNoteH(snap, m.s), 4f * m.s, m.innerW * 0.26f, max = 160f)
+                val foodRing = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.30f, max = 150f)
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail = m.h >= 420f) }
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = m.h >= 420f) }
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail) }
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = detail) }
                     Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                         WorkoutsBlock(snap, WidgetMath.rowsThatFit(avail * 0.25f - 24f * m.s, 24f * m.s).coerceAtMost(5), m.s)
                     }
@@ -212,11 +220,13 @@ class GiantWidget : GlanceAppWidget() {
             val m = Metrics(size.width.value, size.height.value, 300f, 560f)
             Shell(m.s) {
                 val avail = m.innerH - m.buttonsH
-                val ring = minOf(m.innerW * 0.26f, avail * 0.19f).coerceIn(48f, 170f)
-                val foodRing = minOf(m.innerW * 0.30f, avail * 0.19f).coerceIn(48f, 150f)
+                val detail = m.h >= 480f
+                val slot = avail / 4f
+                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail) + syncNoteH(snap, m.s), 4f * m.s, m.innerW * 0.26f)
+                val foodRing = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.30f, max = 150f)
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail = m.h >= 480f) }
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = m.h >= 480f) }
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail) }
+                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = detail) }
                     Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                         WorkoutsBlock(snap, WidgetMath.rowsThatFit(avail * 0.18f - 24f * m.s, 24f * m.s).coerceAtMost(5), m.s)
                     }

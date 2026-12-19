@@ -89,6 +89,13 @@ object WidgetMath {
     fun scale(widthDp: Float, heightDp: Float, baseW: Float, baseH: Float, min: Float = 1f, max: Float = 2.4f): Float =
         minOf(widthDp / baseW, heightDp / baseH).coerceIn(min, max)
 
+    /** Altezza di etichetta e dettaglio sotto un cerchio, con un po' di margine: serve a non tagliare mai i testi. */
+    fun ringTextHeight(s: Float, withSub: Boolean): Float = s * (2f + 12f * 1.5f + (if (withSub) 11f * 1.5f else 0f))
+
+    /** Diametro del cerchio che, con i testi sotto ([textDp]) e il resto ([extraDp]), sta nello spazio [slotDp] e nella larghezza [widthLimitDp]. */
+    fun ringFit(slotDp: Float, textDp: Float, extraDp: Float, widthLimitDp: Float, min: Float = 36f, max: Float = 170f): Float =
+        minOf(widthLimitDp, slotDp - textDp - extraDp).coerceIn(min, max)
+
     /** Sforzo e recupero con una cifra decimale, come nell'app; "--" se manca il dato. */
     fun strainText(v: Double?): String = if (v == null || v <= 0.0) "--" else "%.1f".format(Locale.ITALIAN, v)
 }

@@ -75,4 +75,22 @@ class WidgetMathTest {
         assertEquals("Basso", WidgetMath.recoveryWord(20))
         assertEquals(null, WidgetMath.recoveryWord(null))
     }
+
+    @Test fun ringFitLeavesRoomForTexts() {
+        val text = WidgetMath.ringTextHeight(1f, true)
+        val d = WidgetMath.ringFit(slotDp = 120f, textDp = text, extraDp = 24f, widthLimitDp = 200f)
+        assertEquals(true, d + text + 24f <= 120f)
+        assertEquals(120f - text - 24f, d, 0.01f)
+    }
+
+    @Test fun ringFitNeverExceedsWidthOrMax() {
+        assertEquals(60f, WidgetMath.ringFit(500f, 30f, 0f, 60f), 0.01f)
+        assertEquals(170f, WidgetMath.ringFit(900f, 30f, 0f, 900f), 0.01f)
+        assertEquals(36f, WidgetMath.ringFit(20f, 40f, 0f, 100f), 0.01f)
+    }
+
+    @Test fun ringTextHeightGrowsWithDetail() {
+        assertEquals(true, WidgetMath.ringTextHeight(1f, true) > WidgetMath.ringTextHeight(1f, false))
+        assertEquals(true, WidgetMath.ringTextHeight(2f, false) > WidgetMath.ringTextHeight(1f, false))
+    }
 }
