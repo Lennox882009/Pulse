@@ -2487,16 +2487,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var editingIndex by mutableStateOf<Int?>(null)
         private set
 
-    /** Comincia a modificare l'ultima domanda: la chat resta com'è e il testo va nella casella. */
-    fun startEdit(): String? {
+    /**
+     * Comincia a modificare un tuo messaggio (di qualsiasi punto della chat): la chat resta com'è finché non si conferma,
+     * il testo torna a chi chiama e le foto del messaggio passano fra quelle da inviare.
+     */
+    fun startEditAt(index: Int): String? {
         if (sending) return null
-        val i = chat.indexOfLast { it.role == "user" }
-        if (i < 0) return null
-        editingIndex = i
-        val m = chat[i]
+        val m = chat.getOrNull(index)?.takeIf { it.role == "user" } ?: return null
+        editingIndex = index
         pending.clear()
         if (m.images.isNotEmpty() && m.images.size == m.thumbs.size) m.images.indices.forEach { pending.add(Attachment(m.images[it], m.thumbs[it])) }
         return m.text
+    }
+
+    /** Rifà la risposta al posto [index]; i messaggi che la seguono vengono tolti. */
+    fun regenerateAt(index: Int, tier: Int? = null) {
+        if (sending) return
+        if (chat.getOrNull(index)?.role != "model") return
+        truncateFrom(index + 1)
+        regenerate(tier)
     }
 
     fun cancelEdit() {
