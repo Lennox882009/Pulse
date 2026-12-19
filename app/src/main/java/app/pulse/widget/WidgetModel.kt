@@ -104,7 +104,13 @@ object WidgetData {
     const val EVENT_DAYS = 7
     const val MAX_EVENTS = 8
 
+    /** Solo per i test sul dispositivo: dati fissi al posto di quelli reali, per fotografare i widget. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile
+    var testSnapshot: WidgetSnapshot? = null
+
     suspend fun load(context: Context, now: LocalDateTime = LocalDateTime.now()): WidgetSnapshot {
+        testSnapshot?.let { return it }
         val prefs = Prefs(context)
         val today = now.toLocalDate()
         val zone = ZoneId.systemDefault()
