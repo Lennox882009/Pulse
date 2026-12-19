@@ -93,9 +93,9 @@ class WidgetScreenshotTest {
     @Test
     fun allWidgets() {
         val cases = listOf(
-            Triple("giant", { GiantWidget() }, listOf(180 to 300, 250 to 420, 300 to 560, 360 to 640)),
+            Triple("giant", { GiantWidget() }, listOf(180 to 260, 250 to 420, 300 to 560, 360 to 640)),
             Triple("overview", { OverviewWidget() }, listOf(180 to 200, 250 to 260, 300 to 330, 360 to 420)),
-            Triple("food", { FoodWidget() }, listOf(150 to 110, 220 to 130, 300 to 150, 360 to 200)),
+            Triple("food", { FoodWidget() }, listOf(150 to 130, 220 to 130, 300 to 150, 360 to 200)),
             Triple("calendar", { CalendarWidget() }, listOf(180 to 120, 300 to 150, 300 to 300)),
         )
         for ((snapName, snap) in listOf("dati" to full, "vuoto" to empty)) {

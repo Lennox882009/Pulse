@@ -112,7 +112,7 @@ fun WText(text: String, size: Int = 13, color: Color = WC.text, bold: Boolean = 
 fun LiveButton(context: Context, s: Float = 1f, modifier: GlanceModifier = GlanceModifier) {
     Box(
         modifier = modifier.height(s.dp(40)).cornerRadius(s.dp(20)).background(cp(WC.live))
-            .padding(horizontal = s.dp(16)).clickable(WidgetActions.live(context)),
+            .padding(horizontal = s.dp(8)).clickable(WidgetActions.live(context)),
         contentAlignment = Alignment.Center,
     ) { WText("Live", s.sp(14), WC.onLive, bold = true) }
 }
@@ -121,22 +121,22 @@ fun LiveButton(context: Context, s: Float = 1f, modifier: GlanceModifier = Glanc
 fun DishButton(context: Context, s: Float = 1f, short: Boolean = false, modifier: GlanceModifier = GlanceModifier) {
     Box(
         modifier = modifier.height(s.dp(40)).cornerRadius(s.dp(20)).background(cp(WC.track))
-            .padding(horizontal = s.dp(16)).clickable(WidgetActions.dish(context)),
+            .padding(horizontal = s.dp(8)).clickable(WidgetActions.dish(context)),
         contentAlignment = Alignment.Center,
     ) { WText(if (short) "Foto" else "Foto piatto", s.sp(14), WC.text, bold = true) }
 }
 
 /** Cerchio con il valore dentro, [label] sotto e, se c'è spazio, una riga di dettaglio ([sub]). */
 @Composable
-fun Ring(fraction: Float, color: Color, value: String, label: String, ringDp: Float, s: Float, sub: String? = null) {
+fun Ring(fraction: Float, color: Color, value: String, label: String, ringDp: Float, s: Float, sub: String? = null, showLabel: Boolean = true) {
     val px = (ringDp * 3f).toInt().coerceIn(120, 420)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center, modifier = GlanceModifier.size(ringDp.dp)) {
             Image(ImageProvider(ringBitmap(fraction, color, px)), contentDescription = "$label $value", modifier = GlanceModifier.size(ringDp.dp))
             WText(value, (ringDp * 0.26f).toInt().coerceAtLeast(15), WC.text, bold = true)
         }
-        WText(label, s.sp(12), WC.text, bold = true, modifier = GlanceModifier.padding(top = s.dp(2)))
-        if (sub != null) WText(sub, s.sp(11), WC.dim)
+        if (showLabel) WText(label, s.sp(12), WC.text, bold = true, modifier = GlanceModifier.padding(top = s.dp(2)))
+        if (showLabel && sub != null) WText(sub, s.sp(11), WC.dim)
     }
 }
 

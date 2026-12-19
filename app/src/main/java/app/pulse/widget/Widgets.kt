@@ -52,66 +52,91 @@ private fun Centered(modifier: GlanceModifier, content: @Composable () -> Unit) 
     Box(modifier = modifier, contentAlignment = Alignment.Center) { content() }
 }
 
-/** I tre cerchi Recupero, Sforzo e Sonno: grandi quanto lo spazio permette, con una riga di dettaglio quando il widget è grande. */
+/** I tre cerchi Recupero, Sforzo e Sonno: dimensione e testi scelti da [plan] in base allo spazio. */
 @Composable
-private fun CirclesRow(snap: WidgetSnapshot, ringDp: Float, s: Float, detail: Boolean) {
-    Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) else null)
+private fun CirclesRow(snap: WidgetSnapshot, plan: WidgetMath.RingPlan, s: Float) {
+    val ringDp = plan.dp
+    val labels = plan.level >= 1
+    val detail = plan.level >= 2
+    Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Top) {
+        Ring((snap.recovery ?: 0) / 100f, WC.recovery(snap.recovery), snap.recovery?.let { "$it%" } ?: "--", "Recupero", ringDp, s, if (detail) WidgetMath.recoveryWord(snap.recovery) ?: " " else null, labels)
         Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
-        Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null)
+        Ring(((snap.strain ?: 0.0) / 21.0).toFloat(), WC.strain, WidgetMath.strainText(snap.strain), "Sforzo", ringDp, s, if (detail) "su 21" else null, labels)
         Spacer(GlanceModifier.width((ringDp * 0.12f).dp))
-        Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } else null)
+        Ring((snap.sleep ?: 0) / 100f, WC.sleep, snap.sleep?.toString() ?: "--", "Sonno", ringDp, s, if (detail) snap.sleepMinutes?.let { WidgetMath.durationText(it) } ?: " " else null, labels)
     }
 }
 
-/** Cibo: cerchio delle calorie a sinistra, i tre macro a destra con barre corte (la colonna è mezza larghezza). */
+/** Blocco dei cerchi alto [h]: il cerchio e i testi si adattano all'altezza e alla larghezza disponibili. */
 @Composable
-private fun FoodPanel(snap: WidgetSnapshot, ringDp: Float, s: Float, withMacros: Boolean, detail: Boolean) {
+private fun CirclesBlock(snap: WidgetSnapshot, h: Float, m: Metrics) {
+    val plan = WidgetMath.ringPlan(h, 4f * m.s, m.s, m.innerW * 0.26f, labelsFit = m.innerW >= 190f)
+    CirclesRow(snap, plan, m.s)
+}
+
+/** Cibo: cerchio delle calorie a sinistra, a destra tanti macro quanti ne stanno ([macros], da 0 a 3). */
+@Composable
+private fun FoodPanel(snap: WidgetSnapshot, plan: WidgetMath.RingPlan, s: Float, macros: Int) {
     val f = snap.food
     Row(
         modifier = GlanceModifier.fillMaxWidth().background(ColorProvider(WC.panel)).cornerRadius(s.dp(16)).padding(s.dp(10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Ring(
-            f.kcalFraction, WC.food, f.kcal.toString(), "Calorie", ringDp, s,
-            if (detail) (if (f.kcalGoal > f.kcal) "restano ${f.kcalGoal - f.kcal}" else "obiettivo raggiunto") else "di ${f.kcalGoal}",
+            f.kcalFraction, WC.food, f.kcal.toString(), "Calorie", plan.dp, s,
+            if (plan.level >= 2) (if (f.kcalGoal > f.kcal) "restano ${f.kcalGoal - f.kcal}" else "obiettivo raggiunto") else null,
+            plan.level >= 1,
         )
-        if (withMacros) {
+        if (macros > 0) {
             Spacer(GlanceModifier.width(s.dp(14)))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 MacroBar("Proteine", f.protein, f.proteinGoal, WC.protein, s)
-                Spacer(GlanceModifier.height(s.dp(8)))
-                MacroBar("Carboidrati", f.carbs, f.carbsGoal, WC.carbs, s)
-                Spacer(GlanceModifier.height(s.dp(8)))
-                MacroBar("Grassi", f.fat, f.fatGoal, WC.fat, s)
+                if (macros >= 2) {
+                    Spacer(GlanceModifier.height(s.dp(8)))
+                    MacroBar("Carboidrati", f.carbs, f.carbsGoal, WC.carbs, s)
+                }
+                if (macros >= 3) {
+                    Spacer(GlanceModifier.height(s.dp(8)))
+                    MacroBar("Grassi", f.fat, f.fatGoal, WC.fat, s)
+                }
             }
         }
     }
 }
 
+/** Blocco del cibo alto [h]: cerchio, testi e barre dei macro scelti in base allo spazio. */
 @Composable
-private fun WorkoutsBlock(snap: WidgetSnapshot, max: Int, s: Float) {
-    WText("Allenamenti di oggi", s.sp(14), WC.text, bold = true)
-    if (snap.workouts.isEmpty()) WText("Nessun allenamento ancora", s.sp(13), WC.dim)
-    snap.workouts.take(max).forEach { WorkoutRow(it, s) }
-    if (snap.workouts.size > max) WText("e altri ${snap.workouts.size - max}", s.sp(12), WC.dim)
+private fun FoodBlock(snap: WidgetSnapshot, h: Float, m: Metrics) {
+    val plan = WidgetMath.ringPlan(h, 24f * m.s, m.s, m.innerW * 0.30f, max = 150f)
+    val macros = if (m.w >= 230f) WidgetMath.macroRows(h - 20f * m.s, m.s) else 0
+    FoodPanel(snap, plan, m.s, macros)
 }
 
 @Composable
-private fun EventsBlock(snap: WidgetSnapshot, max: Int, s: Float) {
+private fun WorkoutsBlock(snap: WidgetSnapshot, h: Float, s: Float) {
+    val rows = WidgetMath.listRows(h - 24f * s, 24f * s, 18f * s, snap.workouts.size).coerceAtMost(5)
+    WText("Allenamenti di oggi", s.sp(14), WC.text, bold = true)
+    if (snap.workouts.isEmpty()) WText("Nessun allenamento ancora", s.sp(13), WC.dim)
+    snap.workouts.take(rows).forEach { WorkoutRow(it, s) }
+    if (snap.workouts.size > rows) WText(WidgetMath.moreText(snap.workouts.size - rows), s.sp(12), WC.dim)
+}
+
+@Composable
+private fun EventsBlock(snap: WidgetSnapshot, h: Float, s: Float) {
+    val rows = WidgetMath.rowsThatFit(h - 24f * s, 46f * s).coerceAtMost(WidgetData.MAX_EVENTS)
     WText("Prossimi impegni", s.sp(14), WC.text, bold = true)
     if (snap.events.isEmpty()) CalendarEmpty(snap.calendarState, s)
-    snap.events.take(max).forEach { EventRow(it, s) }
+    snap.events.take(rows).forEach { EventRow(it, s) }
 }
 
 /** Tasti in fondo, larghi quanto il widget. */
 @Composable
-private fun Buttons(context: Context, s: Float, photo: Boolean) {
+private fun Buttons(context: Context, s: Float, photo: Boolean, short: Boolean = false) {
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
         LiveButton(context, s, GlanceModifier.defaultWeight())
         if (photo) {
             Spacer(GlanceModifier.width(s.dp(10)))
-            DishButton(context, s, modifier = GlanceModifier.defaultWeight())
+            DishButton(context, s, short, GlanceModifier.defaultWeight())
         }
     }
 }
@@ -154,12 +179,11 @@ class FoodWidget : GlanceAppWidget() {
             val m = Metrics(size.width.value, size.height.value, 300f, 150f)
             Shell(m.s) {
                 val panelH = m.innerH - m.buttonsH
-                val ring = WidgetMath.ringFit(panelH, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.36f, max = 190f)
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
-                    Centered(GlanceModifier.fillMaxSize()) { FoodPanel(snap, ring, m.s, withMacros = m.w >= 220f, detail = m.h >= 190f) }
+                    Centered(GlanceModifier.fillMaxSize()) { FoodBlock(snap, panelH, m) }
                 }
                 Spacer(GlanceModifier.height(m.s.dp(8)))
-                Buttons(context, m.s, photo = true)
+                Buttons(context, m.s, photo = true, short = m.innerW < 240f)
             }
         }
     }
@@ -179,20 +203,16 @@ class OverviewWidget : GlanceAppWidget() {
             val size = LocalSize.current
             val m = Metrics(size.width.value, size.height.value, 300f, 330f)
             Shell(m.s) {
-                val avail = m.innerH - m.buttonsH
-                val detail = m.h >= 420f
-                val slot = avail / 3f
-                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail), 4f * m.s, m.innerW * 0.26f, max = 160f)
-                val foodRing = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.30f, max = 150f)
+                val h = WidgetMath.allocate(m.innerH - m.buttonsH, listOf(48f, 64f, 50f).map { it * m.s }, listOf(125f, 145f, 105f).map { it * m.s })
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail) }
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = detail) }
-                    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                        WorkoutsBlock(snap, WidgetMath.rowsThatFit(avail * 0.25f - 24f * m.s, 24f * m.s).coerceAtMost(5), m.s)
+                    if (h[0] > 0f) Centered(GlanceModifier.fillMaxWidth().height(h[0].dp)) { CirclesBlock(snap, h[0], m) }
+                    if (h[1] > 0f) Centered(GlanceModifier.fillMaxWidth().height(h[1].dp)) { FoodBlock(snap, h[1], m) }
+                    if (h[2] > 0f) Box(modifier = GlanceModifier.fillMaxWidth().height(h[2].dp), contentAlignment = Alignment.CenterStart) {
+                        Column { WorkoutsBlock(snap, h[2], m.s) }
                     }
                 }
                 Spacer(GlanceModifier.height(m.s.dp(8)))
-                Buttons(context, m.s, photo = true)
+                Buttons(context, m.s, photo = true, short = m.innerW < 240f)
             }
         }
     }
@@ -213,23 +233,19 @@ class GiantWidget : GlanceAppWidget() {
             val size = LocalSize.current
             val m = Metrics(size.width.value, size.height.value, 300f, 560f)
             Shell(m.s) {
-                val avail = m.innerH - m.buttonsH
-                val detail = m.h >= 480f
-                val slot = avail / 4f
-                val ring = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, detail), 4f * m.s, m.innerW * 0.26f)
-                val foodRing = WidgetMath.ringFit(slot, WidgetMath.ringTextHeight(m.s, true), 24f * m.s, m.innerW * 0.30f, max = 150f)
+                val h = WidgetMath.allocate(m.innerH - m.buttonsH, listOf(48f, 64f, 50f, 72f).map { it * m.s }, listOf(125f, 145f, 105f, 165f).map { it * m.s })
                 Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context))) {
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { CirclesRow(snap, ring, m.s, detail) }
-                    Centered(GlanceModifier.fillMaxWidth().defaultWeight()) { FoodPanel(snap, foodRing, m.s, withMacros = m.w >= 230f, detail = detail) }
-                    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                        WorkoutsBlock(snap, WidgetMath.rowsThatFit(avail * 0.18f - 24f * m.s, 24f * m.s).coerceAtMost(5), m.s)
+                    if (h[0] > 0f) Centered(GlanceModifier.fillMaxWidth().height(h[0].dp)) { CirclesBlock(snap, h[0], m) }
+                    if (h[1] > 0f) Centered(GlanceModifier.fillMaxWidth().height(h[1].dp)) { FoodBlock(snap, h[1], m) }
+                    if (h[2] > 0f) Box(modifier = GlanceModifier.fillMaxWidth().height(h[2].dp), contentAlignment = Alignment.CenterStart) {
+                        Column { WorkoutsBlock(snap, h[2], m.s) }
                     }
-                    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                        EventsBlock(snap, WidgetMath.rowsThatFit(avail * 0.27f - 24f * m.s, 46f * m.s).coerceAtMost(WidgetData.MAX_EVENTS), m.s)
+                    if (h[3] > 0f) Box(modifier = GlanceModifier.fillMaxWidth().height(h[3].dp), contentAlignment = Alignment.CenterStart) {
+                        Column { EventsBlock(snap, h[3], m.s) }
                     }
                 }
                 Spacer(GlanceModifier.height(m.s.dp(8)))
-                Buttons(context, m.s, photo = true)
+                Buttons(context, m.s, photo = true, short = m.innerW < 240f)
             }
         }
     }
