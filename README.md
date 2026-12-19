@@ -5,22 +5,22 @@ Pulse è un'app Android personale per consultare dati di recupero, sonno, attivi
 ## Funzioni attuali
 
 - **Oggi**: recupero (0–100), sforzo (0–21), sonno (0–100), HRV, frequenza cardiaca a riposo, passi e calorie attive.
-- **Sonno**: fasi disponibili, efficienza e andamento degli ultimi 7 giorni.
+- **Salute**: sonno (fasi disponibili, efficienza e andamento degli ultimi 7 giorni), malanni e sessioni di recupero.
 - **Sport**: sessioni degli ultimi 30 giorni con frequenza cardiaca e stima dello sforzo.
 - **Cibo**: diario locale di calorie e macronutrienti, salvato in Room.
 - **Modalità demo**: dati di esempio esplicitamente etichettati, per provare le schermate senza permessi Health Connect.
-- **Calendario facoltativo**: fino a 10 eventi delle successive 24 ore, in sola lettura e solo dopo averlo attivato e concesso il permesso Android.
+- **Calendario facoltativo**: fino a 10 eventi delle successive 24 ore, solo dopo averlo attivato e concesso il permesso Android (può anche creare eventi su richiesta).
 - **Coach**: chat facoltativa con Google Gemini. Messaggi e contesto di salute/alimentazione inviati al Coach vengono trasmessi a Google.
 
-Pulse legge i dati da Health Connect. Con Fitbit, i dati già sincronizzati in Health Connect possono essere concessi a Pulse tramite i relativi permessi; disponibilità e frequenza dipendono dalle app e dal dispositivo.
+Pulse legge i dati da Health Connect (e può scrivere allenamenti, peso, idratazione e nutrizione se autorizzato). Con Fitbit, i dati già sincronizzati in Health Connect possono essere concessi a Pulse tramite i relativi permessi; disponibilità e frequenza dipendono dalle app e dal dispositivo.
 
-I dati di salute e il calendario vengono letti sul dispositivo. Il calendario è disattivato per impostazione predefinita e Pulse non modifica né invia gli eventi. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini viene cifrata con Android Keystore e non viene inclusa nei backup Android.
+I dati di salute e il calendario vengono letti sul dispositivo. Il calendario è disattivato per impostazione predefinita e Pulse non invia gli eventi all'esterno; può creare nuovi eventi solo su tua azione esplicita. La chat Gemini è opzionale: non inviare informazioni che non vuoi condividere con Google. La chiave Gemini viene cifrata con Android Keystore e non viene inclusa nei backup Android.
 
 ## Installazione
 
 Scarica l'APK firmato dalla [pagina Releases](https://github.com/Lennox882009/Pulse/releases). Consenti l'installazione da questa fonte quando Android lo chiede, poi apri Pulse e concedi i permessi Health Connect desiderati.
 
-Gli APK di debug sono disponibili come artifact delle esecuzioni GitHub Actions; non sono adatti a sostituire un'installazione firmata con la release.
+Gli APK di debug possono essere generati come artifact avviando manualmente il workflow di GitHub Actions; non sono adatti a sostituire un'installazione firmata con la release.
 
 ## Sviluppo
 

@@ -25,7 +25,7 @@ Stato al 17 dicembre 2026. Il repository è privato. Lo scopo è renderlo pubbli
 ## Dopo la pubblicazione
 
 - Le esecuzioni di Actions su repository pubblico non consumano i minuti inclusi.
-- Con i minuti liberi, una PR separata sistema i testi dentro l'app: «Serve una chiave Gemini (gratuita)» nel Coach e la frase dell'onboarding, che oggi non dicono che la chiave gratuita permette a Google di usare i dati.
+- I testi dentro l'app (`CoachScreen.kt` e `OnboardingScreen.kt`) sono già stati aggiornati con l'avviso sull'uso dei dati con chiave Gemini gratuita e sull'obbligo del piano a pagamento nello Spazio economico europeo.
 
 ## Cosa resta pubblico e non si può togliere
 
