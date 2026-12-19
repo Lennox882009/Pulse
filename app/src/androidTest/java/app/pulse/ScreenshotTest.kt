@@ -13,6 +13,9 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
@@ -92,6 +95,8 @@ class ScreenshotTest {
         for ((i, t) in listOf("Sonno", "Sport", "Cibo", "Coach").withIndex()) {
             step("1${i}_tab_$t") { clickDesc(t); settle() }
         }
+        step("14b_swipe_destra") { rule.onRoot().performTouchInput { swipeRight() }; settle() }
+        step("14c_swipe_sinistra") { rule.onRoot().performTouchInput { swipeLeft() }; settle() }
         step("15_cibo_cerca") { clickDesc("Cibo"); click("Cerca o scansiona"); settle() }
         step("16_cibo_chiudi") { click("Chiudi"); settle() }
         step("20_oggi") { clickDesc("Oggi"); settle() }

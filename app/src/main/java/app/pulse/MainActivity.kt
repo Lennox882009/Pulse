@@ -40,6 +40,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -179,6 +180,15 @@ fun PulseApp(
     settingsPageState: MutableState<String?>,
 ) {
     var tab by tabState
+    // Le cinque schermate sono pagine di un pager: lo swipe le cambia e l'indicatore della barra segue il dito.
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = tab.coerceIn(0, tabs.size - 1)) { tabs.size }
+    androidx.compose.runtime.LaunchedEffect(tab) {
+        val target = tab.coerceIn(0, tabs.size - 1)
+        if (pagerState.currentPage != target || pagerState.targetPage != target) pagerState.animateScrollToPage(target)
+    }
+    androidx.compose.runtime.LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.drop(1).collect { if (it != tabState.intValue) tabState.intValue = it }
+    }
     var showSettings by settingsState
     var detailName by detailState
     var showCalendar by rememberSaveable { mutableStateOf(false) }
@@ -334,6 +344,7 @@ fun PulseApp(
                 titles = tabs.map { it.title },
                 icons = tabs.map { it.icon },
                 selected = if (showSettings) -1 else tab,
+                position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                 onSelect = {
                     tab = it
                     showCalendar = false
@@ -407,7 +418,7 @@ fun PulseApp(
                             MetricDetailScreen(d, vm, onBack = { detailName = null })
                         }
                     } else {
-                        MainTabs(vm, tab, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
+                        MainTabs(vm, pagerState, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
                     }
                 }
             }
@@ -426,27 +437,26 @@ fun PulseApp(
 @Composable
 private fun MainTabs(
     vm: MainViewModel,
-    tab: Int,
+    pagerState: androidx.compose.foundation.pager.PagerState,
     requestPermissions: () -> Unit,
     requestWritePermissions: () -> Unit,
     onOpenCoachSettings: () -> Unit,
     onOpenDetail: (TrendMetric) -> Unit,
 ) {
-    androidx.compose.animation.AnimatedContent(
-        targetState = tab,
-        transitionSpec = {
-            val dir = if (targetState > initialState) 1 else -1
-            (androidx.compose.animation.slideInHorizontally(softSpring()) { it / 3 * dir } + androidx.compose.animation.fadeIn(softSpring()))
-                .togetherWith(androidx.compose.animation.slideOutHorizontally(softSpring()) { -it / 3 * dir } + androidx.compose.animation.fadeOut(softSpring()))
-        },
-        label = "tabs",
+    androidx.compose.foundation.pager.HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+        beyondViewportPageCount = 0,
+        key = { it },
     ) { t ->
-        when (t) {
-            0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
-            1 -> app.pulse.ui.HealthScreen(vm, requestPermissions, onOpenDetail)
-            2 -> WorkoutsScreen(vm, requestPermissions, requestWritePermissions)
-            3 -> NutritionScreen(vm)
-            else -> CoachScreen(vm, onOpenCoachSettings)
+        Box(Modifier.fillMaxSize()) {
+            when (t) {
+                0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
+                1 -> app.pulse.ui.HealthScreen(vm, requestPermissions, onOpenDetail)
+                2 -> WorkoutsScreen(vm, requestPermissions, requestWritePermissions)
+                3 -> NutritionScreen(vm)
+                else -> CoachScreen(vm, onOpenCoachSettings)
+            }
         }
     }
 }

@@ -2,6 +2,15 @@ package app.pulse.ui
 
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,26 +111,42 @@ fun SectionHeader(title: String, hint: String? = null) {
     }
 }
 
-/** Selettore a pillole: quella scelta si colora con l'accento. */
+/** Selettore a pillole: l'indicatore con l'accento scivola da una voce all'altra. */
 @Composable
 fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            val bg by animateColorAsState(if (on) C.accent else Color.Transparent, label = "pill")
-            val fg by animateColorAsState(if (on) C.onAccent else C.dim, label = "pillText")
+    val gap = 2.dp
+    Box(modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(3.dp)) {
+        BoxWithConstraints {
+            val n = options.size.coerceAtLeast(1)
+            val itemW = (maxWidth - gap * (n - 1)) / n
+            val pos by animateFloatAsState(
+                selected.toFloat(),
+                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                label = "pillPos",
+            )
+            val step = with(LocalDensity.current) { (itemW + gap).toPx() }
             Box(
                 Modifier
-                    .weight(1f)
+                    .offset { IntOffset((step * pos).roundToInt(), 0) }
+                    .width(itemW)
                     .height(34.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(bg)
-                    .clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = fg, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                    .background(C.accent),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                options.forEachIndexed { i, label ->
+                    val on = i == selected
+                    val fg by animateColorAsState(if (on) C.onAccent else C.dim, label = "pillText")
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .clickable { onSelect(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = fg, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                }
+            }
         }
     }
 }
