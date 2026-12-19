@@ -49,6 +49,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -88,7 +92,8 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
     var photoWarning by remember { mutableStateOf(false) }
     var levelAsk by remember { mutableStateOf(false) }
     var dontAsk by remember { mutableStateOf(false) }
-    var bestMenu by remember { mutableStateOf(false) }
+    var editText by remember { mutableStateOf("") }
+    var confirmRegen by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
     var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ImageUtil.MAX_PHOTOS)) { uris -> vm.addPhotos(uris) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) cameraUri?.let { vm.addPhotos(listOf(it)) } }
@@ -183,7 +188,9 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                     val msgIndex = shown.size - 1 - revIndex
                     val mine = msg.role == "user"
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
+                        if (mine && vm.editingIndex == msgIndex) InlineEditor(
+                            vm, editText, { editText = it }, laterCount = vm.chat.size - 1 - msgIndex,
+                        ) else Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                         ) {
@@ -220,116 +227,131 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
                                 }
                             }
                         }
+                        if (mine && !msg.error && vm.editingIndex == null && !vm.sending) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            IconButton(onClick = { vm.startEditAt(msgIndex)?.let { editText = it } }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Modifica il messaggio", tint = C.dim, modifier = Modifier.size(16.dp))
+                            }
+                        }
                         msg.actions.forEachIndexed { actionIndex, action ->
                             ActionCard(action, onUndo = { vm.undoAuto(msgIndex, actionIndex) }, ranker = vm::hevyRanked) { edited -> vm.applyCoachAction(msgIndex, actionIndex, edited) }
                         }
-                        if (!mine && !msg.error && msgIndex == vm.chat.lastIndex && !vm.sending) {
-                            val answeredTier = vm.tierOfModel(msg.modelId)
-                            val showBest = answeredTier != null && answeredTier < Tier.PRO
-                            Column(Modifier.fillMaxWidth(0.85f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Text("Rigenera", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { if (vm.editingIndex != null) input = ""; vm.regenerate() }.padding(horizontal = 4.dp, vertical = 6.dp))
-                                    Text("Modifica", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.clickable { vm.startEdit()?.let { input = it } }.padding(horizontal = 4.dp, vertical = 6.dp))
-                                    if (showBest) Box {
-                                        Text("Modello migliore", color = C.accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                            modifier = Modifier.clickable {
-                                                if (answeredTier == Tier.FAST) bestMenu = true
-                                                else { if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.PRO) }
-                                            }.padding(horizontal = 4.dp, vertical = 6.dp))
-                                        DropdownMenu(expanded = bestMenu, onDismissRequest = { bestMenu = false }) {
-                                            DropdownMenuItem(text = { Text("Normale (modelli Flash)") }, onClick = { bestMenu = false; if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.NORMAL) })
-                                            DropdownMenuItem(text = { Text("Pro (Hydrogen)") }, onClick = { bestMenu = false; if (vm.editingIndex != null) input = ""; vm.regenerate(Tier.PRO) })
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (!mine && !msg.error) {
-                            msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
+                        if (!mine && !msg.error) AnswerActions(vm, msg, msgIndex, canAct = !vm.sending && vm.editingIndex == null) { tier ->
+                            if (msgIndex < vm.chat.lastIndex) confirmRegen = msgIndex to tier else vm.regenerateAt(msgIndex, tier)
                         }
-                    }
-                }
-            }
-        }
-        if (vm.editingIndex != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Modifica del messaggio", color = C.accent, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                androidx.compose.material3.TextButton(onClick = { vm.cancelEdit(); input = "" }) { Text("Annulla", color = C.dim) }
-            }
-        }
-        if (vm.pending.isNotEmpty()) {
-            LazyRow(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(vm.pending.toList()) { i, a ->
-                    val bmp = remember(a.thumb) { ImageUtil.decodeThumb(a.thumb) }
-                    Box(Modifier.size(64.dp)) {
-                        if (bmp != null) Image(
-                            bmp.asImageBitmap(), contentDescription = "Foto da inviare", contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
-                        )
-                        IconButton(
-                            onClick = { vm.removePending(i) },
-                            modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),
-                        ) { Icon(Icons.Filled.Close, contentDescription = "Togli la foto", tint = Color.White, modifier = Modifier.size(14.dp)) }
                     }
                 }
             }
         }
         LevelSlider(vm.level) { vm.chooseLevel(it) }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        val editing = vm.editingIndex != null
+        val canSend = input.isNotBlank() || vm.pending.isNotEmpty()
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(top = 8.dp, bottom = 8.dp)
+                .keepVisibleAboveKeyboard()
+                .clip(shape)
+                .background(C.card)
+                .border(1.dp, C.line, shape)
+                .graphicsLayer { alpha = if (editing) 0.5f else 1f },
         ) {
-            Box {
-                IconButton(
-                    onClick = { if (vm.prefs.photoWarningSeen) attachMenu = true else photoWarning = true },
-                    enabled = vm.pending.size < ImageUtil.MAX_PHOTOS,
-                    modifier = Modifier.padding(end = 4.dp),
-                ) { Icon(Icons.Filled.Add, contentDescription = "Allega una foto", tint = C.accent) }
-                DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                    DropdownMenuItem(text = { Text("Scatta una foto") }, onClick = {
-                        attachMenu = false
-                        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera()
-                        else cameraPermission.launch(android.Manifest.permission.CAMERA)
-                    })
-                    DropdownMenuItem(text = { Text("Scegli dalla galleria") }, onClick = {
-                        attachMenu = false
-                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    })
+            if (vm.pending.isNotEmpty() && !editing) {
+                LazyRow(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(vm.pending.toList()) { i, a ->
+                        val bmp = remember(a.thumb) { ImageUtil.decodeThumb(a.thumb) }
+                        Box(Modifier.size(64.dp)) {
+                            if (bmp != null) Image(
+                                bmp.asImageBitmap(), contentDescription = "Foto da inviare", contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                            )
+                            IconButton(
+                                onClick = { vm.removePending(i) },
+                                modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),
+                            ) { Icon(Icons.Filled.Close, contentDescription = "Togli la foto", tint = Color.White, modifier = Modifier.size(14.dp)) }
+                        }
+                    }
                 }
             }
-            GlassField(
+            androidx.compose.foundation.text.BasicTextField(
                 value = input,
                 onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Messaggio", maxLines = 1, softWrap = false) },
-                maxLines = 4,
-            )
-            IconButton(onClick = { startDictation() }, modifier = Modifier.padding(start = 4.dp)) {
-                Icon(MicIcon, contentDescription = "Detta a voce", tint = C.accent)
-            }
-            val canSend = input.isNotBlank() || vm.pending.isNotEmpty()
-            IconButton(
-                onClick = {
-                    if (canSend) {
-                        if (vm.level == Tier.FAST && vm.prefs.levelSuggestion && RequestClass.isComplex(input)) levelAsk = true
-                        else { vm.send(input); input = "" }
-                    } else startVoiceChat()
+                enabled = !editing,
+                maxLines = 6,
+                textStyle = androidx.compose.ui.text.TextStyle(color = C.text, fontSize = 16.sp),
+                cursorBrush = SolidColor(C.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                decorationBox = { inner ->
+                    Box {
+                        if (input.isEmpty()) Text("Chiedi al coach", color = C.dim, fontSize = 16.sp, maxLines = 1, softWrap = false)
+                        inner()
+                    }
                 },
-                enabled = if (canSend) !vm.sending else vm.voiceState == null,
-                modifier = Modifier.padding(start = 8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.accent),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 4.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (canSend) Icons.Filled.Send else WaveIcon, contentDescription = if (canSend) "Invia" else "Parla con il coach", tint = C.onAccent)
+                Box {
+                    IconButton(
+                        onClick = { if (vm.prefs.photoWarningSeen) attachMenu = true else photoWarning = true },
+                        enabled = vm.pending.size < ImageUtil.MAX_PHOTOS && !editing,
+                    ) { Icon(Icons.Filled.Add, contentDescription = "Allega una foto", tint = C.text) }
+                    DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                        DropdownMenuItem(text = { Text("Scatta una foto") }, onClick = {
+                            attachMenu = false
+                            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera()
+                            else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                        })
+                        DropdownMenuItem(text = { Text("Scegli dalla galleria") }, onClick = {
+                            attachMenu = false
+                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        })
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (canSend) {
+                    IconButton(
+                        onClick = {
+                            if (vm.level == Tier.FAST && vm.prefs.levelSuggestion && RequestClass.isComplex(input)) levelAsk = true
+                            else { vm.send(input); input = "" }
+                        },
+                        enabled = !vm.sending && !editing,
+                        modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(C.accent),
+                    ) { Icon(Icons.Filled.Send, contentDescription = "Invia", tint = C.onAccent) }
+                } else {
+                    IconButton(onClick = { startDictation() }, enabled = !editing) {
+                        Icon(MicIcon, contentDescription = "Detta a voce", tint = C.text)
+                    }
+                    IconButton(
+                        onClick = { startVoiceChat() },
+                        enabled = vm.voiceState == null && !editing,
+                        modifier = Modifier.padding(start = 4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.accent),
+                    ) { Icon(WaveIcon, contentDescription = "Parla con il coach", tint = C.onAccent) }
+                }
             }
         }
+    }
+    confirmRegen?.let { (idx, tier) ->
+        val later = vm.chat.size - 1 - idx
+        AlertDialog(
+            onDismissRequest = { confirmRegen = null },
+            title = { Text("Rigenerare questa risposta?") },
+            text = {
+                Text(
+                    if (later == 1) "Il messaggio dopo questa risposta verrà tolto dalla chat."
+                    else "I $later messaggi dopo questa risposta verranno tolti dalla chat.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmRegen = null; vm.regenerateAt(idx, tier) }) { Text("Rigenera") } },
+            dismissButton = { TextButton(onClick = { confirmRegen = null }) { Text("Annulla") } },
+        )
     }
     if (levelAsk) {
         fun go(to: Int?) {
@@ -380,6 +402,82 @@ fun CoachScreen(vm: MainViewModel, onOpenCoachSettings: () -> Unit = {}) {
         IntensityControl(vm)
     }
     ChatDrawer(vm, drawer, { drawer = false }, onOpenCoachSettings)
+    }
+}
+
+/** Il tuo messaggio che si modifica sul posto, come in Gemini: casella di testo con Annulla e Aggiorna. */
+@Composable
+private fun InlineEditor(vm: MainViewModel, text: String, onText: (String) -> Unit, laterCount: Int) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxWidth().keepVisibleAboveKeyboard().clip(shape).background(C.card).border(1.5.dp, C.accent, shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (vm.pending.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                vm.pending.toList().forEachIndexed { i, a ->
+                    val bmp = remember(a.thumb) { ImageUtil.decodeThumb(a.thumb) }
+                    Box(Modifier.size(64.dp)) {
+                        if (bmp != null) Image(
+                            bmp.asImageBitmap(), contentDescription = "Foto del messaggio", contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                        )
+                        IconButton(
+                            onClick = { vm.removePending(i) },
+                            modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),
+                        ) { Icon(Icons.Filled.Close, contentDescription = "Togli la foto", tint = Color.White, modifier = Modifier.size(14.dp)) }
+                    }
+                }
+            }
+        }
+        androidx.compose.foundation.text.BasicTextField(
+            value = text,
+            onValueChange = onText,
+            textStyle = androidx.compose.ui.text.TextStyle(color = C.text, fontSize = 15.sp),
+            cursorBrush = SolidColor(C.accent),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        if (laterCount > 0) Text(
+            if (laterCount == 1) "Aggiornando, il messaggio successivo verrà tolto dalla chat." else "Aggiornando, i $laterCount messaggi successivi verranno tolti dalla chat.",
+            color = C.dim, fontSize = 12.sp,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { vm.cancelEdit() }) { Text("Annulla", color = C.dim) }
+            androidx.compose.material3.Button(
+                onClick = { vm.send(text) },
+                enabled = (text.isNotBlank() || vm.pending.isNotEmpty()) && !vm.sending,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+            ) { Text("Aggiorna") }
+        }
+    }
+}
+
+/** Sotto ogni risposta del Coach: Rigenera e Modello migliore. Agire su una risposta vecchia toglie ciò che viene dopo (con conferma). */
+@Composable
+private fun AnswerActions(vm: MainViewModel, msg: app.pulse.data.ChatMessage, msgIndex: Int, canAct: Boolean, onRegenerate: (Int?) -> Unit) {
+    var bestMenu by remember { mutableStateOf(false) }
+    val answeredTier = vm.tierOfModel(msg.modelId)
+    val showBest = answeredTier != null && answeredTier < Tier.PRO
+    val link = androidx.compose.ui.text.font.FontWeight.SemiBold
+    Column(Modifier.fillMaxWidth(0.85f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        msg.modelLabel?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
+        if (canAct) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Rigenera", color = C.accent, fontSize = 12.sp, fontWeight = link,
+                modifier = Modifier.clickable { onRegenerate(null) }.padding(horizontal = 4.dp, vertical = 6.dp))
+            if (showBest) Box {
+                Text("Modello migliore", color = C.accent, fontSize = 12.sp, fontWeight = link,
+                    modifier = Modifier.clickable {
+                        if (answeredTier == Tier.FAST) bestMenu = true else onRegenerate(Tier.PRO)
+                    }.padding(horizontal = 4.dp, vertical = 6.dp))
+                DropdownMenu(expanded = bestMenu, onDismissRequest = { bestMenu = false }) {
+                    DropdownMenuItem(text = { Text("Normale (modelli Flash)") }, onClick = { bestMenu = false; onRegenerate(Tier.NORMAL) })
+                    DropdownMenuItem(text = { Text("Pro (Hydrogen)") }, onClick = { bestMenu = false; onRegenerate(Tier.PRO) })
+                }
+            }
+        }
     }
 }
 

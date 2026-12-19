@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -52,23 +54,41 @@ import app.pulse.MainViewModel
 import app.pulse.data.ChatHistory
 import app.pulse.data.ChatThread
 
-/** Riga sopra la chat: apre la cronologia, mostra il titolo della conversazione e ne comincia una nuova. */
+/**
+ * Riga sopra la chat, come nell'app Gemini: menu delle conversazioni a sinistra, titolo con freccia al centro
+ * (il menu del titolo ha lo stile del Coach e la nuova chat) e icona "nuova chat" a destra.
+ */
 @Composable
 internal fun ChatHeader(vm: MainViewModel, onMenu: () -> Unit, onStyle: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
+    var titleMenu by remember { mutableStateOf(false) }
+    val canNew = !vm.sending && vm.chat.isNotEmpty()
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Cronologia chat", tint = C.text) }
-        Text(
-            vm.currentTitle, color = C.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            app.pulse.data.CoachStyle.name(vm.prefs.coachIntensity), color = C.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.14f)).clickable(onClick = onStyle)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-        )
-        IconButton(onClick = { vm.newChat() }, enabled = !vm.sending && vm.chat.isNotEmpty()) {
-            Icon(Icons.Filled.Add, "Nuova chat", tint = if (!vm.sending && vm.chat.isNotEmpty()) C.accent else C.dim.copy(alpha = 0.35f))
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(14.dp)).clickable { titleMenu = true }.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    vm.currentTitle, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(Icons.Filled.KeyboardArrowDown, "Opzioni della chat", tint = C.dim)
+            }
+            androidx.compose.material3.DropdownMenu(expanded = titleMenu, onDismissRequest = { titleMenu = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Stile del Coach: ${app.pulse.data.CoachStyle.name(vm.prefs.coachIntensity)}") },
+                    onClick = { titleMenu = false; onStyle() },
+                )
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Nuova chat") }, enabled = canNew,
+                    onClick = { titleMenu = false; vm.newChat() },
+                )
+            }
+        }
+        IconButton(onClick = { vm.newChat() }, enabled = canNew) {
+            Icon(Icons.Filled.Edit, "Nuova chat", tint = if (canNew) C.text else C.dim.copy(alpha = 0.35f))
         }
     }
 }
