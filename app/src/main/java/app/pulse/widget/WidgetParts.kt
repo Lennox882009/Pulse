@@ -133,7 +133,7 @@ fun Ring(fraction: Float, color: Color, value: String, label: String, ringDp: Fl
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center, modifier = GlanceModifier.size(ringDp.dp)) {
             Image(ImageProvider(ringBitmap(fraction, color, px)), contentDescription = "$label $value", modifier = GlanceModifier.size(ringDp.dp))
-            WText(value, (ringDp * 0.26f).toInt().coerceAtLeast(15), WC.text, bold = true)
+            WText(value, WidgetMath.ringValueSp(ringDp, value.length), WC.text, bold = true)
         }
         if (showLabel) WText(label, s.sp(12), WC.text, bold = true, modifier = GlanceModifier.padding(top = s.dp(2)))
         if (showLabel && sub != null) WText(sub, s.sp(11), WC.dim)

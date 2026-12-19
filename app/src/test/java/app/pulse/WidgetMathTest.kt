@@ -86,7 +86,7 @@ class WidgetMathTest {
 
     @Test fun ringPlanDropsTextBeforeShrinkingTheRing() {
         assertEquals(2, WidgetMath.ringPlan(200f, 4f, 1f, 200f).level)
-        assertEquals(1, WidgetMath.ringPlan(90f, 4f, 1f, 200f).level)
+        assertEquals(1, WidgetMath.ringPlan(80f, 4f, 1f, 200f).level)
         assertEquals(0, WidgetMath.ringPlan(60f, 4f, 1f, 200f).level)
     }
 
@@ -143,5 +143,11 @@ class WidgetMathTest {
     @Test fun ringTextHeightGrowsWithDetail() {
         assertEquals(true, WidgetMath.ringTextHeight(1f, true) > WidgetMath.ringTextHeight(1f, false))
         assertEquals(true, WidgetMath.ringTextHeight(2f, false) > WidgetMath.ringTextHeight(1f, false))
+    }
+
+    @Test fun ringValueSizeShrinksWithMoreDigits() {
+        assertEquals(true, WidgetMath.ringValueSp(80f, 5) < WidgetMath.ringValueSp(80f, 2))
+        assertEquals(true, WidgetMath.ringValueSp(120f, 2) > WidgetMath.ringValueSp(60f, 2))
+        assertEquals(10, WidgetMath.ringValueSp(20f, 4))
     }
 }

@@ -81,6 +81,7 @@ private fun FoodPanel(snap: WidgetSnapshot, plan: WidgetMath.RingPlan, s: Float,
     Row(
         modifier = GlanceModifier.fillMaxWidth().background(ColorProvider(WC.panel)).cornerRadius(s.dp(16)).padding(s.dp(10)),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = if (macros > 0) Alignment.Start else Alignment.CenterHorizontally,
     ) {
         Ring(
             f.kcalFraction, WC.food, f.kcal.toString(), "Calorie", plan.dp, s,
@@ -108,7 +109,7 @@ private fun FoodPanel(snap: WidgetSnapshot, plan: WidgetMath.RingPlan, s: Float,
 @Composable
 private fun FoodBlock(snap: WidgetSnapshot, h: Float, m: Metrics) {
     val plan = WidgetMath.ringPlan(h, 24f * m.s, m.s, m.innerW * 0.30f, max = 150f)
-    val macros = if (m.w >= 230f) WidgetMath.macroRows(h - 20f * m.s, m.s) else 0
+    val macros = if (m.w >= 200f) WidgetMath.macroRows(h - 20f * m.s, m.s) else 0
     FoodPanel(snap, plan, m.s, macros)
 }
 

@@ -102,7 +102,7 @@ object WidgetMath {
      */
     fun ringPlan(
         slotDp: Float, extraDp: Float, s: Float, widthLimitDp: Float, labelsFit: Boolean = true,
-        min: Float = 24f, max: Float = 170f, minWithText: Float = 52f,
+        min: Float = 24f, max: Float = 170f, minWithText: Float = 44f,
     ): RingPlan {
         if (labelsFit) {
             for (level in 2 downTo 1) {
@@ -132,6 +132,9 @@ object WidgetMath {
             else minsDp[i] + want[i] + (spare - wantSum) / count
         }
     }
+
+    /** Corpo del numero dentro un cerchio: cresce con il cerchio ma si restringe se le cifre sono tante, così non va mai a capo. */
+    fun ringValueSp(ringDp: Float, chars: Int): Int = minOf(ringDp * 0.26f, ringDp / chars.coerceAtLeast(1)).toInt().coerceAtLeast(10)
 
     /** "e un altro" / "e altri N". */
     fun moreText(n: Int): String = if (n == 1) "e un altro" else "e altri $n"
