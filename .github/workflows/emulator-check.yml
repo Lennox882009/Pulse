@@ -7,6 +7,10 @@ on:
         description: "Branch o commit da provare"
         required: false
         default: ""
+      tests:
+        description: "Classi di test da eseguire, separate da virgola"
+        required: false
+        default: "app.pulse.ScreenshotTest,app.pulse.WidgetScreenshotTest"
 
 permissions:
   contents: write
@@ -40,6 +44,8 @@ jobs:
 
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PULSE_TESTS: ${{ inputs.tests }}
         with:
           api-level: 34
           target: google_apis
