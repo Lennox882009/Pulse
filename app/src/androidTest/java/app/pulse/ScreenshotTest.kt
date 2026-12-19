@@ -74,6 +74,13 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription(desc).performClick()
     }
 
+    private fun hideKeyboard() {
+        rule.runOnUiThread {
+            val imm = rule.activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            rule.activity.currentFocus?.let { imm.hideSoftInputFromWindow(it.windowToken, 0) }
+        }
+    }
+
     private fun settle() {
         Thread.sleep(1200)
         rule.waitForIdle()
@@ -163,6 +170,9 @@ class ScreenshotTest {
         step("38b_coach_messaggi") {
             val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[MainViewModel::class.java]
             rule.runOnUiThread {
+                // Una chiave finta, così la scheda «Serve una chiave Gemini» non occupa lo spazio dei messaggi.
+                vm.saveKey(null, "Prova", "AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY123")
+                vm.setCoachIntensity(vm.prefs.coachIntensity)
                 vm.chat.clear()
                 vm.chat.addAll(
                     listOf(
@@ -176,9 +186,9 @@ class ScreenshotTest {
             settle()
         }
         step("38c_modifica_sul_posto") { rule.onAllNodesWithContentDescription("Modifica il messaggio")[0].performClick(); settle() }
-        step("38d_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
+        step("38d_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); hideKeyboard(); settle() }
         step("38e_modifica_vecchia") { rule.onAllNodesWithContentDescription("Modifica il messaggio")[1].performClick(); settle() }
-        step("38f_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
+        step("38f_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); hideKeyboard(); settle() }
         step("38g_rigenera_vecchia") { rule.onAllNodesWithText("Rigenera")[1].performClick(); settle() }
         step("38h_rigenera_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
         step("38i_scrivendo") {
