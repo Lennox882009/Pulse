@@ -75,4 +75,79 @@ class WidgetMathTest {
         assertEquals("Basso", WidgetMath.recoveryWord(20))
         assertEquals(null, WidgetMath.recoveryWord(null))
     }
+
+    @Test fun ringPlanKeepsTextsInsideTheSlot() {
+        for (slot in listOf(60f, 90f, 120f, 160f, 240f)) {
+            val p = WidgetMath.ringPlan(slot, 4f, 1f, 200f)
+            val text = when (p.level) { 2 -> WidgetMath.ringTextHeight(1f, true); 1 -> WidgetMath.ringTextHeight(1f, false); else -> 0f }
+            assertEquals("slot $slot", true, p.dp + text + 4f <= slot + 0.01f || p.dp == 24f)
+        }
+    }
+
+    @Test fun ringPlanDropsTextBeforeShrinkingTheRing() {
+        assertEquals(2, WidgetMath.ringPlan(200f, 4f, 1f, 200f).level)
+        assertEquals(1, WidgetMath.ringPlan(80f, 4f, 1f, 200f).level)
+        assertEquals(0, WidgetMath.ringPlan(60f, 4f, 1f, 200f).level)
+    }
+
+    @Test fun ringPlanWithoutRoomForLabelsInWidthShowsOnlyTheRing() {
+        assertEquals(0, WidgetMath.ringPlan(300f, 4f, 1f, 200f, labelsFit = false).level)
+    }
+
+    @Test fun ringPlanRespectsWidthAndMax() {
+        assertEquals(60f, WidgetMath.ringPlan(500f, 0f, 1f, 60f).dp, 0.01f)
+        assertEquals(170f, WidgetMath.ringPlan(900f, 0f, 1f, 900f).dp, 0.01f)
+        assertEquals(24f, WidgetMath.ringPlan(10f, 0f, 1f, 100f).dp, 0.01f)
+    }
+
+    @Test fun allocateHidesLowPriorityBlocksFirst() {
+        val h = WidgetMath.allocate(150f, listOf(40f, 50f, 40f, 70f), listOf(100f, 100f, 100f, 100f))
+        assertEquals(true, h[0] > 0f && h[1] > 0f && h[2] > 0f)
+        assertEquals(0f, h[3], 0.01f)
+        assertEquals(150f, h.sum(), 0.01f)
+        assertEquals(true, h[0] >= 40f && h[1] >= 50f && h[2] >= 40f)
+    }
+
+    @Test fun allocateFillsAllTheSpaceAndRespectsMinimums() {
+        val h = WidgetMath.allocate(600f, listOf(50f, 60f), listOf(100f, 100f))
+        assertEquals(600f, h.sum(), 0.01f)
+        assertEquals(true, h.all { it >= 50f })
+        val tight = WidgetMath.allocate(110f, listOf(50f, 60f), listOf(100f, 100f))
+        assertEquals(50f, tight[0], 0.01f)
+        assertEquals(60f, tight[1], 0.01f)
+    }
+
+    @Test fun allocateWithNoRoomShowsNothing() {
+        assertEquals(listOf(0f, 0f), WidgetMath.allocate(10f, listOf(50f, 60f), listOf(100f, 100f)))
+    }
+
+    @Test fun macroRowsGrowWithHeight() {
+        assertEquals(0, WidgetMath.macroRows(10f, 1f))
+        assertEquals(1, WidgetMath.macroRows(30f, 1f))
+        assertEquals(2, WidgetMath.macroRows(70f, 1f))
+        assertEquals(3, WidgetMath.macroRows(300f, 1f))
+    }
+
+    @Test fun listRowsKeepsRoomForTheMoreLine() {
+        assertEquals(3, WidgetMath.listRows(100f, 24f, 18f, 3))
+        assertEquals(3, WidgetMath.listRows(100f, 24f, 18f, 9))
+        assertEquals(1, WidgetMath.listRows(40f, 24f, 18f, 9))
+        assertEquals(0, WidgetMath.listRows(100f, 24f, 18f, 0))
+    }
+
+    @Test fun moreTextUsesTheRightForm() {
+        assertEquals("e un altro", WidgetMath.moreText(1))
+        assertEquals("e altri 3", WidgetMath.moreText(3))
+    }
+
+    @Test fun ringTextHeightGrowsWithDetail() {
+        assertEquals(true, WidgetMath.ringTextHeight(1f, true) > WidgetMath.ringTextHeight(1f, false))
+        assertEquals(true, WidgetMath.ringTextHeight(2f, false) > WidgetMath.ringTextHeight(1f, false))
+    }
+
+    @Test fun ringValueSizeShrinksWithMoreDigits() {
+        assertEquals(true, WidgetMath.ringValueSp(80f, 5) < WidgetMath.ringValueSp(80f, 2))
+        assertEquals(true, WidgetMath.ringValueSp(120f, 2) > WidgetMath.ringValueSp(60f, 2))
+        assertEquals(10, WidgetMath.ringValueSp(20f, 4))
+    }
 }
