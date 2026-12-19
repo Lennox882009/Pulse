@@ -68,6 +68,10 @@ class ScreenshotTest {
         rule.waitForIdle()
     }
 
+    private fun clickDescNoWait(desc: String) {
+        rule.onNodeWithContentDescription(desc).performClick()
+    }
+
     private fun settle() {
         Thread.sleep(1200)
         rule.waitForIdle()
@@ -92,11 +96,26 @@ class ScreenshotTest {
         }
         step("08_dettaglio_recupero") { rule.onAllNodesWithText("Recupero")[0].performClick(); settle() }
         step("09_dettaglio_indietro") { clickDesc("Indietro"); settle() }
-        for ((i, t) in listOf("Sonno", "Sport", "Cibo", "Coach").withIndex()) {
+        for ((i, t) in listOf("Salute", "Sport", "Cibo", "Coach").withIndex()) {
             step("1${i}_tab_$t") { clickDesc(t); settle() }
         }
         step("14b_swipe_destra") { rule.onRoot().performTouchInput { swipeRight() }; settle() }
         step("14c_swipe_sinistra") { rule.onRoot().performTouchInput { swipeLeft() }; settle() }
+        // Fotografia a metà del passaggio Coach -> Oggi: la pillola deve stare fra le due voci, non su una sola.
+        try {
+            rule.mainClock.autoAdvance = false
+            clickDescNoWait("Oggi")
+            for ((ms, name) in listOf(90L to "14d_glide_90ms", 120L to "14e_glide_210ms")) {
+                rule.mainClock.advanceTimeBy(ms)
+                val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+                File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+            }
+        } catch (t: Throwable) {
+            failures += "glide: ${t.javaClass.simpleName} ${t.message?.take(300)}"
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        settle()
         step("15_cibo_cerca") { clickDesc("Cibo"); click("Cerca o scansiona"); settle() }
         step("16_cibo_chiudi") { click("Chiudi"); settle() }
         step("20_oggi") { clickDesc("Oggi"); settle() }
