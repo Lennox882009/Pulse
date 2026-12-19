@@ -116,7 +116,7 @@ fun RecoverySection(vm: MainViewModel) {
             Text("Un passo alla volta con il conto alla rovescia. A fine timer la sessione si registra da sola.", color = C.dim, fontSize = 13.sp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Imposta anche il timer del telefono", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(checked = vm.phoneTimerOn, onCheckedChange = { vm.setPhoneTimer(it) })
+                PulseSwitch(checked = vm.phoneTimerOn, onCheckedChange = { vm.setPhoneTimer(it) })
             }
             Text("Il timer dell'Orologio suona alla fine di tutta la sessione, anche fuori da Pulse. Il cambio passo resta solo nell'app.", color = C.dim, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

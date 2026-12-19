@@ -249,7 +249,7 @@ private fun DiaryDayToggles(vm: MainViewModel) {
                 Text("Segna giornata come completa", color = C.text, fontSize = 14.sp)
                 Text("Ho scritto tutto quello che ho mangiato oggi", color = C.dim, fontSize = 12.sp)
             }
-            androidx.compose.material3.Switch(
+            PulseSwitch(
                 checked = flag == app.pulse.data.DiaryStatus.COMPLETE,
                 onCheckedChange = { vm.setDiaryFlag(day, if (it) app.pulse.data.DiaryStatus.COMPLETE else null) },
             )
@@ -259,7 +259,7 @@ private fun DiaryDayToggles(vm: MainViewModel) {
                 Text("Giorno incompleto", color = C.text, fontSize = 14.sp)
                 Text("Non conta per il fabbisogno osservato", color = C.dim, fontSize = 12.sp)
             }
-            androidx.compose.material3.Switch(
+            PulseSwitch(
                 checked = flag == app.pulse.data.DiaryStatus.INCOMPLETE,
                 onCheckedChange = { vm.setDiaryFlag(day, if (it) app.pulse.data.DiaryStatus.INCOMPLETE else null) },
             )

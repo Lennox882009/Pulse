@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -206,6 +209,64 @@ fun GlassNavBar(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Interruttore di Pulse: il pallino scivola con una molla e, mentre si muove, si allunga e si schiaccia
+ * (squash and stretch); mentre lo si tiene premuto si ingrandisce un poco. Sostituisce l'interruttore di Material.
+ */
+@Composable
+fun PulseSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val p = C.palette
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val pos by animateFloatAsState(
+        if (checked) 1f else 0f,
+        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "switchPos",
+    )
+    val grow by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        label = "switchPress",
+    )
+    val track by animateColorAsState(if (checked) p.accent else p.text.copy(alpha = 0.12f), label = "switchTrack")
+    val thumb by animateColorAsState(if (checked) p.onAccent else p.dim, label = "switchThumb")
+    val trackW = 52.dp
+    val trackH = 32.dp
+    val pad = 6.dp
+    // 0 agli estremi, 1 a metà corsa: è lì che il pallino è più lungo e più basso.
+    val progress = (if (checked) pos else 1f - pos).coerceIn(0f, 1f)
+    val stretch = 4f * progress * (1f - progress)
+    val w = 20.dp + 12.dp * stretch + 4.dp * grow
+    val h = 20.dp - 5.dp * stretch + 2.dp * grow
+    val x = (pad + (trackW - pad * 2 - w) * pos).coerceIn(2.dp, trackW - 2.dp - w)
+    val toggle = if (onCheckedChange != null) {
+        Modifier.toggleable(
+            value = checked, enabled = enabled, role = Role.Switch,
+            interactionSource = source, indication = null, onValueChange = onCheckedChange,
+        )
+    } else Modifier
+    Box(
+        modifier.sizeIn(minWidth = trackW, minHeight = 48.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.then(toggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(trackW, trackH).clip(CircleShape).background(track).border(1.dp, C.line, CircleShape)) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = x)
+                    .size(w, h)
+                    .clip(CircleShape)
+                    .background(thumb),
+            )
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -118,6 +119,25 @@ class ScreenshotTest {
         settle()
         step("15_cibo_cerca") { clickDesc("Cibo"); click("Cerca o scansiona"); settle() }
         step("16_cibo_chiudi") { click("Chiudi"); settle() }
+        // Interruttore nella scheda Cibo: fotografie durante lo scorrimento del pallino (allungato e schiacciato) e alla fine.
+        try {
+            rule.onAllNodes(isToggleable())[0].performScrollTo()
+            rule.mainClock.autoAdvance = false
+            rule.onAllNodes(isToggleable())[0].performClick()
+            var elapsed = 0L
+            for ((at, name) in listOf(40L to "16b_switch_40ms", 70L to "16c_switch_110ms", 90L to "16d_switch_200ms")) {
+                rule.mainClock.advanceTimeBy(at)
+                elapsed += at
+                val bmp = rule.onAllNodes(isToggleable())[0].captureToImage().asAndroidBitmap()
+                File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+            }
+        } catch (t: Throwable) {
+            failures += "switch: ${t.javaClass.simpleName} ${t.message?.take(300)}"
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        settle()
+        step("16e_switch_fine") { rule.onAllNodes(isToggleable())[0].performScrollTo() }
         step("20_oggi") { clickDesc("Oggi"); settle() }
         step("21_impostazioni") { clickDesc("Impostazioni"); settle() }
         step("22_aspetto") { click("Aspetto"); settle() }

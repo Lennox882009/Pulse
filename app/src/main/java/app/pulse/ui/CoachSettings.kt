@@ -27,7 +27,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -152,7 +151,7 @@ internal fun CoachSettingsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
                     Text("Suggerisci il livello Normale", color = C.text, fontSize = 15.sp)
                     Text("Prima dell'invio, se sei in Veloce e la domanda sembra difficile.", color = C.dim, fontSize = 12.sp)
                 }
-                Switch(checked = p.levelSuggestion, onCheckedChange = { vm.setLevelSuggestion(it) })
+                PulseSwitch(checked = p.levelSuggestion, onCheckedChange = { vm.setLevelSuggestion(it) })
             }
             CategoryDivider()
             LinkRow("Chiavi API", if (keys.size == 1) "1 chiave" else "${keys.size} chiavi") { onOpen("keys") }

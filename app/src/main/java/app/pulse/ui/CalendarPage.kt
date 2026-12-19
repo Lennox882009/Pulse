@@ -286,7 +286,7 @@ private fun KindCounts(vm: MainViewModel, workouts: List<WorkoutItem>, month: Ye
                 Text("Confronta con un altro periodo", color = C.text, fontSize = 14.sp)
                 Text("Per vedere se ne fai più o meno di prima", color = C.dim, fontSize = 11.sp)
             }
-            androidx.compose.material3.Switch(checked = compare, onCheckedChange = { compare = it })
+            PulseSwitch(checked = compare, onCheckedChange = { compare = it })
         }
         if (compare && other != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
