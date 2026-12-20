@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -182,9 +183,28 @@ fun PulseApp(
     var tab by tabState
     // Le cinque schermate sono pagine di un pager: lo swipe le cambia e l'indicatore della barra segue il dito.
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = tab.coerceIn(0, tabs.size - 1)) { tabs.size }
+    val jumpFade = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    val motion = app.pulse.ui.rememberMotionEnabled()
     androidx.compose.runtime.LaunchedEffect(tab) {
         val target = tab.coerceIn(0, tabs.size - 1)
-        if (pagerState.currentPage != target || pagerState.targetPage != target) pagerState.animateScrollToPage(target)
+        if (pagerState.currentPage == target && pagerState.targetPage == target) return@LaunchedEffect
+        if (kotlin.math.abs(target - pagerState.currentPage) <= 1) {
+            pagerState.animateScrollToPage(target)
+        } else {
+            // Da lontano (Oggi -> Coach) le schermate in mezzo non devono comparire: durante lo scorrimento il contenuto
+            // è nascosto (l'indicatore della barra scivola comunque) e la nuova schermata riappare con una dissolvenza.
+            if (!motion) {
+                pagerState.scrollToPage(target)
+            } else {
+                try {
+                    jumpFade.animateTo(0f, androidx.compose.animation.core.tween(80))
+                    pagerState.animateScrollToPage(target)
+                    jumpFade.animateTo(1f, androidx.compose.animation.core.tween(180))
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { jumpFade.snapTo(1f) }
+                }
+            }
+        }
     }
     val tick = app.pulse.ui.rememberTick()
     androidx.compose.runtime.LaunchedEffect(pagerState) {
@@ -419,7 +439,7 @@ fun PulseApp(
                             MetricDetailScreen(d, vm, onBack = { detailName = null })
                         }
                     } else {
-                        MainTabs(vm, pagerState, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
+                        MainTabs(vm, pagerState, jumpFade, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
                     }
                 }
             }
@@ -439,6 +459,7 @@ fun PulseApp(
 private fun MainTabs(
     vm: MainViewModel,
     pagerState: androidx.compose.foundation.pager.PagerState,
+    jumpFade: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     requestPermissions: () -> Unit,
     requestWritePermissions: () -> Unit,
     onOpenCoachSettings: () -> Unit,
@@ -446,7 +467,7 @@ private fun MainTabs(
 ) {
     androidx.compose.foundation.pager.HorizontalPager(
         state = pagerState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = jumpFade.value },
         beyondViewportPageCount = 0,
         key = { it },
     ) { t ->
