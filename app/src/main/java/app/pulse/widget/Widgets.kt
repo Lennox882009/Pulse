@@ -1,5 +1,7 @@
 package app.pulse.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -8,6 +10,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
@@ -147,6 +150,7 @@ private fun Buttons(context: Context, s: Float, photo: Boolean, short: Boolean =
 class CalendarWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetLog.add(context, "disegna ${javaClass.simpleName} $id")
         val snap = WidgetData.load(context)
         provideContent {
             val size = LocalSize.current
@@ -165,7 +169,7 @@ class CalendarWidget : GlanceAppWidget() {
     }
 }
 
-class CalendarWidgetReceiver : GlanceAppWidgetReceiver() {
+class CalendarWidgetReceiver : PulseReceiver() {
     override val glanceAppWidget: GlanceAppWidget = CalendarWidget()
 }
 
@@ -174,6 +178,7 @@ class CalendarWidgetReceiver : GlanceAppWidgetReceiver() {
 class FoodWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetLog.add(context, "disegna ${javaClass.simpleName} $id")
         val snap = WidgetData.load(context)
         provideContent {
             val size = LocalSize.current
@@ -190,7 +195,7 @@ class FoodWidget : GlanceAppWidget() {
     }
 }
 
-class FoodWidgetReceiver : GlanceAppWidgetReceiver() {
+class FoodWidgetReceiver : PulseReceiver() {
     override val glanceAppWidget: GlanceAppWidget = FoodWidget()
 }
 
@@ -199,6 +204,7 @@ class FoodWidgetReceiver : GlanceAppWidgetReceiver() {
 class OverviewWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetLog.add(context, "disegna ${javaClass.simpleName} $id")
         val snap = WidgetData.load(context)
         provideContent {
             val size = LocalSize.current
@@ -219,7 +225,7 @@ class OverviewWidget : GlanceAppWidget() {
     }
 }
 
-class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
+class OverviewWidgetReceiver : PulseReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
 }
 
@@ -229,6 +235,7 @@ class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
 class GiantWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetLog.add(context, "disegna ${javaClass.simpleName} $id")
         val snap = WidgetData.load(context)
         provideContent {
             val size = LocalSize.current
@@ -252,17 +259,61 @@ class GiantWidget : GlanceAppWidget() {
     }
 }
 
-class GiantWidgetReceiver : GlanceAppWidgetReceiver() {
+class GiantWidgetReceiver : PulseReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GiantWidget()
 }
 
-/** Aggiorna tutti i widget di Pulse. Ogni errore è ignorato: un widget non deve mai bloccare l'app. */
+/**
+ * Base dei ricevitori dei widget. Un aggiornamento che porta id di un altro widget dell'app (per esempio mandato
+ * a tutti i ricevitori insieme) viene ignorato: ogni ricevitore disegna solo i propri widget.
+ */
+abstract class PulseReceiver : GlanceAppWidgetReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        val action = intent.action
+        val name = javaClass.simpleName
+        if (action == AppWidgetManager.ACTION_APPWIDGET_UPDATE || action == AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED) {
+            val mine = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, javaClass)).toSet()
+            val asked = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)?.toList()
+                ?: intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                    .takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }?.let { listOf(it) }.orEmpty()
+            val foreign = asked.filter { it !in mine }
+            WidgetLog.add(context, "$name riceve ${action.substringAfterLast('.')} id=$asked" + if (foreign.isNotEmpty()) " estranei=$foreign" else "")
+            if (asked.isNotEmpty() && foreign.size == asked.size) return
+            if (foreign.isNotEmpty() && action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+                intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, asked.filter { it in mine }.toIntArray())
+            }
+        } else {
+            WidgetLog.add(context, "$name riceve ${action?.substringAfterLast('.')}")
+        }
+        super.onReceive(context, intent)
+    }
+}
+
+/**
+ * Aggiorna tutti i widget di Pulse. Gli id si chiedono ad Android ricevitore per ricevitore, senza passare dall'elenco
+ * che Glance tiene per classe: così un widget non può mai essere disegnato con il contenuto di un altro.
+ * Ogni errore è ignorato: un widget non deve mai bloccare l'app.
+ */
 object PulseWidgets {
-    suspend fun updateAll(context: Context) {
-        runCatching { PulseWidget().updateAll(context) }
-        runCatching { CalendarWidget().updateAll(context) }
-        runCatching { FoodWidget().updateAll(context) }
-        runCatching { OverviewWidget().updateAll(context) }
-        runCatching { GiantWidget().updateAll(context) }
+    private val all: List<Pair<Class<out GlanceAppWidgetReceiver>, () -> GlanceAppWidget>> = listOf(
+        PulseWidgetReceiver::class.java to { PulseWidget() },
+        CalendarWidgetReceiver::class.java to { CalendarWidget() },
+        FoodWidgetReceiver::class.java to { FoodWidget() },
+        OverviewWidgetReceiver::class.java to { OverviewWidget() },
+        GiantWidgetReceiver::class.java to { GiantWidget() },
+    )
+
+    suspend fun updateAll(context: Context, origin: String = "app") {
+        val awm = AppWidgetManager.getInstance(context)
+        val gm = GlanceAppWidgetManager(context)
+        for ((receiver, make) in all) {
+            runCatching {
+                val widget = make()
+                for (id in awm.getAppWidgetIds(ComponentName(context, receiver))) {
+                    WidgetLog.add(context, "$origin aggiorna ${widget.javaClass.simpleName} id=$id")
+                    runCatching { widget.update(context, gm.getGlanceIdBy(id)) }
+                }
+            }
+        }
     }
 }

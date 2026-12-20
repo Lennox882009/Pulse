@@ -114,6 +114,8 @@ class WidgetCrossUpdateTest {
         inst.runOnMainSync { host.stopListening() }
         host.deleteAppWidgetId(id)
         inst.uiAutomation.dropShellPermissionIdentity()
+        out.appendLine("--- registro widget")
+        app.pulse.widget.WidgetLog.read(ctx).forEach { out.appendLine(it) }
         val dir = File(ctx.getExternalFilesDir(null), "anim").apply { mkdirs() }
         File(dir, "cross.txt").writeText(out.toString())
     }

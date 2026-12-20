@@ -1189,6 +1189,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lines += "--- Health Connect ---"
             lines += runCatching { repo.diagnostics() }.getOrElse { "errore ${it.javaClass.simpleName}" }
         }
+        lines += "--- Widget (ultimi passaggi) ---"
+        lines += app.pulse.widget.WidgetLog.read(app).takeLast(40).ifEmpty { listOf("nessuno") }
         lines += "--- Coach (Gemini) ---"
         lines += "Chiave inserita: ${prefs.geminiKey.isNotBlank()}, modello scelto: ${prefs.geminiModel}"
         GeminiClient.listModels(prefs.geminiKey)

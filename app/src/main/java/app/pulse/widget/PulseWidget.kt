@@ -31,6 +31,7 @@ import java.time.LocalDate
 class PulseWidget : GlanceAppWidget() {
     override val sizeMode = androidx.glance.appwidget.SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetLog.add(context, "disegna ${javaClass.simpleName} $id")
         val today = runCatching { HealthHistoryStore(context).loadDay(LocalDate.now(), emptyList()) }.getOrNull()
         val recovery = today?.recovery
         val recoveryText = recovery?.let { "$it%" } ?: "--"
@@ -82,6 +83,6 @@ private fun Metric(label: String, value: String, color: Color, sc: Float) {
     }
 }
 
-class PulseWidgetReceiver : GlanceAppWidgetReceiver() {
+class PulseWidgetReceiver : PulseReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PulseWidget()
 }
