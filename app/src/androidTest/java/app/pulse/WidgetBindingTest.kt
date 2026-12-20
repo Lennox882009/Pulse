@@ -28,6 +28,7 @@ class WidgetBindingTest {
             inst.uiAutomation.executeShellCommand("cmd appwidget grantbind --package app.pulse --user 0"),
         ).use { it.readBytes().decodeToString() }
         out.appendLine("grantbind: $grant")
+        inst.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
         val awm = AppWidgetManager.getInstance(ctx)
         val host = AppWidgetHost(ctx, 0x504c)
         val ids = listOf(OverviewWidgetReceiver::class.java, GiantWidgetReceiver::class.java).map { r ->
@@ -51,6 +52,7 @@ class WidgetBindingTest {
             dump("dopo updateAll")
         }
         ids.forEach { host.deleteAppWidgetId(it) }
+        inst.uiAutomation.dropShellPermissionIdentity()
         val dir = File(ctx.getExternalFilesDir(null), "anim").apply { mkdirs() }
         File(dir, "binding.txt").writeText(out.toString())
     }
