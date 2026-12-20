@@ -24,7 +24,10 @@ class WidgetBindingTest {
         val inst = InstrumentationRegistry.getInstrumentation()
         val ctx = inst.targetContext
         val out = StringBuilder()
-        inst.uiAutomation.executeShellCommand("cmd appwidget grantbind --package app.pulse --user 0").close()
+        val grant = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            inst.uiAutomation.executeShellCommand("cmd appwidget grantbind --package app.pulse --user 0"),
+        ).use { it.readBytes().decodeToString() }
+        out.appendLine("grantbind: $grant")
         val awm = AppWidgetManager.getInstance(ctx)
         val host = AppWidgetHost(ctx, 0x504c)
         val ids = listOf(OverviewWidgetReceiver::class.java, GiantWidgetReceiver::class.java).map { r ->
