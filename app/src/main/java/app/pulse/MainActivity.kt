@@ -49,8 +49,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -185,7 +185,13 @@ fun PulseApp(
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = tab.coerceIn(0, tabs.size - 1)) { tabs.size }
     androidx.compose.runtime.LaunchedEffect(tab) {
         val target = tab.coerceIn(0, tabs.size - 1)
-        if (pagerState.currentPage != target || pagerState.targetPage != target) pagerState.animateScrollToPage(target)
+        if (pagerState.currentPage == target && pagerState.targetPage == target) return@LaunchedEffect
+        // Scorrimento continuo da dove si è fino alla pagina scelta. animateScrollToPage da più di tre pagine di distanza
+        // salta prima a una pagina vicina (Cibo, per Coach) e poi scorre l'ultimo tratto: lo scatto che si vedeva.
+        val pages = (target - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+        val distance = pages * (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing)
+        val millis = 220 + 70 * kotlin.math.ceil(kotlin.math.abs(pages)).toInt()
+        pagerState.animateScrollBy(distance, androidx.compose.animation.core.tween(millis, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     val tick = app.pulse.ui.rememberTick()
     androidx.compose.runtime.LaunchedEffect(pagerState) {
