@@ -4,7 +4,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -19,8 +19,8 @@ class TabJankTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private fun click(text: String) {
-        runCatching { rule.onNodeWithText(text).performScrollTo() }
-        rule.onNodeWithText(text).performClick()
+        runCatching { rule.onAllNodesWithText(text)[0].performScrollTo() }
+        rule.onAllNodesWithText(text)[0].performClick()
         rule.waitForIdle()
     }
 
