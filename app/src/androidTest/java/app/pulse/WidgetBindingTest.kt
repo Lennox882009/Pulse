@@ -35,7 +35,7 @@ class WidgetBindingTest {
         }
         runBlocking {
             val gm = GlanceAppWidgetManager(ctx)
-            fun dump(tag: String) {
+            suspend fun dump(tag: String) {
                 out.appendLine("-- $tag")
                 for ((name, cls) in listOf(
                     "Pulse" to PulseWidget::class.java, "Calendar" to CalendarWidget::class.java, "Food" to FoodWidget::class.java,
