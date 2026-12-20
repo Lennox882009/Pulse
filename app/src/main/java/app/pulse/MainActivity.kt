@@ -454,7 +454,7 @@ private fun MainTabs(
     androidx.compose.foundation.pager.HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
-        beyondViewportPageCount = 0,
+        beyondViewportPageCount = 4,
         key = { it },
     ) { t ->
         Box(Modifier.fillMaxSize()) {
