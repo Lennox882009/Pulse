@@ -87,6 +87,7 @@ import app.pulse.data.NutritionStore
 import androidx.glance.appwidget.updateAll
 import app.pulse.data.DailyPoint
 import app.pulse.widget.PulseWidget
+import app.pulse.widget.WidgetLog
 import app.pulse.data.HistoryImporter
 import app.pulse.data.ImportProgress
 import app.pulse.data.SleepHistoryStore
@@ -1190,7 +1191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lines += runCatching { repo.diagnostics() }.getOrElse { "errore ${it.javaClass.simpleName}" }
         }
         lines += "--- Widget (ultimi passaggi) ---"
-        lines += app.pulse.widget.WidgetLog.read(app).takeLast(40).ifEmpty { listOf("nessuno") }
+        lines += WidgetLog.read(app).takeLast(40).ifEmpty { listOf("nessuno") }
         lines += "--- Coach (Gemini) ---"
         lines += "Chiave inserita: ${prefs.geminiKey.isNotBlank()}, modello scelto: ${prefs.geminiModel}"
         GeminiClient.listModels(prefs.geminiKey)
