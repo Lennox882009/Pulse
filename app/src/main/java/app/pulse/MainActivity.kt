@@ -451,10 +451,19 @@ private fun MainTabs(
     onOpenCoachSettings: () -> Unit,
     onOpenDetail: (TrendMetric) -> Unit,
 ) {
+    // Le altre schermate si costruiscono a una a una poco dopo l'apertura: così, passando da Oggi a Coach, Cibo e le altre
+    // sono già pronte e non si costruiscono mentre scorrono (era lo scatto su Cibo).
+    var preload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (preload < 4) {
+            kotlinx.coroutines.delay(if (preload == 0) 1200L else 450L)
+            preload++
+        }
+    }
     androidx.compose.foundation.pager.HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
-        beyondViewportPageCount = 4,
+        beyondViewportPageCount = preload,
         key = { it },
     ) { t ->
         Box(Modifier.fillMaxSize()) {
