@@ -104,6 +104,13 @@ class WidgetCrossUpdateTest {
         )
         Thread.sleep(6000)
         dump("dopo update a tutti")
+        // 3) l'aggiornamento che l'app fa da sola all'apertura
+        runBlocking { PulseWidgets.updateAll(ctx) }
+        Thread.sleep(6000)
+        dump("dopo PulseWidgets.updateAll")
+        runBlocking { PulseWidgets.updateAll(ctx) }
+        Thread.sleep(4000)
+        dump("dopo secondo updateAll")
         inst.runOnMainSync { host.stopListening() }
         host.deleteAppWidgetId(id)
         inst.uiAutomation.dropShellPermissionIdentity()
