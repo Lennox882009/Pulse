@@ -16,6 +16,7 @@ import app.pulse.widget.CalendarWidget
 import app.pulse.widget.FoodWidget
 import app.pulse.widget.GiantWidget
 import app.pulse.widget.OverviewWidget
+import app.pulse.widget.PulseWidget
 import app.pulse.widget.WidgetData
 import app.pulse.widget.WidgetEvent
 import app.pulse.widget.WidgetFood
@@ -96,6 +97,7 @@ class WidgetScreenshotTest {
             Triple("giant", { GiantWidget() }, listOf(180 to 260, 250 to 420, 300 to 560, 360 to 640)),
             Triple("overview", { OverviewWidget() }, listOf(180 to 200, 250 to 260, 300 to 330, 360 to 420)),
             Triple("food", { FoodWidget() }, listOf(150 to 130, 220 to 130, 300 to 150, 360 to 200)),
+            Triple("pulse", { PulseWidget() }, listOf(180 to 110, 290 to 130, 360 to 140, 360 to 190, 360 to 230, 360 to 330)),
             Triple("calendar", { CalendarWidget() }, listOf(180 to 120, 300 to 150, 300 to 300)),
         )
         for ((snapName, snap) in listOf("dati" to full, "vuoto" to empty)) {
