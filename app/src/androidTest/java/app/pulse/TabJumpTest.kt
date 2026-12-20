@@ -51,7 +51,7 @@ class TabJumpTest {
         try {
             rule.onNodeWithContentDescription("Coach").performClick()
             var t = 0L
-            for (step in listOf(30L, 40L, 40L, 60L, 80L, 100L, 150L, 250L)) {
+            for (step in List(30) { 25L }) {
                 rule.mainClock.advanceTimeBy(step)
                 t += step
                 val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
