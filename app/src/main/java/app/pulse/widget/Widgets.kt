@@ -24,6 +24,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -143,6 +144,57 @@ private fun Buttons(context: Context, s: Float, photo: Boolean, short: Boolean =
             DishButton(context, s, short, GlanceModifier.defaultWeight())
         }
     }
+}
+
+// ---------------------------------------------------------------- generale (solo cerchi)
+
+/**
+ * Widget con i cerchi Recupero, Sforzo e Sonno. Pensato per 5x2 e 5x3: se è largo e basso (5x2) i cerchi stanno a sinistra
+ * e i tasti a destra, uno sopra l'altro; se è più alto (5x3 e oltre) i cerchi stanno sopra e i tasti sotto.
+ */
+class PulseWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetLog.add(context, "disegna ${javaClass.simpleName} $id")
+        val snap = WidgetData.load(context)
+        provideContent {
+            val size = LocalSize.current
+            val m = Metrics(size.width.value, size.height.value, 300f, 150f)
+            Shell(m.s) {
+                if (m.innerW >= 250f && m.innerH < 150f) {
+                    val btnW = 88f * m.s
+                    val circlesW = m.innerW - btnW - 10f * m.s
+                    val plan = WidgetMath.ringPlan(m.innerH, 4f * m.s, m.s, circlesW * 0.28f, labelsFit = circlesW >= 190f)
+                    Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = GlanceModifier.defaultWeight().fillMaxHeight().clickable(WidgetActions.open(context)),
+                            contentAlignment = Alignment.Center,
+                        ) { CirclesRow(snap, plan, m.s) }
+                        Spacer(GlanceModifier.width(m.s.dp(10)))
+                        Column(modifier = GlanceModifier.width(btnW.dp)) {
+                            LiveButton(context, m.s, GlanceModifier.fillMaxWidth())
+                            if (m.innerH >= 96f * m.s) {
+                                Spacer(GlanceModifier.height(m.s.dp(8)))
+                                DishButton(context, m.s, short = true, modifier = GlanceModifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                } else {
+                    val h = m.innerH - m.buttonsH
+                    Box(
+                        modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context)),
+                        contentAlignment = Alignment.Center,
+                    ) { CirclesBlock(snap, h, m) }
+                    Spacer(GlanceModifier.height(m.s.dp(8)))
+                    Buttons(context, m.s, photo = true, short = m.innerW < 240f)
+                }
+            }
+        }
+    }
+}
+
+class PulseWidgetReceiver : PulseReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = PulseWidget()
 }
 
 // ---------------------------------------------------------------- calendario
