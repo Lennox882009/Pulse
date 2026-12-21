@@ -1,6 +1,6 @@
 # Da fare
 
-Elenco delle cose rimandate di proposito. Aggiornato il 16 dicembre 2026.
+Elenco delle cose rimandate di proposito. Aggiornato il 21 dicembre 2026.
 
 ## Segnali extra negli avvisi sulla baseline
 
@@ -60,7 +60,7 @@ Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e te
 **Passo 4: Cardio (fatto in PR, da provare sul telefono)**
 - Schede Durata attività, Energia attiva (mese contro mese scorso), VO2 max e calo della FC dopo l'allenamento nella pagina Sport; barra delle zone su ogni allenamento. Zone di frequenza e Focus cardio come schede di riepilogo: non richiesti per ora.
 
-**Alla fine:** tag v1.0.23 (lo crea l'utente), installazione e controllo di widget, scheda Hevy, migrazione del database 10 a 11, Diagnostica e Monitor. Poi arriva il Fitbit Air.
+**Alla fine:** i tag li crea l'utente (l'ultimo al 21 dicembre è la v1.0.29, provata sul telefono). Da riguardare sul telefono: widget (anche dopo chiusura e riapertura dell'app; la Diagnostica ha un registro dei passaggi dei widget), scheda Hevy, Diagnostica e Monitor. Poi arriva il Fitbit Air.
 
 ## Scartato di comune accordo (nessuna influenza sull'uso)
 
