@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -38,7 +39,8 @@ class ScreenshotTest {
 
     private fun shot(name: String) {
         rule.waitForIdle()
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        // Con una finestra di dialogo aperta le radici sono due: si fotografa quella dell'attività (la prima).
+        val bmp = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
@@ -148,13 +150,14 @@ class ScreenshotTest {
         step("16e_switch_fine") { rule.onAllNodes(isToggleable())[0].performScrollTo() }
         step("20_oggi") { clickDesc("Oggi"); settle() }
         step("21_impostazioni") { clickDesc("Impostazioni"); settle() }
-        step("22_aspetto") { click("Aspetto"); settle() }
+        // Impostazioni ora è organizzata in pagine: Profilo, Obiettivi, Allenamento, Notifiche, Coach AI, Collegamenti e aspetto.
+        step("22_aspetto") { click("Collegamenti e aspetto"); settle() }
         step("23_tema_chiaro") { click("Chiaro"); settle() }
         step("24_tema_scuro") { click("Scuro"); settle() }
         step("25_indietro") { clickDesc("Indietro"); settle() }
         step("26_obiettivi") { click("Obiettivi"); settle() }
         step("27_obiettivi_indietro") { clickDesc("Indietro"); settle() }
-        step("28_dati") { click("Dati e permessi"); settle() }
+        step("28_dati") { click("Collegamenti e aspetto"); settle() }
         step("29_diagnostica") {
             click("Prepara diagnostica"); settle()
         }
@@ -189,7 +192,14 @@ class ScreenshotTest {
         step("38d_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); hideKeyboard(); settle() }
         step("38e_modifica_vecchia") { rule.onAllNodesWithContentDescription("Modifica il messaggio")[1].performClick(); settle() }
         step("38f_modifica_annulla") { rule.onNodeWithText("Annulla").performClick(); hideKeyboard(); settle() }
-        step("38g_rigenera_vecchia") { rule.onAllNodesWithText("Rigenera")[1].performClick(); settle() }
+        step("38g_rigenera_vecchia") {
+            // Fuori dalla modifica (con la modifica aperta Rigenera non c'è) e sulla risposta più in alto, cioè la vecchia.
+            rule.runOnUiThread { androidx.lifecycle.ViewModelProvider(rule.activity)[MainViewModel::class.java].cancelEdit() }
+            settle()
+            val nodes = rule.onAllNodesWithText("Rigenera")
+            val oldest = (0 until nodes.fetchSemanticsNodes().size).minByOrNull { nodes[it].fetchSemanticsNode().boundsInRoot.top } ?: 0
+            nodes[oldest].performClick(); settle()
+        }
         step("38h_rigenera_annulla") { rule.onNodeWithText("Annulla").performClick(); settle() }
         step("38i_scrivendo") {
             rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Ciao coach, una domanda")
@@ -202,10 +212,12 @@ class ScreenshotTest {
             rule.onNodeWithText("Prima di allegare una foto").assertIsDisplayed()
             click("Annulla"); settle()
         }
-        step("41_chi_sei") { clickDesc("Impostazioni"); click("Chi sei"); settle() }
+        // L'ingranaggio del Coach apre subito la pagina Coach AI: si torna al menu e si entra in Profilo.
+        step("41_chi_sei") { clickDesc("Impostazioni"); clickDesc("Indietro"); click("Profilo"); click("Chi sei"); settle() }
         step("42_chi_sei_indietro") { clickDesc("Indietro"); settle() }
-        step("43_imposta_obiettivi") { click("Imposta obiettivi"); settle() }
-        step("44_imposta_indietro") { clickDesc("Indietro"); settle() }
+        step("42b_profilo_indietro") { clickDesc("Indietro"); settle() }
+        step("43_imposta_obiettivi") { click("Obiettivi"); click("Calcola dalle mie risposte"); settle() }
+        step("44_imposta_indietro") { clickDesc("Indietro"); clickDesc("Indietro"); settle() }
         step("31_oggi_dopo_tema") { clickDesc("Oggi"); settle() }
         File(dir, "failures.txt").writeText(failures.joinToString("\n"))
         assertTrue("Passi falliti:\n" + failures.joinToString("\n"), failures.isEmpty())
