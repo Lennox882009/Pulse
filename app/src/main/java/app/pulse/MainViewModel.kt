@@ -799,7 +799,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             for ((date, m) in repo.loadBlock(prefs, today.minusDays(app.pulse.data.HrvNights.RETRO_SYNC_DAYS), today.minusDays(1))) {
                 healthHistoryStore.saveSnapshot(date, m, pruneWorkouts = false)
-                m.sleep?.let { sleepHistoryStore.save(listOf(date to it.asleepMin)) }
+                sleepHistoryStore.save(listOfNotNull(m.sleep?.let { date to it.asleepMin }), setOfNotNull(date.takeIf { m.sleep == null && m.napMin > 0 }))
             }
             prefs.retroSyncDay = today.toString()
         }
@@ -824,7 +824,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val fresh = healthHistoryStore.isFresh(today, LIVE_DATA_MAX_AGE_MS)
                     if (force || cached == null || !fresh) {
                         val loaded = repo.load(prefs)
-                        sleepHistoryStore.save(loaded.sleepHistory)
+                        sleepHistoryStore.save(loaded.sleepHistory, loaded.napOnlyDays)
                         healthHistoryStore.saveSnapshot(today, loaded)
                         metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
                         retroSync(today)
@@ -1461,6 +1461,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         metrics?.sleepHistory?.forEach { (d, m) -> if (m > 0) out[d] = m }
         return out
     }
+
+    /** Minuti di pisolino per giorno (solo per i totali descrittivi: mai per debito o punteggi). */
+    fun napMinutes(): Map<LocalDate, Int> = history.filter { it.napMin > 0 }.associate { it.date to it.napMin }
 
     /** Percorso di un allenamento letto da Health Connect dopo il consenso. */
     fun saveWorkoutRoute(id: String, route: List<Pair<Double, Double>>) {

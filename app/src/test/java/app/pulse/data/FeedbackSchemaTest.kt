@@ -12,7 +12,7 @@ import java.io.File
  */
 class FeedbackSchemaTest {
     private fun schema(): JSONObject {
-        val f = File("schemas/app.pulse.data.PulseDatabase/11.json")
+        val f = File("schemas/app.pulse.data.PulseDatabase/12.json")
         assertTrue("Schema di Room non trovato: ${f.absolutePath}", f.exists())
         return JSONObject(f.readText()).getJSONObject("database")
     }
@@ -62,7 +62,13 @@ class FeedbackSchemaTest {
         assertEquals(4, SensorSql.ADD_COLUMNS.size)
     }
 
-    @Test fun databaseVersionIsEleven() {
-        assertEquals(11, schema().getInt("version"))
+    @Test fun databaseVersionIsTwelve() {
+        assertEquals(12, schema().getInt("version"))
+    }
+
+    @Test fun napColumnMatchesRoom() {
+        val create = createSql(entity("daily_metrics"))
+        assertTrue(create, create.contains("`napMin` INTEGER NOT NULL DEFAULT 0"))
+        assertTrue(NapSql.ADD_COLUMN, NapSql.ADD_COLUMN.endsWith("`napMin` INTEGER NOT NULL DEFAULT 0"))
     }
 }

@@ -78,6 +78,10 @@ data class DayMetrics(
     val respiratoryRate: Double? = null,
     val skinTempDelta: Double? = null,
     val spo2: Double? = null,
+    /** Minuti dormiti nei pisolini del giorno: separati da [sleep], non entrano in punteggi né debito. */
+    val napMin: Int = 0,
+    /** Giorni recenti con soli pisolini (solo per i dati letti ora): la loro vecchia durata salvata va tolta. */
+    val napOnlyDays: Set<LocalDate> = emptySet(),
     /** Riduzione percentuale della FC mediana nel sonno rispetto alla FC da sveglio; nulla se i battiti non bastano. */
     val sleepHrDip: Double? = null,
     /** Notti valide di HRV prima di oggi e stato della baseline (solo per i dati letti ora; nullo se non noto). */

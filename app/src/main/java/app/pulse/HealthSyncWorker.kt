@@ -104,7 +104,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val prefs = Prefs(applicationContext)
         val today = LocalDate.now()
         val metrics = repo.load(prefs)
-        SleepHistoryStore(applicationContext).save(metrics.sleepHistory)
+        SleepHistoryStore(applicationContext).save(metrics.sleepHistory, metrics.napOnlyDays)
         HealthHistoryStore(applicationContext).saveSnapshot(today, metrics)
 
         val unknown = cursors.any { it.unknownChange || it.expired }
@@ -119,7 +119,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         for (day in past) {
             for ((date, m) in repo.loadBlock(prefs, day, day)) {
                 history.saveSnapshot(date, m, pruneWorkouts = false)
-                m.sleep?.let { sleepStore.save(listOf(date to it.asleepMin)) }
+                sleepStore.save(listOfNotNull(m.sleep?.let { date to it.asleepMin }), setOfNotNull(date.takeIf { m.sleep == null && m.napMin > 0 }))
             }
         }
 

@@ -138,7 +138,10 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
             var offset by remember { mutableStateOf(0) }
             var explore by remember { mutableStateOf(false) }
             val today = java.time.LocalDate.now()
-            val minutes = vm.sleepMinutes()
+            val night = vm.sleepMinutes()
+            val naps = vm.napMinutes()
+            // Totale del giorno: notte più pisolini. La notte resta distinta nel testo e nel colore della barra.
+            val minutes = (night.keys + naps.keys).associateWith { (night[it] ?: 0) + (naps[it] ?: 0) }
             val oldest = vm.oldestDataDate()
             val maxOffset = HistoryRange.maxOffset(today, oldest, 7)
             val end = HistoryRange.windowEnd(today, offset, 7)
@@ -148,7 +151,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     val sel = picked?.let { hist.getOrNull(it) }
                     SectionHeader(
                         if (offset == 0) "Ultimi 7 giorni" else "Settimana",
-                        sel?.let { "${it.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN)} ${it.first.dayOfMonth}: ${if (it.second > 0) fmtMin(it.second) else "nessun dato"}" }
+                        sel?.let { "${it.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN)} ${it.first.dayOfMonth}: ${if (it.second > 0) fmtMin(it.second) else "nessun dato"}" + (naps[it.first]?.let { n -> if (night[it.first] == null) " (solo pisolino)" else " (di cui ${fmtMin(n)} di pisolino)" } ?: "") }
                             ?: "obiettivo ${"%.1f".format(vm.prefs.sleepTargetH)} h",
                     )
                     PeriodHeader(
@@ -180,7 +183,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                                 val h = rememberSpringValue((90f * min / top).coerceAtLeast(if (min > 0) 4f else 2f), "sleep-bar-$offset-$i-$min")
                                 val color = when {
                                     on -> C.accent
-                                    min >= target -> C.sleep
+                                    (night[date] ?: 0) >= target -> C.sleep
                                     else -> C.sleep.copy(alpha = 0.4f)
                                 }
                                 Box(Modifier.size(width = 16.dp, height = h.dp).clip(RoundedCornerShape(5.dp)).background(color))
@@ -196,8 +199,12 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     }
                 }
             }
+            if (hist.any { it.first in naps }) Text(
+                "Le barre includono i pisolini: si colorano in pieno solo se la notte da sola raggiunge l'obiettivo.",
+                color = C.dim, fontSize = 11.sp,
+            )
             if (explore) HistoryExplorer(
-                "Sonno", C.sleep, fullSeries(oldest, today, minutes.mapValues { it.value.toDouble() }),
+                if (naps.isEmpty()) "Sonno" else "Sonno, pisolini inclusi", C.sleep, fullSeries(oldest, today, minutes.mapValues { it.value.toDouble() }),
                 fmt = { fmtMin(it.toInt()) }, goal = target.toDouble(), initialScale = 1, onDismiss = { explore = false },
             )
             Spacer(Modifier.height(12.dp))

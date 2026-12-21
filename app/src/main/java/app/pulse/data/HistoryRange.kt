@@ -25,7 +25,7 @@ object HistoryImport {
 
     /** Un giorno senza nessun dato: serve a capire quando si è risaliti oltre l'inizio dei dati. */
     fun isEmptyDay(m: DayMetrics): Boolean =
-        m.sleep == null && m.hrv == null && m.rhr == null && m.steps <= 0L && m.workouts.isEmpty()
+        m.sleep == null && m.napMin == 0 && m.hrv == null && m.rhr == null && m.steps <= 0L && m.workouts.isEmpty()
 }
 
 /** Scorrimento a finestre (settimana, mese…) dei grafici storici. */

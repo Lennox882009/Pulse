@@ -36,7 +36,10 @@ class HistoryImporter(
             val block = repo.loadBlock(prefs, blockFirst, cursor)
             for ((date, metrics) in block) {
                 history.saveSnapshot(date, metrics, pruneWorkouts = false)
-                metrics.sleep?.let { sleepHistory.save(listOf(date to it.asleepMin)) }
+                sleepHistory.save(
+                    listOfNotNull(metrics.sleep?.let { date to it.asleepMin }),
+                    setOfNotNull(date.takeIf { metrics.sleep == null && metrics.napMin > 0 }),
+                )
             }
             prefs.historyOldestDone = blockFirst.toString()
             cursor = blockFirst.minusDays(1)

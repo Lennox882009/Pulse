@@ -156,75 +156,14 @@ class HealthRepository(private val context: Context) {
         return out
     }
 
-    private fun summarize(recs: List<SleepSessionRecord>, targetMin: Int): SleepSummary {
-        var deep = 0L
-        var rem = 0L
-        var light = 0L
-        var awake = 0L
-        var asleep = 0L
-        var inBed = 0L
-        var staged = false
-        val stageItems = mutableListOf<SleepStageItem>()
-        for (r in recs) {
-            val total = Duration.between(r.startTime, r.endTime).toMinutes()
-            inBed += total
-            if (r.stages.isEmpty()) {
-                asleep += total
-            } else {
-                staged = true
-                for (s in r.stages) {
-                    val m = Duration.between(s.startTime, s.endTime).toMinutes()
-                    stageItems += SleepStageItem(r.metadata.id, s.startTime, s.endTime, s.stage)
-                    when (s.stage) {
-                        SleepSessionRecord.STAGE_TYPE_DEEP -> {
-                            deep += m
-                            asleep += m
-                        }
-                        SleepSessionRecord.STAGE_TYPE_REM -> {
-                            rem += m
-                            asleep += m
-                        }
-                        SleepSessionRecord.STAGE_TYPE_LIGHT,
-                        SleepSessionRecord.STAGE_TYPE_SLEEPING -> {
-                            light += m
-                            asleep += m
-                        }
-                        SleepSessionRecord.STAGE_TYPE_AWAKE,
-                        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
-                        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> {
-                            awake += m
-                        }
-                        else -> {}
-                    }
-                }
-            }
-        }
-        if (asleep == 0L) {
-            asleep = inBed
-            staged = false
-        }
-        val score = Scores.sleepScore(
-            asleepMin = asleep.toInt(),
-            inBedMin = inBed.toInt(),
-            deepMin = deep.toInt(),
-            remMin = rem.toInt(),
-            hasStages = staged,
-            targetMin = targetMin,
+    /** Notti e pisolini tra le sessioni di Health Connect; la classificazione è in [SleepSessions]. */
+    private suspend fun sleepDays(start: Instant, end: Instant, targetMin: Int, zone: ZoneId): SleepDays =
+        SleepSessions.byDay(
+            readAll<SleepSessionRecord>(start, end).map { r ->
+                SleepRec(r.metadata.id, r.startTime, r.endTime, r.stages.map { SleepStageItem(r.metadata.id, it.startTime, it.endTime, it.stage) })
+            },
+            targetMin, zone,
         )
-        return SleepSummary(
-            start = recs.minOf { it.startTime },
-            end = recs.maxOf { it.endTime },
-            asleepMin = asleep.toInt(),
-            inBedMin = inBed.toInt(),
-            deepMin = deep.toInt(),
-            remMin = rem.toInt(),
-            lightMin = light.toInt(),
-            awakeMin = awake.toInt(),
-            hasStages = staged,
-            score = score,
-            stages = stageItems,
-        )
-    }
 
     private fun exerciseName(type: Int): String = SportNames.name(type)
 
@@ -328,12 +267,9 @@ class HealthRepository(private val context: Context) {
         val start28 = today.minusDays(28).atStartOfDay(zone).toInstant()
         val targetMin = (prefs.sleepTargetH * 60).toInt()
 
-        // --- Sonno (ultimi 28 giorni, sessioni di almeno 60 minuti) ---
-        val sleepRecs = readAll<SleepSessionRecord>(today.minusDays(28).atStartOfDay(zone).toInstant(), now)
-            .filter { Duration.between(it.startTime, it.endTime).toMinutes() >= 60 }
-        val summaries = sleepRecs
-            .groupBy { it.endTime.atZone(zone).toLocalDate() }
-            .mapValues { summarize(it.value, targetMin) }
+        // --- Sonno (ultimi 28 giorni). Le notti escludono i pisolini, contati a parte ---
+        val sleepDays = sleepDays(today.minusDays(28).atStartOfDay(zone).toInstant(), now, targetMin, zone)
+        val summaries = sleepDays.nights
         val sleep = summaries[today]
         val history = (13 downTo 0).map { d ->
             val date = today.minusDays(d.toLong())
@@ -411,6 +347,8 @@ class HealthRepository(private val context: Context) {
             sleepHrDip = sleepHrDip(sleep),
             sleep = sleep,
             sleepHistory = history,
+            napMin = sleepDays.napMin[today] ?: 0,
+            napOnlyDays = sleepDays.napOnly,
             hrv = hrv,
             hrvNights = hrvBaseline.nights,
             hrvBaselineStatus = hrvBaseline.status,
@@ -449,10 +387,8 @@ class HealthRepository(private val context: Context) {
         val readEnd = lastDay.plusDays(1).atStartOfDay(zone).toInstant()
         val targetMin = (prefs.sleepTargetH * 60).toInt()
 
-        val summaries = readAll<SleepSessionRecord>(readStart, readEnd)
-            .filter { Duration.between(it.startTime, it.endTime).toMinutes() >= 60 }
-            .groupBy { it.endTime.atZone(zone).toLocalDate() }
-            .mapValues { summarize(it.value, targetMin) }
+        val sleepDays = sleepDays(readStart, readEnd, targetMin, zone)
+        val summaries = sleepDays.nights
         val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(readStart, readEnd)
         val hrvByDay = HrvNights.byDay(hrvRecs.map { it.time to it.heartRateVariabilityMillis }, summaries)
         val rhrByDay = readAll<RestingHeartRateRecord>(readStart, readEnd)
@@ -509,6 +445,7 @@ class HealthRepository(private val context: Context) {
                 sleepHrDip = if (!day.isBefore(LocalDate.now().minusDays(14))) sleepHrDip(sleep) else null,
                 sleep = sleep,
                 sleepHistory = emptyList(),
+                napMin = sleepDays.napMin[day] ?: 0,
                 hrv = hrv,
                 hrvNights = base.hrvNights,
                 hrvBaselineStatus = base.hrvStatus,
