@@ -212,7 +212,8 @@ class ScreenshotTest {
             rule.onNodeWithText("Prima di allegare una foto").assertIsDisplayed()
             click("Annulla"); settle()
         }
-        step("41_chi_sei") { clickDesc("Impostazioni"); click("Profilo"); click("Chi sei"); settle() }
+        // L'ingranaggio del Coach apre subito la pagina Coach AI: si torna al menu e si entra in Profilo.
+        step("41_chi_sei") { clickDesc("Impostazioni"); clickDesc("Indietro"); click("Profilo"); click("Chi sei"); settle() }
         step("42_chi_sei_indietro") { clickDesc("Indietro"); settle() }
         step("42b_profilo_indietro") { clickDesc("Indietro"); settle() }
         step("43_imposta_obiettivi") { click("Obiettivi"); click("Calcola dalle mie risposte"); settle() }
