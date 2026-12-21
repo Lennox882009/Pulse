@@ -70,6 +70,9 @@ interface SleepHistoryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<SleepHistoryEntry>)
+
+    @Query("DELETE FROM sleep_history WHERE date IN (:dates)")
+    suspend fun delete(dates: List<String>)
 }
 
 @Entity(tableName = "daily_metrics")
@@ -99,6 +102,7 @@ data class DailyMetricsEntity(
     val respiratoryRate: Double? = null,
     val skinTempDelta: Double? = null,
     val spo2: Double? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val napMin: Int = 0,
 )
 
 @Entity(tableName = "workouts", indices = [Index(value = ["startMs"])])
@@ -335,7 +339,7 @@ interface WeightDao {
         FeedbackDailyBudgetEntity::class,
         DiaryDayFlag::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class PulseDatabase : RoomDatabase() {
@@ -366,7 +370,7 @@ internal object PulseDatabaseProvider {
 
     fun get(context: Context): PulseDatabase = instance ?: synchronized(this) {
         instance ?: Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
             .build()
             .also { instance = it }
     }
@@ -379,6 +383,11 @@ internal object PulseDatabaseProvider {
                     "asleepMin INTEGER NOT NULL)",
             )
         }
+    }
+
+    /** Minuti di pisolino separati da quelli della notte. */
+    private val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) = NapSql.migrate(db)
     }
 
     /** Coda del feedback (domande, scadenze e tempo dedicato ogni giorno). SQL in FeedbackSql, verificato in CI contro lo schema di Room. */
@@ -569,7 +578,9 @@ class NutritionStore(context: Context) {
 class SleepHistoryStore(context: Context) {
     private val dao = PulseDatabaseProvider.get(context.applicationContext).sleepHistoryDao()
 
-    suspend fun save(history: List<Pair<java.time.LocalDate, Int>>) {
+    /** [napOnly] sono giorni senza notte: un eventuale pisolino salvato prima come notte viene tolto. */
+    suspend fun save(history: List<Pair<java.time.LocalDate, Int>>, napOnly: Set<java.time.LocalDate> = emptySet()) {
+        if (napOnly.isNotEmpty()) dao.delete(napOnly.map { it.toString() })
         val entries = history
             .filter { it.second > 0 }
             .map { (date, minutes) -> SleepHistoryEntry(date.toString(), minutes) }
@@ -613,4 +624,10 @@ object SensorSql {
     )
 
     fun migrate(db: SupportSQLiteDatabase) = ADD_COLUMNS.forEach { db.execSQL(it) }
+}
+
+object NapSql {
+    const val ADD_COLUMN = "ALTER TABLE `daily_metrics` ADD COLUMN `napMin` INTEGER NOT NULL DEFAULT 0"
+
+    fun migrate(db: SupportSQLiteDatabase) = db.execSQL(ADD_COLUMN)
 }

@@ -51,10 +51,11 @@ object MonthlyReport {
             .filterKeys { YearMonth.from(it) == m }.values.map { l -> l.sumOf { it.kcal }.toDouble() }.let(::avg)
         fun weightEnd(m: YearMonth) = weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() }
             .filter { YearMonth.from(it.first) == m }.maxByOrNull { it.first }?.second
-        fun sleepH(l: List<DailyPoint>) = avg(l.mapNotNull { p -> p.asleepMin?.takeIf { it > 0 }?.let { it / 60.0 } })
+        fun sleepH(l: List<DailyPoint>) = avg(l.mapNotNull { p -> p.restMin()?.let { it / 60.0 } })
+        val napped = (cur + prev).any { it.restMin() != null && it.napMin > 0 }
         val metrics = listOf(
             MetricStat("Recupero medio", avg(cur.mapNotNull { it.recovery?.toDouble() }), avg(prev.mapNotNull { it.recovery?.toDouble() }), "%", 0, true),
-            MetricStat("Sonno medio", sleepH(cur), sleepH(prev), "h", 1, true),
+            MetricStat(if (napped) "Sonno medio (con pisolini)" else "Sonno medio", sleepH(cur), sleepH(prev), "h", 1, true),
             MetricStat("Punteggio del sonno", avg(cur.mapNotNull { it.sleepScore?.toDouble() }), avg(prev.mapNotNull { it.sleepScore?.toDouble() }), "", 0, true),
             MetricStat("HRV", avg(cur.mapNotNull { it.hrv }), avg(prev.mapNotNull { it.hrv }), "ms", 0, true),
             MetricStat("Battito a riposo", avg(cur.mapNotNull { it.rhr }), avg(prev.mapNotNull { it.rhr }), "bpm", 0, false),
@@ -79,7 +80,7 @@ object MonthlyReport {
         fun series(f: (DailyPoint) -> Double?) = (1..days).map { d -> byDate[month.atDay(d)]?.let(f) }
         return MonthReport(
             month, metrics, ws.size, ws.sumOf { ((it.end.epochSecond - it.start.epochSecond) / 60).toInt() }, sports, hevyMonth,
-            series { it.recovery?.toDouble() }, series { p -> p.asleepMin?.takeIf { it > 0 }?.let { it / 60.0 } }, cur.size,
+            series { it.recovery?.toDouble() }, series { p -> p.restMin()?.let { it / 60.0 } }, cur.size,
         )
     }
 }

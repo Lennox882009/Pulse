@@ -22,7 +22,11 @@ data class DailyPoint(
     val respiratoryRate: Double? = null,
     val skinTempDelta: Double? = null,
     val spo2: Double? = null,
-)
+    val napMin: Int = 0,
+) {
+    /** Totale descrittivo del giorno (notte più pisolini), solo se c'è una notte: un giorno di soli pisolini falserebbe le medie. */
+    fun restMin(): Double? = asleepMin?.takeIf { it > 0 }?.let { (it + napMin).toDouble() }
+}
 
 /** Da riga del database ad allenamento mostrabile. */
 fun WorkoutEntity.toItem(): WorkoutItem = WorkoutItem(
@@ -102,6 +106,7 @@ class HealthHistoryStore(context: Context) {
             respiratoryRate = metrics.respiratoryRate,
             skinTempDelta = metrics.skinTempDelta,
             spo2 = metrics.spo2,
+            napMin = metrics.napMin,
         )
         // Un percorso già scaricato non si perde se la nuova lettura non lo ha (serve il consenso per rileggerlo).
         val oldRoutes = if (metrics.workouts.isEmpty()) emptyMap() else dao.workoutsByIds(metrics.workouts.map { it.id }).associate { it.id to it.route }
@@ -176,6 +181,7 @@ class HealthHistoryStore(context: Context) {
                     respiratoryRate = r.respiratoryRate,
                     skinTempDelta = r.skinTempDelta,
                     spo2 = r.spo2,
+                    napMin = r.napMin,
                 )
             }
         }
@@ -230,7 +236,10 @@ class HealthHistoryStore(context: Context) {
             .take(15)
             .map { it.toItem() }
         val sleep = row.asleepMin?.let { asleep ->
-            val stageItems = stages.map { stage ->
+            // Un salvataggio precedente può aver lasciato le fasi di un pisolino nello stesso giorno: restano fuori dalla notte.
+            val from = row.sleepStartMs ?: Long.MIN_VALUE
+            val to = row.sleepEndMs ?: Long.MAX_VALUE
+            val stageItems = stages.filter { it.startMs >= from && it.endMs <= to }.map { stage ->
                 SleepStageItem(
                     sessionId = stage.sessionId,
                     start = Instant.ofEpochMilli(stage.startMs),
@@ -266,6 +275,7 @@ class HealthHistoryStore(context: Context) {
             recovery = row.recovery,
             workouts = workoutItems,
             recoveryCalibrationDays = row.recoveryCalibrationDays,
+            napMin = row.napMin,
             respiratoryRate = row.respiratoryRate,
             skinTempDelta = row.skinTempDelta,
             spo2 = row.spo2,

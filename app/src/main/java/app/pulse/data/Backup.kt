@@ -70,7 +70,7 @@ object Backup {
     }
 
     /** Deve coincidere con la versione di PulseDatabase (c'è un test che lo controlla). */
-    internal const val DB_VERSION = 11
+    internal const val DB_VERSION = 12
 
     fun export(context: Context, out: OutputStream) {
         val tmp = File(context.cacheDir, "backup-export.db").also { it.delete() }

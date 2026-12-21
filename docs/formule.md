@@ -42,6 +42,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 17 dic 2026 | 15 | Monitor della salute in Oggi: sei riquadri (respirazione, FC a riposo, HRV, SpO2, temperatura, sonno) con valore, parola e barra rispetto alla tua norma dei 28 giorni | nessun punteggio esistente cambia; riquadro nuovo |
 | 17 dic 2026 | 16 | Pagina Sonno: sei giudizi sulla notte (durata, riduzione della frequenza cardiaca, REM, profondo, efficienza, continuità) con cinque livelli | nessun punteggio cambia; vista nuova |
 | 17 dic 2026 | 17 | Pagina Sport: schede Durata attività, Energia attiva (mese in corso contro mese scorso), VO2 max, calo della FC dopo l'allenamento; barra delle zone su ogni allenamento | nessun punteggio cambia; viste nuove |
+| 21 dic 2026 | — | Pisolini riconosciuti a parte: non sono più sommati alla notte né valutati come notte | Sonno e Recupero non includono più i pisolini; i totali descrittivi del sonno li includono |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -56,6 +57,23 @@ senza fasi:  S = 100 × (0,75 D + 0,25 E)
 ```
 
 Pesi, soglie di efficienza e quota 40 % **[scelti]**. Le fasi di un braccialetto da polso sono stime.
+
+## Pisolini (`SleepSessions`)
+
+**Riconoscimento automatico [scelto].** È un pisolino la sessione che rispetta entrambe le condizioni: inizio nell'intervallo locale [10:00, 20:00) (10:00 inclusa, 20:00 esclusa) e durata dormita maggiore di 0 e non oltre 180 minuti. La durata dormita esclude la veglia quando ci sono le fasi; senza fasi (o senza nessuna fase di sonno) è l'intera sessione. Si usa il fuso orario del telefono. Sono soglie euristiche scelte a mano, **non criteri clinici**. Tutto il resto conta per la notte, come prima (sessioni di almeno 60 minuti, raggruppate per giorno di fine).
+
+| Dove | Pisolini |
+| --- | --- |
+| Punteggio Sonno e suo storico, giudizi del sonno, FC nel sonno, respirazione, temperatura, SpO2, HRV notturna | esclusi |
+| Piano del sonno (debito, ora di letto), avviso «Poco sonno», Monitor della salute, correlazioni | esclusi: il pisolino non sostituisce la notte |
+| Recupero | nessun effetto diretto (formula e pesi invariati) |
+| Totali descrittivi: grafico dei 7 giorni e storico del Sonno, «Sonno medio» (settimana, 30 giorni, report mensile) | inclusi, con dicitura che lo dice |
+
+- **Perché nessun bonus al Recupero.** Un pisolino può aiutare vigilanza e stanchezza, ma niente dimostra un effetto quantificabile sul Recupero calcolato da Pulse: un +2 o +3 sarebbe una costante arbitraria (vedi `principi-formule.md`). Nessuna penalità, per lo stesso motivo. HRV, FC a riposo e gli altri segnali continuano a contare con le regole di sempre.
+- **Solo pisolini.** Il giorno è come senza notte: nessun punteggio Sonno (non 0/100), il Recupero usa gli altri segnali disponibili, il giorno non entra nelle baseline notturne né nelle medie del sonno. Il grafico dei 7 giorni mostra la barra del pisolino.
+- **Obiettivo.** Nelle medie a 30 giorni il confronto con l'obiettivo resta sulla sola notte; nel grafico la barra si colora in pieno solo se la notte da sola lo raggiunge.
+- **Doppioni.** Pisolini sovrapposti (due app) si contano una volta; il tempo già dentro una notte non si ripete.
+- **Limiti.** Un secondo sonno mattutino iniziato dopo le 10:00 e di 3 ore o meno è classificato pisolino, e lo stesso vale per i sonni diurni spezzati di chi fa i turni. Senza fasi, la veglia a letto conta come dormito. I giorni già salvati si correggono solo se vengono riletti (ultimi 7 giorni, modifiche in Health Connect o importazione).
 
 ## Recupero, 0–100 (`Scores.recovery`, `Baselines`)
 

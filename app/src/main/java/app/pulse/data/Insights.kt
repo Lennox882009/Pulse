@@ -60,7 +60,8 @@ object Insights {
             val mood = if (d == null || higherBetter == null || abs(d) < threshold) Mood.NEUTRAL else if ((d > 0) == higherBetter) Mood.GOOD else Mood.WARN
             out += WeekLine(label, fmt(c), d?.takeIf { abs(it) >= threshold }?.let(deltaFmt), mood)
         }
-        line("Sonno medio", avg(cur.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 }?.toDouble() }), avg(prev.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 }?.toDouble() }),
+        val napped = (cur + prev).any { it.restMin() != null && it.napMin > 0 }
+        line(if (napped) "Sonno medio (con pisolini)" else "Sonno medio", avg(cur.mapNotNull { it.restMin() }), avg(prev.mapNotNull { it.restMin() }),
             { hm(it) }, { signed(it.roundToInt(), " min") }, true, 15.0)
         line("Recupero medio", avg(cur.mapNotNull { it.recovery?.toDouble() }), avg(prev.mapNotNull { it.recovery?.toDouble() }),
             { "%.0f%%".format(it) }, { signed(it.roundToInt(), " pt") }, true, 3.0)
@@ -137,7 +138,7 @@ object Insights {
     fun headline(i: InsightInput): String {
         val r = compute(i)
         r.alerts.firstOrNull { it.mood == Mood.WARN }?.let { return it.title + ": " + it.text }
-        val parts = r.week.filter { it.label in setOf("Sonno medio", "Recupero medio", "Allenamenti") }.map { l -> "${l.label.lowercase()} ${l.value}" + (l.delta?.let { " ($it)" } ?: "") }
+        val parts = r.week.filter { it.label.startsWith("Sonno medio") || it.label in setOf("Recupero medio", "Allenamenti") }.map { l -> "${l.label.lowercase()} ${l.value}" + (l.delta?.let { " ($it)" } ?: "") }
         return if (parts.isEmpty()) "Apri Pulse per il riepilogo della settimana." else parts.joinToString(" · ")
     }
 
@@ -292,9 +293,12 @@ object Insights {
 
         val sl = avg(cur.mapNotNull { it.asleepMin?.takeIf { m -> m > 0 }?.toDouble() })
         if (sl != null && cur.count { (it.asleepMin ?: 0) > 0 } >= 7) {
+            // Il confronto con l'obiettivo resta sulla sola notte: il pisolino non la sostituisce.
             val gap = i.sleepTargetH * 60 - sl
+            val rest = avg(cur.mapNotNull { it.restMin() }) ?: sl
+            val total = if (cur.any { it.restMin() != null && it.napMin > 0 }) "${hm(rest)} con i pisolini, solo notte ${hm(sl)}" else hm(sl)
             out += Insight("trend-sleep", InsightKind.TREND, "Sonno",
-                "Media di 30 giorni: ${hm(sl)}" + if (gap > 15) " (${hm(gap)} sotto l'obiettivo)" else " (in linea con l'obiettivo)", if (gap > 30) Mood.WARN else Mood.GOOD)
+                "Media di 30 giorni: $total" + if (gap > 15) " (${hm(gap)} sotto l'obiettivo)" else " (in linea con l'obiettivo)", if (gap > 30) Mood.WARN else Mood.GOOD)
         }
 
         val wPer = { a: LocalDate, b: LocalDate -> i.workouts.count { it.date in a..b } / 4.0 }
