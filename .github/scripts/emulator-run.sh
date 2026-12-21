@@ -6,7 +6,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm grant app.pulse android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb logcat -c
-if [[ "${PULSE_TESTS:-}" == *AnimationTest* || "${PULSE_TESTS:-}" == *TabJumpTest* ]]; then
+if [[ "${PULSE_TESTS:-}" == *AnimationTest* || "${PULSE_TESTS:-}" == *TabJumpTest* || "${PULSE_TESTS:-}" == *TabJankTest* ]]; then
   adb shell settings put global animator_duration_scale 1
   adb shell settings put global transition_animation_scale 1
   adb shell settings put global window_animation_scale 1
