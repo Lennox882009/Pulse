@@ -61,7 +61,7 @@ object Insights {
             out += WeekLine(label, fmt(c), d?.takeIf { abs(it) >= threshold }?.let(deltaFmt), mood)
         }
         val napped = (cur + prev).any { it.restMin() != null && it.napMin > 0 }
-        line(if (napped) "Sonno medio (con pisolini)" else "Sonno medio", avg(cur.mapNotNull { it.restMin() }), avg(prev.mapNotNull { it.restMin() }),
+        line(if (napped) "Sonno medio (con riposi)" else "Sonno medio", avg(cur.mapNotNull { it.restMin() }), avg(prev.mapNotNull { it.restMin() }),
             { hm(it) }, { signed(it.roundToInt(), " min") }, true, 15.0)
         line("Recupero medio", avg(cur.mapNotNull { it.recovery?.toDouble() }), avg(prev.mapNotNull { it.recovery?.toDouble() }),
             { "%.0f%%".format(it) }, { signed(it.roundToInt(), " pt") }, true, 3.0)
@@ -296,7 +296,7 @@ object Insights {
             // Il confronto con l'obiettivo resta sulla sola notte: il pisolino non la sostituisce.
             val gap = i.sleepTargetH * 60 - sl
             val rest = avg(cur.mapNotNull { it.restMin() }) ?: sl
-            val total = if (cur.any { it.restMin() != null && it.napMin > 0 }) "${hm(rest)} con i pisolini, solo notte ${hm(sl)}" else hm(sl)
+            val total = if (cur.any { it.restMin() != null && it.napMin > 0 }) "${hm(rest)} con i riposi, solo notte ${hm(sl)}" else hm(sl)
             out += Insight("trend-sleep", InsightKind.TREND, "Sonno",
                 "Media di 30 giorni: $total" + if (gap > 15) " (${hm(gap)} sotto l'obiettivo)" else " (in linea con l'obiettivo)", if (gap > 30) Mood.WARN else Mood.GOOD)
         }

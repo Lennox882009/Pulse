@@ -14,8 +14,42 @@ data class SleepRec(
     val stages: List<SleepStageItem> = emptyList(),
 )
 
-/** Notti e minuti di pisolino, per giorno di fine sessione. I due conti non si sommano mai qui dentro. */
-data class SleepDays(val nights: Map<LocalDate, SleepSummary>, val napMin: Map<LocalDate, Int>) {
+/** Due pezzi di sonno con una pausa dubbia: era una veglia o due riposi separati? [answer] è null finché l'utente non risponde. */
+data class SleepDoubt(
+    val firstStart: Instant,
+    val firstEnd: Instant,
+    val secondStart: Instant,
+    val secondEnd: Instant,
+    val answer: String? = null,
+) {
+    val key: String get() = "${firstEnd.toEpochMilli()}-${secondStart.toEpochMilli()}"
+
+    fun date(zone: ZoneId): LocalDate = secondEnd.atZone(zone).toLocalDate()
+
+    val gapMin: Int get() = Duration.between(firstEnd, secondStart).toMinutes().toInt()
+
+    fun encode(): String = listOf(firstStart, firstEnd, secondStart, secondEnd).joinToString("|") { it.toEpochMilli().toString() }
+
+    companion object {
+        const val AWAKE = "awake"
+        const val SEPARATE = "separate"
+
+        fun decode(s: String): SleepDoubt? {
+            val t = s.split("|").mapNotNull { it.toLongOrNull()?.let(Instant::ofEpochMilli) }
+            return if (t.size == 4) SleepDoubt(t[0], t[1], t[2], t[3]) else null
+        }
+    }
+}
+
+/**
+ * Notti e minuti di riposo a parte (pisolini e sessioni separate dalla notte), per giorno di fine.
+ * I due conti non si sommano mai qui dentro.
+ */
+data class SleepDays(
+    val nights: Map<LocalDate, SleepSummary>,
+    val napMin: Map<LocalDate, Int>,
+    val doubts: List<SleepDoubt> = emptyList(),
+) {
     /** Giorni con soli pisolini: per i calcoli notturni valgono come giorni senza notte. */
     val napOnly: Set<LocalDate> get() = napMin.keys - nights.keys
 }
@@ -29,7 +63,13 @@ object SleepSessions {
     const val NAP_UNTIL_HOUR = 20
     const val NAP_MAX_MIN = 180
 
-    /** Le sessioni non classificate come pisolino contano per la notte solo da questa durata in su. */
+    /** Pausa fino a qui: è una veglia nella stessa notte, senza chiedere. **[scelto]** */
+    const val WAKE_GAP_MAX_MIN = 30
+
+    /** Pausa oltre [WAKE_GAP_MAX_MIN] e fino a qui: si chiede. Oltre sono due riposi separati. **[scelto]** */
+    const val DOUBT_GAP_MAX_MIN = 120
+
+    /** Un blocco non classificato come pisolino può essere la notte solo da questa durata in su. */
     const val MIN_NIGHT_SESSION_MIN = 60
 
     private val asleepStages = setOf(
@@ -50,13 +90,61 @@ object SleepSessions {
     fun isNap(r: SleepRec, zone: ZoneId): Boolean =
         r.start.atZone(zone).hour in NAP_FROM_HOUR until NAP_UNTIL_HOUR && asleepMin(r) in 1..NAP_MAX_MIN
 
-    fun byDay(recs: List<SleepRec>, targetMin: Int, zone: ZoneId): SleepDays {
-        val (naps, others) = recs.partition { isNap(it, zone) }
-        val night = others.filter { minutes(it.start, it.end) >= MIN_NIGHT_SESSION_MIN }
-        val nights = night.groupBy { it.end.atZone(zone).toLocalDate() }.mapValues { summarize(it.value, targetMin) }
-        // Due app che registrano lo stesso pisolino non lo contano due volte; il tempo già dentro una notte non si ripete.
-        val nightSpans = union(night.map { it.start to it.end })
-        val napMin = naps.groupBy { it.end.atZone(zone).toLocalDate() }
+    /** Unisce in blocchi le sessioni che fanno parte dello stesso sonno; nel dubbio le unisce e lo segnala. */
+    private fun blocks(recs: List<SleepRec>, zone: ZoneId, answers: Map<String, String>): Pair<List<List<SleepRec>>, List<SleepDoubt>> {
+        val blocks = mutableListOf<MutableList<SleepRec>>()
+        val doubts = mutableListOf<SleepDoubt>()
+        var current: MutableList<SleepRec>? = null
+        for (r in recs.sortedBy { it.start }) {
+            val block = current
+            var join = false
+            if (block != null) {
+                val end = block.maxOf { it.end }
+                val gap = minutes(end, r.start)
+                // Due pisolini restano due pisolini; un pisolino registrato dentro la notte non la allunga.
+                val linkable = !(isNap(r, zone) && (r.start.isBefore(end) || block.all { isNap(it, zone) }))
+                if (linkable && gap <= WAKE_GAP_MAX_MIN) {
+                    join = true
+                } else if (linkable && gap <= DOUBT_GAP_MAX_MIN) {
+                    val doubt = SleepDoubt(block.minOf { it.start }, end, r.start, r.end)
+                    val answer = answers[doubt.key]
+                    doubts += doubt.copy(answer = answer)
+                    join = answer != SleepDoubt.SEPARATE
+                }
+            }
+            if (join) {
+                block!!.add(r)
+            } else {
+                val next = mutableListOf(r)
+                blocks += next
+                if (block == null || r.end.isAfter(block.maxOf { it.end })) current = next
+            }
+        }
+        return blocks to doubts
+    }
+
+    fun byDay(recs: List<SleepRec>, targetMin: Int, zone: ZoneId, answers: Map<String, String> = emptyMap()): SleepDays {
+        val (blocks, doubts) = blocks(recs, zone, answers)
+        val nights = LinkedHashMap<LocalDate, SleepSummary>()
+        val nightRecs = mutableListOf<SleepRec>()
+        val rest = mutableListOf<SleepRec>()
+        for ((day, sameDay) in blocks.groupBy { b -> b.maxOf { it.end }.atZone(zone).toLocalDate() }) {
+            // La notte è il blocco con più sonno tra quelli che possono esserlo; il resto è riposo a parte.
+            val night = sameDay
+                .filter { b -> !b.all { isNap(it, zone) } && b.sumOf { minutes(it.start, it.end) } >= MIN_NIGHT_SESSION_MIN }
+                .maxByOrNull { b -> b.sumOf { asleepMin(it) } }
+            for (b in sameDay) {
+                if (b === night) {
+                    nights[day] = summarize(b, targetMin)
+                    nightRecs += b
+                } else {
+                    rest += b
+                }
+            }
+        }
+        // Due app che registrano lo stesso riposo non lo contano due volte; il tempo già dentro una notte non si ripete.
+        val nightSpans = union(nightRecs.map { it.start to it.end })
+        val napMin = rest.groupBy { it.end.atZone(zone).toLocalDate() }
             .mapValues { (_, day) ->
                 val spans = union(day.flatMap { asleepSpans(it) })
                 val seconds = spans.sumOf { (s, e) ->
@@ -68,7 +156,7 @@ object SleepSessions {
                 (seconds / 60).toInt()
             }
             .filterValues { it > 0 }
-        return SleepDays(nights, napMin)
+        return SleepDays(nights, napMin, doubts)
     }
 
     private fun asleepSpans(r: SleepRec): List<Pair<Instant, Instant>> =
@@ -95,7 +183,18 @@ object SleepSessions {
         var inBed = 0L
         var staged = false
         val stageItems = mutableListOf<SleepStageItem>()
-        for (r in recs) {
+        val gaps = mutableListOf<SleepStageItem>()
+        var previousEnd: Instant? = null
+        for (r in recs.sortedBy { it.start }) {
+            // La pausa tra due pezzi della stessa notte è tempo a letto passato sveglio.
+            val last = previousEnd
+            if (last != null && r.start.isAfter(last)) {
+                val gap = minutes(last, r.start)
+                inBed += gap
+                awake += gap
+                gaps += SleepStageItem(r.id, last, r.start, SleepSessionRecord.STAGE_TYPE_AWAKE)
+            }
+            previousEnd = if (last == null || r.end.isAfter(last)) r.end else last
             val total = minutes(r.start, r.end)
             inBed += total
             if (r.stages.isEmpty()) {
@@ -133,6 +232,7 @@ object SleepSessions {
             asleep = inBed
             staged = false
         }
+        if (staged) stageItems += gaps
         val score = Scores.sleepScore(
             asleepMin = asleep.toInt(),
             inBedMin = inBed.toInt(),
@@ -152,7 +252,7 @@ object SleepSessions {
             awakeMin = awake.toInt(),
             hasStages = staged,
             score = score,
-            stages = stageItems,
+            stages = stageItems.sortedBy { it.start },
         )
     }
 }

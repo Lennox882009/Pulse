@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import app.pulse.ui.sleepDoubtText
 import app.pulse.data.FeedbackRepository
 import app.pulse.data.HealthWriter
 import app.pulse.data.HevyRoutine
@@ -1465,6 +1466,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Minuti di pisolino per giorno (solo per i totali descrittivi: mai per debito o punteggi). */
     fun napMinutes(): Map<LocalDate, Int> = history.filter { it.napMin > 0 }.associate { it.date to it.napMin }
 
+    /** Pause di sonno su cui Pulse ha un dubbio. */
+    fun sleepDoubts(): List<app.pulse.data.SleepDoubt> {
+        @Suppress("UNUSED_VARIABLE") val rev = settingsRev
+        @Suppress("UNUSED_VARIABLE") val data = metrics
+        return prefs.sleepDoubts
+    }
+
+    /** Risposta dell'utente: si ricordano la scelta e si ricalcolano i giorni toccati dalla pausa. */
+    fun answerSleepDoubt(key: String, separate: Boolean): Boolean {
+        val doubt = prefs.sleepDoubts.firstOrNull { it.key == key } ?: return false
+        prefs.sleepGapAnswers = prefs.sleepGapAnswers + (key to if (separate) app.pulse.data.SleepDoubt.SEPARATE else app.pulse.data.SleepDoubt.AWAKE)
+        prefs.sleepDoubts = prefs.sleepDoubts.filter { it.key != key }
+        settingsRev++
+        if (separate) viewModelScope.launch {
+            val zone = ZoneId.systemDefault()
+            val yesterday = LocalDate.now(zone).minusDays(1)
+            val first = doubt.firstEnd.atZone(zone).toLocalDate()
+            val last = minOf(doubt.date(zone), yesterday)
+            if (!first.isAfter(last)) runCatching {
+                for ((date, m) in repo.loadBlock(prefs, first, last)) {
+                    healthHistoryStore.saveSnapshot(date, m, pruneWorkouts = false)
+                    sleepHistoryStore.save(listOfNotNull(m.sleep?.let { date to it.asleepMin }), setOfNotNull(date.takeIf { m.sleep == null && m.napMin > 0 }))
+                }
+            }
+            refresh(force = true)
+        }
+        return true
+    }
+
     /** Percorso di un allenamento letto da Health Connect dopo il consenso. */
     fun saveWorkoutRoute(id: String, route: List<Pair<Double, Double>>) {
         if (route.isEmpty()) return
@@ -2171,6 +2201,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati; per copiare anche quelli già salvati usa [[COPIA_STORICO_HC {}]] (card di conferma).""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
+            sleepDoubts().takeIf { it.isNotEmpty() }?.let { list ->
+                appendLine("""- Pause di sonno in dubbio (solo se l'utente ti dice cos'era, e lui conferma): ${list.joinToString("; ") { "id=${it.key} (${sleepDoubtText(it)})" }}. Risposta: [[SONNO_PAUSA {"id":"${list.first().key}","risposta":"veglia"}]] oppure "separati".""")
+            }
             feedbackVisible.takeIf { it.isNotEmpty() }?.let { list ->
                 appendLine("""- Pagina Feedback, domande aperte adesso (rispondere con i voti qui sopra le chiude): ${list.joinToString("; ") { "${it.id} (${it.kind.lowercase()})" }}. Per saltarne una: [[FEEDBACK_SALTA {"id":"${list.first().id}"}]]; per rispondere a nome dell'utente (solo se te l'ha detto lui, e lui conferma): [[FEEDBACK_RISPOSTA {"id":"${list.first().id}","voto":3}]] (voto 1-5; per le domande sul dolore muscolare 0-5)""")
             }
@@ -2857,6 +2890,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val drop = text("scarta")
                 if (keep == null || drop == null || keep == drop) { error = "Non trovo i due allenamenti."; false }
                 else { keepWorkout(keep, drop); true }
+            }
+            "SONNO_PAUSA" -> {
+                val id = text("id")
+                val answer = text("risposta")?.lowercase()
+                val separate = when { answer == null -> null; answer.startsWith("vegl") -> false; answer.startsWith("separ") -> true; else -> null }
+                if (id == null || separate == null || !answerSleepDoubt(id, separate)) { error = "Non trovo la pausa di sonno."; false } else true
             }
             "REGISTRA_ALLENAMENTO" -> {
                 val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()

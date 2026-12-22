@@ -506,6 +506,16 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("decidedPairs", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("decidedPairs", v.toSet()).apply()
 
+    /** Risposte sulle pause di sonno dubbie: chiave della pausa → [SleepDoubt.AWAKE] o [SleepDoubt.SEPARATE]. */
+    var sleepGapAnswers: Map<String, String>
+        get() = (sp.getStringSet("sleepGapAnswers", emptySet()) ?: emptySet()).associate { it.substringBefore('=') to it.substringAfter('=') }
+        set(v) = sp.edit().putStringSet("sleepGapAnswers", v.map { "${it.key}=${it.value}" }.toSet()).apply()
+
+    /** Pause di sonno recenti in attesa di risposta, dalla più vecchia. */
+    var sleepDoubts: List<SleepDoubt>
+        get() = (sp.getStringSet("sleepDoubts", emptySet()) ?: emptySet()).mapNotNull { SleepDoubt.decode(it) }.sortedBy { it.secondStart }
+        set(v) = sp.edit().putStringSet("sleepDoubts", v.map { it.encode() }.toSet()).apply()
+
     /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale, 2 Pro. Resta quello finché non lo cambi tu. */
     var coachLevel: Int
         get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.PRO)
