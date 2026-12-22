@@ -55,7 +55,7 @@ object MonthlyReport {
         val napped = (cur + prev).any { it.restMin() != null && it.napMin > 0 }
         val metrics = listOf(
             MetricStat("Recupero medio", avg(cur.mapNotNull { it.recovery?.toDouble() }), avg(prev.mapNotNull { it.recovery?.toDouble() }), "%", 0, true),
-            MetricStat(if (napped) "Sonno medio (con pisolini)" else "Sonno medio", sleepH(cur), sleepH(prev), "h", 1, true),
+            MetricStat(if (napped) "Sonno medio (con riposi)" else "Sonno medio", sleepH(cur), sleepH(prev), "h", 1, true),
             MetricStat("Punteggio del sonno", avg(cur.mapNotNull { it.sleepScore?.toDouble() }), avg(prev.mapNotNull { it.sleepScore?.toDouble() }), "", 0, true),
             MetricStat("HRV", avg(cur.mapNotNull { it.hrv }), avg(prev.mapNotNull { it.hrv }), "ms", 0, true),
             MetricStat("Battito a riposo", avg(cur.mapNotNull { it.rhr }), avg(prev.mapNotNull { it.rhr }), "bpm", 0, false),

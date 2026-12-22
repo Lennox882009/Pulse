@@ -127,9 +127,59 @@ class SleepSessionsTest {
             (0L..3L).map { DailyPoint(day.minusDays(it), 70, 5.0, 85, 420, null, null, 0, napMin = napMin) },
             emptyList(), emptyList(), emptyList(), emptyList(), java.time.YearMonth.from(day), zone,
         ).metrics.first { it.label.startsWith("Sonno medio") }
-        assertEquals("Sonno medio (con pisolini)", report(60).label)
+        assertEquals("Sonno medio (con riposi)", report(60).label)
         assertEquals(8.0, report(60).value!!, 0.001)
         assertEquals("Sonno medio", report(0).label)
         assertEquals(7.0, report(0).value!!, 0.001)
+    }
+
+    private fun piece(fromDay: Long, h: Int, m: Int, durationMin: Long): SleepRec {
+        val start = at(h, m, day.plusDays(fromDay))
+        return SleepRec("$fromDay-$h:$m", start, start.plusSeconds(durationMin * 60))
+    }
+
+    @Test fun shortPauseIsAWakeWithoutAsking() {
+        val d = days(piece(-1, 22, 0, 115), piece(0, 0, 25, 395))
+        assertTrue(d.doubts.isEmpty())
+        val n = d.nights[day]!!
+        assertEquals(510, n.asleepMin)
+        assertEquals(540, n.inBedMin)
+        assertEquals(30, n.awakeMin)
+        assertNull(d.nights[day.minusDays(1)])
+        assertTrue(d.napMin.isEmpty())
+    }
+
+    @Test fun doubtfulPauseIsOneNightUntilAnswered() {
+        val first = piece(-1, 22, 0, 115)
+        val second = piece(0, 0, 45, 375)
+        val open = days(first, second)
+        val doubt = open.doubts.single()
+        assertEquals(50, doubt.gapMin)
+        assertNull(doubt.answer)
+        assertEquals(490, open.nights[day]!!.asleepMin)
+        assertEquals(50, open.nights[day]!!.awakeMin)
+        val split = SleepSessions.byDay(listOf(first, second), target, zone, mapOf(doubt.key to SleepDoubt.SEPARATE))
+        assertEquals(375, split.nights[day]!!.asleepMin)
+        assertEquals(115, split.nights[day.minusDays(1)]!!.asleepMin)
+        val joined = SleepSessions.byDay(listOf(first, second), target, zone, mapOf(doubt.key to SleepDoubt.AWAKE))
+        assertEquals(open.nights, joined.nights)
+        assertEquals(doubt.copy(answer = null), SleepDoubt.decode(doubt.encode()))
+    }
+
+    @Test fun longPauseMeansTwoRestsAndOnlyTheLongerIsTheNight() {
+        val d = days(piece(0, 0, 0, 100), piece(0, 4, 0, 240))
+        assertTrue(d.doubts.isEmpty())
+        assertEquals(240, d.nights[day]!!.asleepMin)
+        assertEquals(100, d.napMin[day])
+    }
+
+    @Test fun lateMorningSecondSleepIsAskedToo() {
+        // Notte fino alle 9:30, poi 10:15–11:30: senza la domanda il secondo pezzo sarebbe un pisolino.
+        val d = days(piece(0, 1, 0, 510), piece(0, 10, 15, 75))
+        assertEquals(45, d.doubts.single().gapMin)
+        assertEquals(585, d.nights[day]!!.asleepMin)
+        assertTrue(d.napMin.isEmpty())
+        val split = SleepSessions.byDay(listOf(piece(0, 1, 0, 510), piece(0, 10, 15, 75)), target, zone, mapOf(d.doubts.single().key to SleepDoubt.SEPARATE))
+        assertEquals(75, split.napMin[day])
     }
 }

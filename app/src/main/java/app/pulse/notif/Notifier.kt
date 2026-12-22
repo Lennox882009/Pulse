@@ -580,6 +580,37 @@ object Notifier {
     }
 
     /** Una volta al giorno, dopo l'ora scelta, se non hai già votato e non sei nelle ore di silenzio. */
+    private const val SLEEP_DOUBT_ID = 7006
+
+    /** Al mattino, se una pausa nel sonno di oggi è dubbia, si chiede una volta sola: la risposta si dà nell'app. */
+    fun checkSleepDoubt(context: Context) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyMorning || !canNotify(context) || quiet(prefs)) return
+        val minute = nowMinute()
+        if (minute < prefs.morningMinute || minute >= MORNING_LATEST_HOUR * 60) return
+        val zone = java.time.ZoneId.systemDefault()
+        val doubt = prefs.sleepDoubts.lastOrNull { it.date(zone) == LocalDate.now() } ?: return
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        if (sp.getString("sleepDoubt", null) == doubt.key) return
+        sp.edit().putString("sleepDoubt", doubt.key).apply()
+        ensureChannel(context)
+        val open = PendingIntent.getActivity(
+            context, SLEEP_DOUBT_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = "Pausa di ${doubt.gapMin} minuti: era una veglia o due riposi separati? Apri Pulse → Oggi."
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Come è andato il sonno?")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(SLEEP_DOUBT_ID, n) }
+    }
+
     suspend fun checkMorning(context: Context) {
         val prefs = Prefs(context)
         if (!prefs.notifyMorning || !canNotify(context) || quiet(prefs)) return

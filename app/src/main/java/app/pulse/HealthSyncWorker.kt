@@ -123,6 +123,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
         }
 
+        runCatching { app.pulse.notif.Notifier.checkSleepDoubt(applicationContext) }
         app.pulse.widget.PulseWidgets.updateAll(applicationContext, "sync")
         runCatching { app.pulse.notif.CalendarAuto.run(applicationContext, metrics.workouts) }
         runCatching { app.pulse.notif.Notifier.checkKinds(applicationContext, metrics.workouts) }

@@ -75,6 +75,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     MonitorCard(vm, m, onOpenDetail)
                     if (vm.prefs.calendarEnabled) CalendarCard(vm)
                     MorningCard(vm)
+                    if (vm.selectedDate == null) SleepDoubtCards(vm)
                     FeedbackCard(vm)
                     RecoveryTipCard(vm)
                 }

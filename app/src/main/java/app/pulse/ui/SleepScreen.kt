@@ -51,6 +51,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SleepDoubtCards(vm)
             if (sl == null) {
                 PCard(Modifier) {
                     Text("Nessun dato di sonno per stanotte", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -151,7 +152,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     val sel = picked?.let { hist.getOrNull(it) }
                     SectionHeader(
                         if (offset == 0) "Ultimi 7 giorni" else "Settimana",
-                        sel?.let { "${it.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN)} ${it.first.dayOfMonth}: ${if (it.second > 0) fmtMin(it.second) else "nessun dato"}" + (naps[it.first]?.let { n -> if (night[it.first] == null) " (solo pisolino)" else " (di cui ${fmtMin(n)} di pisolino)" } ?: "") }
+                        sel?.let { "${it.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN)} ${it.first.dayOfMonth}: ${if (it.second > 0) fmtMin(it.second) else "nessun dato"}" + (naps[it.first]?.let { n -> if (night[it.first] == null) " (solo riposo)" else " (di cui ${fmtMin(n)} di riposo a parte)" } ?: "") }
                             ?: "obiettivo ${"%.1f".format(vm.prefs.sleepTargetH)} h",
                     )
                     PeriodHeader(
@@ -200,11 +201,11 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 }
             }
             if (hist.any { it.first in naps }) Text(
-                "Le barre includono i pisolini: si colorano in pieno solo se la notte da sola raggiunge l'obiettivo.",
+                "Le barre includono pisolini e riposi a parte: si colorano in pieno solo se la notte da sola raggiunge l'obiettivo.",
                 color = C.dim, fontSize = 11.sp,
             )
             if (explore) HistoryExplorer(
-                if (naps.isEmpty()) "Sonno" else "Sonno, pisolini inclusi", C.sleep, fullSeries(oldest, today, minutes.mapValues { it.value.toDouble() }),
+                if (naps.isEmpty()) "Sonno" else "Sonno, riposi inclusi", C.sleep, fullSeries(oldest, today, minutes.mapValues { it.value.toDouble() }),
                 fmt = { fmtMin(it.toInt()) }, goal = target.toDouble(), initialScale = 1, onDismiss = { explore = false },
             )
             Spacer(Modifier.height(12.dp))

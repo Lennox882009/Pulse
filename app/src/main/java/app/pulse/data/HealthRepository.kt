@@ -157,12 +157,12 @@ class HealthRepository(private val context: Context) {
     }
 
     /** Notti e pisolini tra le sessioni di Health Connect; la classificazione è in [SleepSessions]. */
-    private suspend fun sleepDays(start: Instant, end: Instant, targetMin: Int, zone: ZoneId): SleepDays =
+    private suspend fun sleepDays(start: Instant, end: Instant, targetMin: Int, zone: ZoneId, answers: Map<String, String>): SleepDays =
         SleepSessions.byDay(
             readAll<SleepSessionRecord>(start, end).map { r ->
                 SleepRec(r.metadata.id, r.startTime, r.endTime, r.stages.map { SleepStageItem(r.metadata.id, it.startTime, it.endTime, it.stage) })
             },
-            targetMin, zone,
+            targetMin, zone, answers,
         )
 
     private fun exerciseName(type: Int): String = SportNames.name(type)
@@ -268,8 +268,10 @@ class HealthRepository(private val context: Context) {
         val targetMin = (prefs.sleepTargetH * 60).toInt()
 
         // --- Sonno (ultimi 28 giorni). Le notti escludono i pisolini, contati a parte ---
-        val sleepDays = sleepDays(today.minusDays(28).atStartOfDay(zone).toInstant(), now, targetMin, zone)
+        val sleepDays = sleepDays(today.minusDays(28).atStartOfDay(zone).toInstant(), now, targetMin, zone, prefs.sleepGapAnswers)
         val summaries = sleepDays.nights
+        // Le domande aperte si salvano: la scheda e la notifica le mostrano anche senza rileggere Health Connect.
+        prefs.sleepDoubts = sleepDays.doubts.filter { it.answer == null && !it.date(zone).isBefore(today.minusDays(2)) }
         val sleep = summaries[today]
         val history = (13 downTo 0).map { d ->
             val date = today.minusDays(d.toLong())
@@ -387,7 +389,8 @@ class HealthRepository(private val context: Context) {
         val readEnd = lastDay.plusDays(1).atStartOfDay(zone).toInstant()
         val targetMin = (prefs.sleepTargetH * 60).toInt()
 
-        val sleepDays = sleepDays(readStart, readEnd, targetMin, zone)
+        // Il sonno si legge fino a mezzogiorno del giorno dopo: un pezzo prima di mezzanotte appartiene alla notte che segue.
+        val sleepDays = sleepDays(readStart, readEnd.plus(Duration.ofHours(12)), targetMin, zone, prefs.sleepGapAnswers)
         val summaries = sleepDays.nights
         val hrvRecs = readAll<HeartRateVariabilityRmssdRecord>(readStart, readEnd)
         val hrvByDay = HrvNights.byDay(hrvRecs.map { it.time to it.heartRateVariabilityMillis }, summaries)

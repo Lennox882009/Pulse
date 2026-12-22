@@ -125,6 +125,13 @@ object CoachActions {
             doneText = "Doppione nascosto ✓",
         ),
         ActionSpec(
+            "SONNO_PAUSA", "Pausa nel sonno", "Conferma",
+            listOf(ActionField("id", "id della pausa", numeric = false, hidden = true), ActionField("risposta", "veglia o separati", numeric = false)),
+            onlyPresent = true,
+            summary = { f -> if (f["risposta"]?.startsWith("separ") == true) "Due riposi separati" else "Era una veglia" },
+            doneText = "Sonno aggiornato ✓",
+        ),
+        ActionSpec(
             "REGISTRA_ALLENAMENTO", "Registra allenamento", "Registra",
             listOf(
                 ActionField("titolo", "Nome", numeric = false), ActionField("tipo", "Sport", numeric = false),
