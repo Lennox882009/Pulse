@@ -88,7 +88,7 @@ La notte unita va al giorno in cui finisce l'ultimo pezzo, anche se il primo fin
 
 ## Google Health (solo lettura)
 
-Da Google Health API si leggono i **brevi risvegli** e i minuti per addormentarsi, che Health Connect non passa. Si mostrano nella pagina Sonno e al Coach; **non entrano in nessun punteggio**. L'API non dà il punteggio del sonno di Google e Google non ne pubblica i pesi: prima di usare questi dati si confrontano per qualche settimana con il punteggio di Google.
+Da Google Health API si leggono i **brevi risvegli** e i minuti per addormentarsi, che Health Connect non passa. Si mostrano nella pagina Sonno e al Coach; **non entrano in nessun punteggio**. L'API non dà il punteggio del sonno di Google e Google non ne pubblica i pesi: prima di usare questi dati si confrontano per qualche settimana con il punteggio di Google. Il punteggio di Google si può annotare a mano nella pagina Sonno (disattivabile nelle Impostazioni): resta accanto ai dati della notte e non entra in nessun calcolo.
 
 ## Recupero, 0–100 (`Scores.recovery`, `Baselines`)
 

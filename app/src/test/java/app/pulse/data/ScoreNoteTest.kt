@@ -1,0 +1,29 @@
+package app.pulse.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+
+class ScoreNoteTest {
+    private val note = ScoreNote(LocalDate.of(2026, 12, 22), 64, 89, 1L, 2L, 448, 456, 44, 89, 8)
+
+    @Test fun onlyZeroToHundred() {
+        assertEquals(64, ScoreNote.parseScore(" 64 "))
+        assertEquals(0, ScoreNote.parseScore("0"))
+        assertNull(ScoreNote.parseScore("101"))
+        assertNull(ScoreNote.parseScore("-1"))
+        assertNull(ScoreNote.parseScore("sessanta"))
+    }
+
+    @Test fun oneScorePerNightAndRoundTrip() {
+        val list = ScoreNote.put(ScoreNote.put(emptyList(), note), note.copy(google = 70))
+        assertEquals(listOf(note.copy(google = 70)), list)
+        assertEquals(list, ScoreNote.decode(ScoreNote.encode(list)))
+        assertEquals(emptyList<ScoreNote>(), ScoreNote.decode(""))
+    }
+
+    @Test fun tableLeavesMissingDataEmpty() {
+        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;", ScoreNote.table(listOf(note)).lines()[1])
+    }
+}

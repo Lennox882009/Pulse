@@ -1556,6 +1556,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         googleRev++
     }
 
+    private var scoreRev by mutableStateOf(0)
+
+    var googleScoreField: Boolean
+        get() { @Suppress("UNUSED_VARIABLE") val rev = scoreRev; return prefs.googleScoreField }
+        set(v) { prefs.googleScoreField = v; scoreRev++ }
+
+    val scoreNotes: List<app.pulse.data.ScoreNote>
+        get() { @Suppress("UNUSED_VARIABLE") val rev = scoreRev; return app.pulse.data.ScoreNote.decode(prefs.googleScores) }
+
+    /** Annota il punteggio che Google ha dato a questa notte; non cambia nessun calcolo. */
+    fun saveGoogleScore(score: Int, sleep: app.pulse.data.SleepSummary) {
+        val night = app.pulse.data.GoogleSleep.forNight(googleSleep, sleep.start, sleep.end)
+        val note = app.pulse.data.ScoreNote.of(score, sleep, night, ZoneId.systemDefault())
+        prefs.googleScores = app.pulse.data.ScoreNote.encode(app.pulse.data.ScoreNote.put(scoreNotes, note))
+        scoreRev++
+    }
+
+    fun removeGoogleScore(date: LocalDate) {
+        prefs.googleScores = app.pulse.data.ScoreNote.encode(scoreNotes.filter { it.date != date })
+        scoreRev++
+    }
+
+    /** Il confronto da copiare, completato con i dati di Google Health arrivati nel frattempo. */
+    fun scoreComparisonText(): String = app.pulse.data.ScoreNote.table(
+        scoreNotes.map {
+            it.withGoogle(app.pulse.data.GoogleSleep.forNight(googleSleep, java.time.Instant.ofEpochMilli(it.startMs), java.time.Instant.ofEpochMilli(it.endMs)))
+        },
+    )
+
     /** Pause di sonno su cui Pulse ha un dubbio. */
     fun sleepDoubts(): List<app.pulse.data.SleepDoubt> {
         @Suppress("UNUSED_VARIABLE") val rev = settingsRev
@@ -2298,6 +2327,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             metrics?.sleep?.let { s -> app.pulse.data.GoogleSleep.forNight(googleSleep, s.start, s.end) }?.let { g ->
                 appendLine("- Google Health, stanotte: brevi risvegli ${g.shortAwakenings?.let { "$it (${g.shortAwakeningMin} min)" } ?: "n/d"}, per addormentarsi ${g.minutesToFallAsleep?.let { "$it min" } ?: "n/d"}")
             }
+            metrics?.sleep?.takeIf { prefs.googleScoreField }?.let { s ->
+                val date = s.end.atZone(ZoneId.systemDefault()).toLocalDate()
+                val noted = scoreNotes.firstOrNull { it.date == date }?.google
+                appendLine("- Punteggio di Google Health per la notte del $date: ${noted ?: "non annotato"}. Solo se l'utente ti dice il numero, proponi [[PUNTEGGIO_GOOGLE {\"punti\":\"<numero>\"}]] (serve al confronto, non cambia i punteggi).")
+            }
             sleepDoubts().takeIf { it.isNotEmpty() }?.let { list ->
                 appendLine("""- Pause di sonno in dubbio (solo se l'utente ti dice cos'era, e lui conferma): ${list.joinToString("; ") { "id=${it.key} (${sleepDoubtText(it)})" }}. Risposta: [[SONNO_PAUSA {"id":"${list.first().key}","risposta":"veglia"}]] oppure "separati".""")
             }
@@ -2998,6 +3032,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 !prefs.googleHealthOn -> { error = "Prima collega Google Health in Impostazioni → Collegamenti."; false }
                 text("azione")?.lowercase()?.startsWith("scolleg") == true -> { disconnectGoogleHealth(); true }
                 else -> { syncGoogleHealth(); true }
+            }
+            "PUNTEGGIO_GOOGLE" -> {
+                val score = text("punti")?.let { app.pulse.data.ScoreNote.parseScore(it.substringBefore('.')) }
+                val sleep = metrics?.sleep
+                when {
+                    !prefs.googleScoreField -> { error = "Il punteggio di Google è spento in Impostazioni → Collegamenti."; false }
+                    sleep == null -> { error = "Non c'è una notte a cui collegarlo."; false }
+                    score == null -> { error = "Serve un numero da 0 a 100."; false }
+                    else -> { saveGoogleScore(score, sleep); true }
+                }
             }
             "REGISTRA_ALLENAMENTO" -> {
                 val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
