@@ -1,6 +1,7 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,25 +43,29 @@ fun dayLabel(date: LocalDate?, today: LocalDate): String = when (date) {
 /** Intestazione con frecce e selettore di data. Il giorno corrente si aggiorna a ogni sincronizzazione. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DayHeader(vm: MainViewModel) {
+fun DayHeader(vm: MainViewModel, inbox: Boolean = false) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val shown = vm.selectedDate ?: today
     var picking by remember { mutableStateOf(false) }
 
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = { vm.selectDate(shown.minusDays(1)) }) { Text("‹", color = C.text, fontSize = 22.sp) }
-        TextButton(onClick = { picking = true }) {
-            Text(dayLabel(vm.selectedDate, today), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        // Con l'icona, stesso margine sui due lati: la data resta al centro.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = if (inbox) 48.dp else 0.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { vm.selectDate(shown.minusDays(1)) }) { Text("‹", color = C.text, fontSize = 22.sp) }
+            TextButton(onClick = { picking = true }) {
+                Text(dayLabel(vm.selectedDate, today), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(
+                onClick = { vm.selectDate(shown.plusDays(1).takeIf { it.isBefore(today) }) },
+                enabled = vm.selectedDate != null,
+            ) { Text("›", color = if (vm.selectedDate != null) C.text else C.dim.copy(alpha = 0.3f), fontSize = 22.sp) }
         }
-        TextButton(
-            onClick = { vm.selectDate(shown.plusDays(1).takeIf { it.isBefore(today) }) },
-            enabled = vm.selectedDate != null,
-        ) { Text("›", color = if (vm.selectedDate != null) C.text else C.dim.copy(alpha = 0.3f), fontSize = 22.sp) }
+        if (inbox) FeedbackInboxButton(vm, Modifier.align(Alignment.CenterEnd))
     }
 
     if (picking) {

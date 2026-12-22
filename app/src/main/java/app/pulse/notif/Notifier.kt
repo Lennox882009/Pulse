@@ -50,6 +50,14 @@ object Notifier {
 
     private fun quiet(prefs: Prefs) = QuietHours.isQuiet(nowMinute(), prefs.quietStartMinute, prefs.quietEndMinute)
 
+    /** Apre la pagina Feedback. L'azione tiene questo PendingIntent distinto dagli altri con lo stesso numero. */
+    private fun openFeedback(context: Context, requestCode: Int): PendingIntent = PendingIntent.getActivity(
+        context, requestCode,
+        Intent(context, MainActivity::class.java).setAction("app.pulse.OPEN_FEEDBACK")
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_FEEDBACK, true),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun build(
         context: Context,
         id: Int,
@@ -82,10 +90,7 @@ object Notifier {
                 )
             }
         }
-        val open = PendingIntent.getActivity(
-            context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val open = openFeedback(context, id)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
@@ -168,14 +173,11 @@ object Notifier {
                 app.pulse.data.WorkoutKinds.infer(it, kinds, rules, assigned) == null
         } ?: return
         ensureChannel(context)
-        val open = PendingIntent.getActivity(
-            context, 7003, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val open = openFeedback(context, 7003)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Che allenamento era?")
-            .setContentText("${w.title}: apri Pulse → Sport e scegli il tipo")
+            .setContentText("${w.title}: tocca per scegliere il tipo")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
@@ -361,7 +363,7 @@ object Notifier {
         runCatching { nm.notify(NUDGE_ID, n) }
     }
 
-    private const val BEDTIME_ID = 7005
+    private const val BEDTIME_ID = 7012
     private const val BEDTIME_CHANNEL = "pulse-bedtime"
 
     /** Un'ora prima dell'ora consigliata per andare a letto (una volta a sera, fuori dalle ore di silenzio). */
@@ -415,7 +417,7 @@ object Notifier {
         runCatching { nm.notify(BEDTIME_ID, n) }
     }
 
-    private const val ADVICE_ID = 7004
+    private const val ADVICE_ID = 7011
     private const val ADVICE_CHANNEL = "pulse-advice"
 
     /** Consiglio per oggi: una volta al giorno dopo l'ora del mattino, se oggi non ti sei ancora allenato. */
@@ -518,7 +520,7 @@ object Notifier {
         runCatching { nm.notify(ILLNESS_ID, n) }
     }
 
-    private const val WEEKLY_ID = 7003
+    private const val WEEKLY_ID = 7010
     private const val WEEKLY_CHANNEL = "pulse-weekly"
 
     /** Riepilogo settimanale: la domenica dopo le 19, una volta a settimana, fuori dalle ore di silenzio. */
@@ -580,7 +582,7 @@ object Notifier {
     }
 
     /** Una volta al giorno, dopo l'ora scelta, se non hai già votato e non sei nelle ore di silenzio. */
-    private const val SLEEP_DOUBT_ID = 7006
+    private const val SLEEP_DOUBT_ID = 7009
 
     /** Al mattino, se una pausa nel sonno di oggi è dubbia, si chiede una volta sola: la risposta si dà nell'app. */
     fun checkSleepDoubt(context: Context) {
@@ -594,11 +596,8 @@ object Notifier {
         if (sp.getString("sleepDoubt", null) == doubt.key) return
         sp.edit().putString("sleepDoubt", doubt.key).apply()
         ensureChannel(context)
-        val open = PendingIntent.getActivity(
-            context, SLEEP_DOUBT_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val text = "Pausa di ${doubt.gapMin} minuti: era una veglia o due riposi separati? Apri Pulse → Oggi."
+        val open = openFeedback(context, SLEEP_DOUBT_ID)
+        val text = "Pausa di ${doubt.gapMin} minuti: era una veglia o due riposi separati? Tocca per rispondere."
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Come è andato il sonno?")

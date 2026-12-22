@@ -189,6 +189,7 @@ fun HealthGate(
     vm: MainViewModel,
     onRequest: () -> Unit,
     dayNav: Boolean = false,
+    inbox: Boolean = false,
     content: @Composable (DayMetrics) -> Unit,
 ) {
     when (vm.status) {
@@ -211,7 +212,7 @@ fun HealthGate(
             val m = if (dayNav) vm.shownMetrics() else vm.metrics?.let { vm.personalize(it) }
             val pastDay = dayNav && vm.selectedDate != null
             Column(Modifier.fillMaxSize()) {
-                if (dayNav) DayHeader(vm)
+                if (dayNav) DayHeader(vm, inbox)
                 val shown = vm.selectedDate ?: java.time.LocalDate.now()
                 Box(
                     Modifier.weight(1f).then(
