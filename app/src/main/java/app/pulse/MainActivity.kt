@@ -338,6 +338,8 @@ fun PulseApp(
                     if (showSettings) SettingsPages.title(settingsPage) else if (showCalendar) "Calendario" else tabs[tab].title,
                     color = C.text,
                     fontSize = 32.sp,
+                    // Senza, i titoli su due righe si sovrappongono: l'interlinea ereditata è più bassa del carattere.
+                    lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
