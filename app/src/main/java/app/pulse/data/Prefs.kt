@@ -530,6 +530,16 @@ class Prefs(context: Context) {
         get() = sp.getString("googleHealthStatus", "") ?: ""
         set(v) = sp.edit().putString("googleHealthStatus", v).apply()
 
+    /** Mostra nella pagina Sonno il campo per annotare il punteggio di Google. */
+    var googleScoreField: Boolean
+        get() = sp.getBoolean("googleScoreField", true)
+        set(v) = sp.edit().putBoolean("googleScoreField", v).apply()
+
+    /** Punteggi di Google annotati dall'utente (vedi [ScoreNote]). */
+    var googleScores: String
+        get() = sp.getString("googleScores", "") ?: ""
+        set(v) = sp.edit().putString("googleScores", v).apply()
+
     /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale, 2 Pro. Resta quello finché non lo cambi tu. */
     var coachLevel: Int
         get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.PRO)

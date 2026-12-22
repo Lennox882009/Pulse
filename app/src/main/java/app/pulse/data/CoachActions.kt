@@ -138,6 +138,12 @@ object CoachActions {
             doneText = "Fatto ✓",
         ),
         ActionSpec(
+            "PUNTEGGIO_GOOGLE", "Punteggio di Google", "Annota",
+            listOf(ActionField("punti", "punti (0-100)", numeric = true)), onlyPresent = false,
+            summary = { f -> "Google Health: ${f["punti"] ?: "?"} punti" },
+            doneText = "Annotato ✓",
+        ),
+        ActionSpec(
             "REGISTRA_ALLENAMENTO", "Registra allenamento", "Registra",
             listOf(
                 ActionField("titolo", "Nome", numeric = false), ActionField("tipo", "Sport", numeric = false),
