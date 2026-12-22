@@ -80,6 +80,7 @@ dependencies {
     implementation("com.google.guava:guava:33.3.1-android")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

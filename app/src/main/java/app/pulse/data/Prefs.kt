@@ -516,6 +516,20 @@ class Prefs(context: Context) {
         get() = (sp.getStringSet("sleepDoubts", emptySet()) ?: emptySet()).mapNotNull { SleepDoubt.decode(it) }.sortedBy { it.secondStart }
         set(v) = sp.edit().putStringSet("sleepDoubts", v.map { it.encode() }.toSet()).apply()
 
+    var googleHealthOn: Boolean
+        get() = sp.getBoolean("googleHealthOn", false)
+        set(v) = sp.edit().putBoolean("googleHealthOn", v).apply()
+
+    /** Ultime sessioni lette da Google Health (vedi [GoogleSleep]). */
+    var googleSleep: String
+        get() = sp.getString("googleSleep", "") ?: ""
+        set(v) = sp.edit().putString("googleSleep", v).apply()
+
+    /** Per la diagnostica: esito dell'ultima lettura e nomi dei campi ricevuti, senza dati personali. */
+    var googleHealthStatus: String
+        get() = sp.getString("googleHealthStatus", "") ?: ""
+        set(v) = sp.edit().putString("googleHealthStatus", v).apply()
+
     /** Livello scelto con lo slider della chat: 0 Veloce, 1 Normale, 2 Pro. Resta quello finché non lo cambi tu. */
     var coachLevel: Int
         get() = sp.getInt("coachLevel", Tier.FAST).coerceIn(Tier.FAST, Tier.PRO)

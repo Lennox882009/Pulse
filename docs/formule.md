@@ -86,6 +86,10 @@ La notte unita va al giorno in cui finisce l'ultimo pezzo, anche se il primo fin
 - **Doppioni.** Pisolini sovrapposti (due app) si contano una volta; il tempo già dentro una notte non si ripete.
 - **Limiti.** La risposta su una pausa non si può cambiare; le domande riguardano solo gli ultimi 3 giorni. Chi fa i turni può vedere pezzi di sonno diurno classificati come pisolini. Senza fasi, la veglia a letto conta come dormito. I giorni già salvati si correggono solo se vengono riletti (ultimi 7 giorni, modifiche in Health Connect o importazione).
 
+## Google Health (solo lettura)
+
+Da Google Health API si leggono i **brevi risvegli** e i minuti per addormentarsi, che Health Connect non passa. Si mostrano nella pagina Sonno e al Coach; **non entrano in nessun punteggio**. L'API non dà il punteggio del sonno di Google e Google non ne pubblica i pesi: prima di usare questi dati si confrontano per qualche settimana con il punteggio di Google.
+
 ## Recupero, 0–100 (`Scores.recovery`, `Baselines`)
 
 - HRV del giorno: media delle misure RMSSD nella finestra della sessione di sonno; altrimenti mediana del giorno.
