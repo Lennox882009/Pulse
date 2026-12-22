@@ -836,6 +836,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshCalendar()
             loading = false
+            syncGoogleHealth()
             if (status == HcStatus.READY) {
                 app.pulse.widget.PulseWidgets.updateAll(getApplication<Application>())
                 startHistoryImport()
@@ -1180,6 +1181,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "Pulse ${info?.versionName ?: "?"} (${info?.longVersionCode ?: 0})",
             "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MODEL}",
             "Stato Health Connect: $status",
+            "Google Health: ${if (prefs.googleHealthOn) "collegato" else "non collegato"} ${prefs.googleHealthStatus}",
             "Tema: $themeMode, AMOLED $amoled, colore $accentKey",
             "Storico: giorni scelti ${if (prefs.historyImportDays < 0) "tutto" else prefs.historyImportDays.toString()}, più vecchio importato ${prefs.historyOldestDone ?: "nessuno"}",
             "Importazione: ${importProgress?.let { "${it.doneDays}/${it.totalDays}" } ?: "non avviata"}, in corso $importRunning, errore ${importError ?: "nessuno"}",
@@ -1465,6 +1467,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Minuti di pisolino per giorno (solo per i totali descrittivi: mai per debito o punteggi). */
     fun napMinutes(): Map<LocalDate, Int> = history.filter { it.napMin > 0 }.associate { it.date to it.napMin }
+
+    private var googleRev by mutableStateOf(0)
+    var googleHealthBusy by mutableStateOf(false)
+        private set
+    var googleHealthMessage by mutableStateOf<String?>(null)
+        private set
+
+    val googleHealthConnected: Boolean get() { @Suppress("UNUSED_VARIABLE") val rev = googleRev; return prefs.googleHealthOn }
+    val googleSleep: List<app.pulse.data.GoogleSleep>
+        get() { @Suppress("UNUSED_VARIABLE") val rev = googleRev; return app.pulse.data.GoogleSleep.decode(prefs.googleSleep) }
+
+    /** Primo collegamento: se Google chiede il consenso, [askConsent] apre la sua finestra. */
+    fun connectGoogleHealth(askConsent: (android.app.PendingIntent) -> Unit) {
+        if (googleHealthBusy) return
+        googleHealthBusy = true
+        googleHealthMessage = null
+        viewModelScope.launch {
+            try {
+                val result = app.pulse.data.GoogleHealth.authorize(getApplication<Application>())
+                val pending = result.pendingIntent
+                if (result.hasResolution() && pending != null) askConsent(pending) else readGoogleSleep(result.accessToken)
+            } catch (e: Exception) {
+                googleFailed(e)
+            }
+            googleHealthBusy = false
+        }
+    }
+
+    fun googleHealthConsentResult(data: android.content.Intent?, ok: Boolean) {
+        viewModelScope.launch {
+            googleHealthBusy = true
+            try {
+                // Anche con un esito negativo Play services dice il perché (ad esempio errore 10).
+                val result = app.pulse.data.GoogleHealth.resultFromIntent(getApplication<Application>(), data)
+                if (ok) readGoogleSleep(result.accessToken) else googleHealthMessage = "Accesso non concesso."
+            } catch (e: Exception) {
+                googleFailed(e)
+            }
+            googleHealthBusy = false
+        }
+    }
+
+    /** Rilegge senza mostrare finestre: se serve di nuovo il consenso lo dice e basta. */
+    fun syncGoogleHealth() {
+        if (!prefs.googleHealthOn || googleHealthBusy) return
+        googleHealthBusy = true
+        viewModelScope.launch {
+            try {
+                val result = app.pulse.data.GoogleHealth.authorize(getApplication<Application>())
+                if (result.hasResolution()) {
+                    prefs.googleHealthOn = false
+                    googleRev++
+                    googleHealthMessage = "Google chiede di nuovo il consenso: premi Collega Google Health."
+                    prefs.googleHealthStatus = "consenso scaduto"
+                } else {
+                    readGoogleSleep(result.accessToken)
+                }
+            } catch (e: Exception) {
+                googleFailed(e)
+            }
+            googleHealthBusy = false
+        }
+    }
+
+    private suspend fun readGoogleSleep(token: String?) {
+        if (token == null) throw app.pulse.data.GoogleHealthException("Google non ha dato il permesso di lettura.")
+        val now = java.time.Instant.now()
+        val result = app.pulse.data.GoogleHealth.sleep(token, now.minus(java.time.Duration.ofDays(14)), now)
+        prefs.googleHealthOn = true
+        prefs.googleSleep = app.pulse.data.GoogleSleep.encode(result.nights)
+        prefs.googleHealthStatus = "${result.nights.size} sessioni, ${result.nights.count { it.shortAwakenings != null }} con brevi risvegli; campi: ${result.fields}"
+        googleHealthMessage = null
+        googleRev++
+    }
+
+    private fun googleFailed(e: Exception) {
+        val text = app.pulse.data.GoogleHealth.errorText(e)
+        googleHealthMessage = text
+        prefs.googleHealthStatus = text.take(300)
+    }
+
+    fun disconnectGoogleHealth() {
+        prefs.googleHealthOn = false
+        prefs.googleSleep = ""
+        prefs.googleHealthStatus = ""
+        googleHealthMessage = "Scollegato. Per togliere anche il permesso: Account Google, Connessioni di terze parti."
+        googleRev++
+    }
 
     /** Pause di sonno su cui Pulse ha un dubbio. */
     fun sleepDoubts(): List<app.pulse.data.SleepDoubt> {
@@ -2201,6 +2291,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Registrare un allenamento fatto (lo scrive su Health Connect, l'utente conferma): [[REGISTRA_ALLENAMENTO {"titolo":"Basket","tipo":"basket","data":"2026-12-05","ora":"18:30","minuti":90}]] (tipo: basket, corsa, camminata, ciclismo, pesi, calcio, tennis, pallavolo, nuoto, yoga, hiit). Rinominare o eliminare SOLO gli allenamenti scritti da Pulse (nell'elenco hanno l'origine ${appContext.packageName}): [[ALLENAMENTO_RINOMINA {"id":"id","titolo":"Nuovo nome"}]], [[ALLENAMENTO_ELIMINA {"id":"id","titolo":"nome"}]]. Peso, acqua e pasti si scrivono su Health Connect se l'utente ha attivato l'interruttore in Impostazioni → Dati; per copiare anche quelli già salvati usa [[COPIA_STORICO_HC {}]] (card di conferma).""")
             appendLine("""- Voto 1-5 a un allenamento (1 molto facile, 5 sforzo massimo): [[VALUTAZIONE_ALLENAMENTO {"id":"2026-12-05T10:00:00Z","voto":4,"nota":"gambe pesanti"}]] (l'id è nell'elenco degli allenamenti)""")
             appendLine("""- Voto 1-5 su come si sente stamattina: [[VALUTAZIONE_MATTINA {"voto":3,"nota":"dormito male"}]]""")
+            appendLine(
+                if (prefs.googleHealthOn) """- Google Health collegato (brevi risvegli e tempo per addormentarsi, non ancora nel punteggio): [[GOOGLE_HEALTH {"azione":"aggiorna"}]] oppure "scollega"."""
+                else "- Google Health non collegato: si collega solo dall'utente in Impostazioni → Collegamenti.",
+            )
+            metrics?.sleep?.let { s -> app.pulse.data.GoogleSleep.forNight(googleSleep, s.start, s.end) }?.let { g ->
+                appendLine("- Google Health, stanotte: brevi risvegli ${g.shortAwakenings?.let { "$it (${g.shortAwakeningMin} min)" } ?: "n/d"}, per addormentarsi ${g.minutesToFallAsleep?.let { "$it min" } ?: "n/d"}")
+            }
             sleepDoubts().takeIf { it.isNotEmpty() }?.let { list ->
                 appendLine("""- Pause di sonno in dubbio (solo se l'utente ti dice cos'era, e lui conferma): ${list.joinToString("; ") { "id=${it.key} (${sleepDoubtText(it)})" }}. Risposta: [[SONNO_PAUSA {"id":"${list.first().key}","risposta":"veglia"}]] oppure "separati".""")
             }
@@ -2896,6 +2993,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val answer = text("risposta")?.lowercase()
                 val separate = when { answer == null -> null; answer.startsWith("vegl") -> false; answer.startsWith("separ") -> true; else -> null }
                 if (id == null || separate == null || !answerSleepDoubt(id, separate)) { error = "Non trovo la pausa di sonno."; false } else true
+            }
+            "GOOGLE_HEALTH" -> when {
+                !prefs.googleHealthOn -> { error = "Prima collega Google Health in Impostazioni → Collegamenti."; false }
+                text("azione")?.lowercase()?.startsWith("scolleg") == true -> { disconnectGoogleHealth(); true }
+                else -> { syncGoogleHealth(); true }
             }
             "REGISTRA_ALLENAMENTO" -> {
                 val day = text("data")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()

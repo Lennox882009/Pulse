@@ -132,6 +132,12 @@ object CoachActions {
             doneText = "Sonno aggiornato ✓",
         ),
         ActionSpec(
+            "GOOGLE_HEALTH", "Google Health", "Conferma",
+            listOf(ActionField("azione", "aggiorna o scollega", numeric = false)), onlyPresent = false,
+            summary = { f -> if (f["azione"]?.startsWith("scolleg") == true) "Scollega Google Health" else "Rileggi il sonno da Google Health" },
+            doneText = "Fatto ✓",
+        ),
+        ActionSpec(
             "REGISTRA_ALLENAMENTO", "Registra allenamento", "Registra",
             listOf(
                 ActionField("titolo", "Nome", numeric = false), ActionField("tipo", "Sport", numeric = false),
