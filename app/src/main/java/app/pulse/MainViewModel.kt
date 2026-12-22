@@ -1107,6 +1107,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var domsAnswers by mutableStateOf<List<app.pulse.data.DomsAnswer>>(emptyList())
         private set
 
+    private var sleepVotes: Map<LocalDate, Int> = emptyMap()
+
     fun syncFeedback() {
         viewModelScope.launch {
             runCatching {
@@ -1117,6 +1119,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     blockedMuscles = MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()).keys,
                 )
                 domsAnswers = feedbackRepo.domsAnswers()
+                sleepVotes = feedbackRepo.sleepVotes()
                 feedbackBudget = feedbackRepo.budgetToday()
             }
         }
@@ -1138,6 +1141,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else if (workout != null) rateWorkout(workout, rating, note) else rateMorning(rating, note)
                 feedbackBudget = feedbackRepo.budgetToday()
                 domsAnswers = feedbackRepo.domsAnswers()
+                sleepVotes = feedbackRepo.sleepVotes()
             }.onFailure { error = "Impossibile salvare la risposta." }
         }
         return true
@@ -1583,6 +1587,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         scoreNotes.map {
             it.withGoogle(app.pulse.data.GoogleSleep.forNight(googleSleep, java.time.Instant.ofEpochMilli(it.startMs), java.time.Instant.ofEpochMilli(it.endMs)))
         },
+        sleepVotes,
     )
 
     /** Pause di sonno su cui Pulse ha un dubbio. */
