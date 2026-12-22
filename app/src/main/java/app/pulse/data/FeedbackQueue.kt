@@ -32,8 +32,8 @@ object FeedbackQueue {
     const val FORMULA_VERSION = 1
     const val CALIBRATION_VERSION = 1
 
-    /** Un voto all'allenamento si può dare entro 48 ore dalla fine. */
-    const val WORKOUT_TTL_MS = 48L * 3600 * 1000
+    /** Un voto all'allenamento si può dare entro 24 ore dalla fine: dopo, la percezione non è più affidabile. */
+    const val WORKOUT_TTL_MS = 24L * 3600 * 1000
 
     /** Prima di questi minuti dalla fine l'utente sta ancora recuperando fiato: non si chiede. */
     const val WORKOUT_DELAY_MIN = 10L
@@ -112,7 +112,7 @@ object FeedbackQueue {
         )
     }
 
-    /** Una domanda per ogni allenamento finito da almeno 10 minuti e da meno di 48 ore, senza voto e con sforzo almeno 1. */
+    /** Una domanda per ogni allenamento finito da almeno 10 minuti e da meno di 24 ore, senza voto e con sforzo almeno 1. */
     fun planWorkouts(workouts: List<WorkoutItem>, ratedIds: Set<String>, nowMs: Long): List<FeedbackItemEntity> =
         workouts.filter { it.id !in ratedIds && it.standardStrain >= 1.0 }.mapNotNull { w ->
             val end = w.end.toEpochMilli()

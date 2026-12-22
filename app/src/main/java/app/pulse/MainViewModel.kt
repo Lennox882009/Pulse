@@ -1109,6 +1109,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sleepVotes: Map<LocalDate, Int> = emptyMap()
 
+    /** Allenamenti delle ultime 24 ore di cui chiedere il tipo nella pagina Feedback. */
+    fun feedbackKindWorkouts(): List<WorkoutItem> {
+        val since = java.time.Instant.now().minusSeconds(24L * 3600)
+        return kindQuestions(calendarWorkouts().filter { it.end >= since }).take(3)
+    }
+
+    /** La notte finita oggi ancora senza il punteggio di Google: si chiede nella pagina Feedback. */
+    fun scoreToNote(): app.pulse.data.SleepSummary? {
+        if (!googleHealthConnected || !googleScoreField) return null
+        val sleep = metrics?.sleep ?: return null
+        val date = sleep.end.atZone(ZoneId.systemDefault()).toLocalDate()
+        return sleep.takeIf { date == LocalDate.now() && scoreNotes.none { it.date == date } }
+    }
+
+    /** Domande della pagina Feedback che non stanno nella coda dei voti. */
+    fun feedbackExtras(): Int = feedbackKindWorkouts().size + sleepDoubts().size +
+        (if (scoreToNote() != null) 1 else 0) + (if (illnessQuestion() != null) 1 else 0)
+
     fun syncFeedback() {
         viewModelScope.launch {
             runCatching {

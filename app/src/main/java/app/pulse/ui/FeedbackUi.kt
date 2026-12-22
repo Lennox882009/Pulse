@@ -7,10 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,11 +57,27 @@ private fun hint(item: FeedbackItemEntity): String = when (item.kind) {
     else -> ""
 }
 
+private fun seconds(items: List<FeedbackItemEntity>, extras: Int) =
+    FeedbackQueue.totalSeconds(items) + extras * FeedbackQueue.ESTIMATED_SECONDS_RATING
+
+/** L'ingresso fisso alla pagina Feedback, in alto in Oggi, con il numero di domande in attesa. */
+@Composable
+fun FeedbackInboxButton(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val n = vm.feedbackVisible.size + vm.feedbackExtras()
+    IconButton(onClick = { vm.showFeedback = true }, modifier = modifier) {
+        BadgedBox(badge = { if (n > 0) Badge(containerColor = C.accent, contentColor = C.onAccent) { Text("$n") } }) {
+            Icon(Icons.Filled.Notifications, contentDescription = if (n == 0) "Feedback: nessuna domanda" else "Feedback: $n in attesa", tint = C.text)
+        }
+    }
+}
+
 /** Riga nella schermata Oggi: quante domande aspettano e quanto tempo servono. Compare solo se ce ne sono. */
 @Composable
 fun FeedbackCard(vm: MainViewModel) {
     val items = vm.feedbackVisible
-    if (items.isEmpty() || vm.selectedDate != null) return
+    val extras = vm.feedbackExtras()
+    val count = items.size + extras
+    if (count == 0 || vm.selectedDate != null) return
     Row(
         Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -61,7 +85,7 @@ fun FeedbackCard(vm: MainViewModel) {
         Column(Modifier.padding(vertical = 6.dp)) {
             Text("Feedback", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "${items.size} ${if (items.size == 1) "domanda aperta" else "domande aperte"} · ${FeedbackQueue.minutesText(FeedbackQueue.totalSeconds(items))}",
+                "$count ${if (count == 1) "domanda aperta" else "domande aperte"} · ${FeedbackQueue.minutesText(seconds(items, extras))}",
                 color = C.dim, fontSize = 12.sp,
             )
         }
@@ -74,10 +98,16 @@ fun FeedbackCard(vm: MainViewModel) {
 fun FeedbackScreen(vm: MainViewModel) {
     if (!vm.showFeedback) return
     val items = vm.feedbackVisible
-    Dialog(onDismissRequest = { vm.showFeedback = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val extras = vm.feedbackExtras()
+    val count = items.size + extras
+    Dialog(
+        onDismissRequest = { vm.showFeedback = false },
+        // decorFitsSystemWindows = false: serve perché imePadding tenga il campo sopra la tastiera.
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
+                Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -87,8 +117,8 @@ fun FeedbackScreen(vm: MainViewModel) {
                 IllnessQuestionCard(vm)
                 val b = vm.feedbackBudgetView
                 Text(
-                    if (items.isEmpty()) "Nessuna domanda per ora."
-                    else "${items.size} ${if (items.size == 1) "domanda" else "domande"} · ${FeedbackQueue.minutesText(FeedbackQueue.totalSeconds(items))}",
+                    if (count == 0) "Nessuna domanda per ora."
+                    else "$count ${if (count == 1) "domanda" else "domande"} · ${FeedbackQueue.minutesText(seconds(items, extras))}",
                     color = C.dim, fontSize = 13.sp,
                 )
                 Text(
@@ -96,6 +126,9 @@ fun FeedbackScreen(vm: MainViewModel) {
                     color = C.dim, fontSize = 12.sp,
                 )
                 items.forEach { item -> FeedbackQuestion(vm, item) }
+                SleepDoubtCards(vm)
+                KindQuestionCards(vm, vm.feedbackKindWorkouts())
+                vm.scoreToNote()?.let { ScoreNoteCard(vm, it) }
             }
         }
     }

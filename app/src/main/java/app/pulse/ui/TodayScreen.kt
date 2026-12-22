@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
-    HealthGate(vm, onRequest, dayNav = true) { m ->
+    HealthGate(vm, onRequest, dayNav = true, inbox = true) { m ->
         var sheet by remember { mutableStateOf<String?>(null) }
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = vm.loading,

@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
         /** I widget aprono Pulse già nella conversazione vocale (Live) o con la fotocamera per un piatto. */
         const val EXTRA_START_LIVE = "start_live"
         const val EXTRA_DISH_PHOTO = "dish_photo"
+        const val EXTRA_OPEN_FEEDBACK = "open_feedback"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,6 +100,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_RECOVERY, false)) vm.healthRequest = 2
         if (intent.getBooleanExtra(EXTRA_START_LIVE, false)) vm.widgetLiveRequest = true
         if (intent.getBooleanExtra(EXTRA_DISH_PHOTO, false)) vm.widgetDishRequest = true
+        if (intent.getBooleanExtra(EXTRA_OPEN_FEEDBACK, false)) vm.showFeedback = true
     }
 
     private val vm: MainViewModel by viewModels()
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_RECOVERY, false) == true) vm.healthRequest = 2
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_START_LIVE, false) == true) vm.widgetLiveRequest = true
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_DISH_PHOTO, false) == true) vm.widgetDishRequest = true
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_FEEDBACK, false) == true) vm.showFeedback = true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

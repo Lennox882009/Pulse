@@ -206,7 +206,8 @@ Una sola pagina «Feedback» (scheda in Oggi quando ci sono domande) raccoglie l
 - Massimo **10 domande** e **5 minuti stimati** (10 secondi a voto) al giorno; conta solo ciò a cui si risponde. «Salta», «Non ricordo» e «Più tardi» non contano come voto e non toccano il budget.
 - Ordine: scadenza più vicina, poi priorità (mattino 80, allenamento 70), poi più recente.
 - Domanda del mattino: una al giorno dopo le 5, scade a fine giornata, non c'è se il voto è già stato dato.
-- Domanda dopo un allenamento: da 10 minuti dopo la fine, solo con sforzo ≥ 1, scade 48 ore dopo la fine.
+- Domanda dopo un allenamento: da 10 minuti dopo la fine, solo con sforzo ≥ 1, scade 24 ore dopo la fine (prima 48).
+- La pagina Feedback si apre dall'icona in alto in Oggi e dalle notifiche di voto. Oltre ai voti mostra: il tipo degli allenamenti delle ultime 24 ore, «veglia o due riposi?» e il punteggio di Google della notte (se Google Health è collegato e il campo è acceso).
 - I voti si salvano dove vivevano già (`RatingStore`) e la calibrazione (sezione sopra) non cambia. Una domanda a cui si risponde altrove (notifica, scheda in Oggi o Sport, Coach) si chiude da sola.
 - Non si crea mai due volte la stessa domanda (chiave unica per tipo e origine), anche dopo che è stata chiusa o scaduta.
 - Coach: i voti esistenti (`VALUTAZIONE_ALLENAMENTO`, `VALUTAZIONE_MATTINA`) chiudono la domanda; `FEEDBACK_SALTA` la toglie dalla coda.

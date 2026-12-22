@@ -40,6 +40,7 @@ class FeedbackQueueTest {
         val old = noon - FeedbackQueue.WORKOUT_TTL_MS
         assertEquals(0, FeedbackQueue.planWorkouts(listOf(workout("a", old)), emptySet(), noon).size)
         assertEquals(1, FeedbackQueue.planWorkouts(listOf(workout("a", old + 1)), emptySet(), noon).size)
+        assertEquals(24L * 3600 * 1000, FeedbackQueue.WORKOUT_TTL_MS)
     }
 
     @Test fun ratedOrEasyWorkoutsAreNotAsked() {
