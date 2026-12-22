@@ -63,10 +63,13 @@ data class ScoreNote(
             }
         }.getOrDefault(emptyList())
 
-        /** Tabella da copiare e mandare: una riga per notte, campi vuoti se il dato manca. */
-        fun table(list: List<ScoreNote>): String =
-            (listOf("data;google;pulse;dormito;a_letto;profondo;rem;sveglio;brevi_n;brevi_sec;addormentarsi") + list.map {
-                listOf(it.date, it.google, it.pulse, it.asleepMin, it.inBedMin, it.deepMin, it.remMin, it.awakeMin, it.brief, it.briefSec, it.fallMin)
+        /**
+         * Tabella da copiare e mandare: una riga per notte, campi vuoti se il dato manca.
+         * [votes] è la risposta 1-5 a «Com'è stato il sonno?», per data di risveglio.
+         */
+        fun table(list: List<ScoreNote>, votes: Map<LocalDate, Int> = emptyMap()): String =
+            (listOf("data;google;pulse;dormito;a_letto;profondo;rem;sveglio;brevi_n;brevi_sec;addormentarsi;voto_sonno") + list.map {
+                listOf(it.date, it.google, it.pulse, it.asleepMin, it.inBedMin, it.deepMin, it.remMin, it.awakeMin, it.brief, it.briefSec, it.fallMin, votes[it.date])
                     .joinToString(";") { v -> v?.toString().orEmpty() }
             }).joinToString("\n")
     }

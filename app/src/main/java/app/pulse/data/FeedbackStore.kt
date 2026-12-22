@@ -159,6 +159,13 @@ class FeedbackRepository(context: Context) {
         }.getOrNull()
     }
 
+    /** Le risposte 1-5 a «Com'è stato il sonno?», per data di risveglio. */
+    suspend fun sleepVotes(): Map<LocalDate, Int> = dao.answeredOfKind(FeedbackKind.SLEEP).mapNotNull { i ->
+        runCatching {
+            LocalDate.parse(i.sourceId) to org.json.JSONObject(i.answerJson ?: return@mapNotNull null).getInt("rating")
+        }.getOrNull()
+    }.toMap()
+
     /** Segna la domanda come risposta e conta il tempo dedicato. Restituisce false se non era più aperta. */
     suspend fun answered(id: String, answerJson: String, nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Boolean =
         db.withTransaction {
