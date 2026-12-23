@@ -48,7 +48,7 @@ private fun title(item: FeedbackItemEntity): String = when (item.kind) {
 
 private fun hint(item: FeedbackItemEntity): String = when (item.kind) {
     FeedbackKind.MORNING -> "Da 1 (distrutto) a 5 (al top). Serve a tarare il Recupero su di te."
-    FeedbackKind.DOMS -> "Da 0 (niente) a 5 (molto dolenti). Non è una diagnosi: dopo almeno 5 risposte sullo stesso muscolo aggiusto di poco i suoi tempi di recupero, solo se attivi la calibrazione per categoria. Se senti dolore acuto o hai un infortunio, usa la sezione Salute."
+    FeedbackKind.DOMS -> "Da 0 (niente) a 5 (molto dolenti). Te lo chiedo mattina e sera finché scendi a 0 o 1. Non è una diagnosi: dopo 5 episodi sullo stesso muscolo correggo di poco i suoi tempi di recupero, se la calibrazione per categoria è accesa. Se senti dolore acuto o hai un infortunio, usa la sezione Salute."
     FeedbackKind.SLEEP -> "Da 1 (pessimo) a 5 (ottimo). Per ora la risposta è solo raccolta per capire se il punteggio del sonno ti somiglia: non lo cambia."
     FeedbackKind.WORKOUT -> {
         val strain = runCatching { JSONObject(item.contextJson).getString("strain") }.getOrNull()

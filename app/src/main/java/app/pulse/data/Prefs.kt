@@ -34,6 +34,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("loadWarnPct", 50)
         set(v) = sp.edit().putInt("loadWarnPct", v.coerceIn(0, 300)).apply()
 
+    /** Dolore muscolare mattina e sera nei giorni dopo un allenamento (orari di mattino e diario). */
+    var notifyDoms: Boolean
+        get() = sp.getBoolean("notifyDoms", true)
+        set(v) = sp.edit().putBoolean("notifyDoms", v).apply()
+
     var notifyWorkout: Boolean
         get() = sp.getBoolean("notifyWorkout", true)
         set(v) = sp.edit().putBoolean("notifyWorkout", v).apply()

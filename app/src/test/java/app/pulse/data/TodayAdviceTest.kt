@@ -7,7 +7,7 @@ import org.junit.Test
 
 class TodayAdviceTest {
     private val now = 1_800_000_000_000L
-    private fun report(vararg loads: MuscleLoad) = MuscleRecovery.compute(loads.toList(), now, null)
+    private fun report(vararg loads: MuscleLoad) = MuscleRecovery.compute(loads.toList(), now)
     private val h = 3_600_000L
 
     @Test fun nothingWithoutRecoveryOrAfterTraining() {

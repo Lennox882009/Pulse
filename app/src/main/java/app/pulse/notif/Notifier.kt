@@ -58,6 +58,56 @@ object Notifier {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** Lo stato dei muscoli calcolato in background, con gli stessi dati dell'app. */
+    private suspend fun muscleReport(
+        context: Context, prefs: Prefs, hevy: app.pulse.data.HevyRepository, workouts: List<WorkoutItem>,
+        blocked: Map<String, List<String>>, sessions: List<app.pulse.data.RecoverySession> = emptyList(),
+    ): app.pulse.data.BodyReport? = runCatching {
+        val now = System.currentTimeMillis()
+        val votes = RatingStore(context).observeWorkout().first().associate { it.workoutId to it.rating }
+        val personal = if (prefs.calibrationV2Active) app.pulse.data.DomsInfo.factors(app.pulse.data.FeedbackRepository(context).domsAnswers(), now) else emptyMap()
+        app.pulse.data.MuscleRecovery.build(
+            hevy.workouts(), hevy.templates(), workouts, app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides),
+            prefs.hiddenWorkouts, now, blocked, sessions, votes, personal,
+        ).first
+    }.getOrNull()
+
+    private const val DOMS_ID = 7013
+
+    /** Dolore muscolare: una notifica per fascia (mattina, sera) che apre la pagina Feedback. */
+    suspend fun checkDoms(context: Context) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyDoms || !canNotify(context) || quiet(prefs)) return
+        val now = System.currentTimeMillis()
+        val hevy = app.pulse.data.HevyRepository(context, prefs, app.pulse.data.HealthRepository(context))
+        val archive = runCatching { app.pulse.data.HealthHistoryStore(context).allWorkoutItems() }.getOrDefault(emptyList())
+        val votes = RatingStore(context).observeWorkout().first().associate { it.workoutId to it.rating }
+        val loads = app.pulse.data.MuscleRecovery.loadsFor(
+            hevy.workouts(), hevy.templates(), archive, app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides),
+            prefs.hiddenWorkouts, now, votes,
+        ).first
+        val blocked = app.pulse.data.MuscleRecovery.blockedFrom(app.pulse.data.HealthIssueRepository(context).all(), LocalDate.now()).keys
+        val items = app.pulse.data.FeedbackRepository(context).syncDoms(loads, blocked, prefs.morningMinute, prefs.diaryMinute, now)
+        if (items.isEmpty()) return
+        val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
+        val slot = app.pulse.data.FeedbackQueue.domsSlot(now, prefs.morningMinute, prefs.diaryMinute, java.time.ZoneId.systemDefault()).startMs
+        if (sp.getLong("domsSlot", 0L) == slot) return
+        sp.edit().putLong("domsSlot", slot).apply()
+        ensureChannel(context)
+        val names = items.map { app.pulse.data.Hevy.muscleName(it.category.removePrefix("MUSCOLO:")).lowercase() }.distinct().joinToString(", ")
+        val text = "$names: tocca per segnare il dolore da 0 a 5."
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Muscoli indolenziti?")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openFeedback(context, DOMS_ID))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(DOMS_ID, n) }
+    }
+
     private fun build(
         context: Context,
         id: Int,
@@ -275,13 +325,7 @@ object Notifier {
         val hevy = app.pulse.data.HevyRepository(context, prefs, health)
         val archive = runCatching { app.pulse.data.HealthHistoryStore(context).allWorkoutItems() }.getOrDefault(emptyList())
         val all = (workouts + archive.filter { a -> workouts.none { it.id == a.id } })
-        val overrides = app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides)
-        val report = runCatching {
-            app.pulse.data.MuscleRecovery.build(
-                hevy.workouts(), hevy.templates(), all, overrides, prefs.hiddenWorkouts, nowMs, recovery,
-                app.pulse.data.MuscleRecovery.blockedFrom(repo.all(), today), sessions,
-            ).first
-        }.getOrNull()
+        val report = muscleReport(context, prefs, hevy, all, app.pulse.data.MuscleRecovery.blockedFrom(repo.all(), today), sessions)
         val open = PendingIntent.getActivity(
             context, RECOVERY_AFTER_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_RECOVERY, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -435,10 +479,8 @@ object Notifier {
         val now = System.currentTimeMillis()
         val archive = runCatching { app.pulse.data.HealthHistoryStore(context).allWorkoutItems() }.getOrDefault(emptyList())
         val all = (workouts + archive.filter { a -> workouts.none { it.id == a.id } })
-        val overrides = app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides)
-        val report = runCatching {
-            app.pulse.data.MuscleRecovery.build(hevy.workouts(), hevy.templates(), all, overrides, prefs.hiddenWorkouts, now, recovery).first
-        }.getOrNull()
+        val blocked = app.pulse.data.MuscleRecovery.blockedFrom(app.pulse.data.HealthIssueRepository(context).all(), java.time.LocalDate.now())
+        val report = muscleReport(context, prefs, hevy, all, blocked)
         val trained = all.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == LocalDate.now() }
         val favourites = app.pulse.data.RecoveryRules.cleanFavourites(prefs.recoveryFavourites, app.pulse.data.RecoveryRules.allTypes(prefs.recoveryCustomTypes))
         val advice = app.pulse.data.TodayAdvice.compute(recovery, sleepMin, report, trained, favourites, LocalDate.now().dayOfYear)

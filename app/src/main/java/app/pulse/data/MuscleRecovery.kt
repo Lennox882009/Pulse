@@ -5,7 +5,11 @@ import org.json.JSONObject
 import kotlin.math.ceil
 
 /** Un allenamento visto dai muscoli: quante "serie efficaci" ha dato a ciascun gruppo (principale 1, secondari 0,5). */
-data class MuscleLoad(val startMs: Long, val endMs: Long, val label: String, val sets: Map<String, Double>, val workoutId: String? = null)
+data class MuscleLoad(
+    val startMs: Long, val endMs: Long, val label: String, val sets: Map<String, Double>, val workoutId: String? = null,
+    /** Serie pesate per quanto erano dure: contano solo per i tempi di recupero, non per le serie settimanali. Nullo = [sets]. */
+    val effort: Map<String, Double>? = null,
+)
 
 data class MuscleState(
     val muscle: String,
@@ -33,9 +37,6 @@ data class BodyReport(
     val states: Map<String, MuscleState>,
     val ready: List<MuscleState>,
     val resting: List<MuscleState>,
-    val readiness: Int?,
-    /** 1,0 = normale; più alto = il recupero dura di più. */
-    val readinessFactor: Double,
     val blocked: List<MuscleState> = emptyList(),
     /** Falso se negli ultimi giorni non c'è nessun carico muscolare registrato: allora «riposato» non vuol dire niente. */
     val hasLoads: Boolean = true,
@@ -63,20 +64,41 @@ object MuscleRecovery {
         "Nessuno" to emptyList(),
     )
 
-    private val large = setOf("quadriceps", "hamstrings", "glutes", "chest", "lats", "upper_back", "lower_back")
-    private val small = setOf("biceps", "triceps", "forearms", "abdominals", "calves")
+    /** Ore di recupero di base dopo un lavoro medio, uguali per tutti i muscoli: a distinguerli sono le serie e i tuoi dati. **[scelto]** */
+    const val BASE_HOURS = 48.0
 
-    /** Ore di recupero di base dopo un lavoro medio. */
-    fun baseHours(muscle: String): Double = when (muscle) { in large -> 60.0; in small -> 36.0; else -> 48.0 }
+    /** Ore stimate per [effortSets] serie pesate; [personal] è la correzione dal dolore segnalato ([DomsInfo.factors]). */
+    fun neededHours(effortSets: Double, personal: Double = 1.0): Double = BASE_HOURS * (0.6 + effortSets / 10.0).coerceIn(0.6, 1.6) * personal
 
-    /** Il recupero del giorno (0–100) allunga o accorcia i tempi. */
-    fun readinessFactor(recovery: Int?): Double = when {
-        recovery == null -> 1.0
-        else -> when (PulseThresholds.band(recovery)) {
-            RecoveryBand.LOW -> 1.25
-            RecoveryBand.FAIR -> 1.0
-            RecoveryBand.GOOD -> 0.9
+    /**
+     * Quanto pesa una serie sui tempi di recupero. La direzione (cedimento e volume allungano) viene da studi piccoli,
+     * i valori sono **[scelti]**.
+     */
+    fun setEffort(s: HevySet): Double {
+        val rpe = s.rpe
+        return when {
+            s.type == "failure" || (rpe != null && rpe >= 9.5) -> 1.25
+            (rpe != null && rpe <= 7.5) || (s.reps != null && s.reps in 1..3 && (s.weightKg ?: 0.0) > 0) -> 0.75
+            else -> 1.0
         }
+    }
+
+    /**
+     * Serie pesate per muscolo di un allenamento di Hevy. Se nessuna serie ha RPE o cedimento, vale il voto 1-5 dato
+     * all'allenamento: 5 le alza (x1,15), 1 o 2 le abbassa (x0,85).
+     */
+    fun effortSets(w: HevyWorkout, templates: Map<String, HevyTemplate>, vote: Int?): Map<String, Double> {
+        val marked = w.exercises.any { e -> e.sets.any { it.counts && (it.type == "failure" || it.rpe != null) } }
+        val session = if (marked) 1.0 else when (vote) { 5 -> 1.15; 1, 2 -> 0.85; else -> 1.0 }
+        val out = HashMap<String, Double>()
+        w.exercises.forEach { e ->
+            val t = templates[e.templateId] ?: return@forEach
+            val n = e.sets.filter { it.counts }.sumOf { setEffort(it) } * session
+            if (n == 0.0) return@forEach
+            if (t.primary.isNotBlank()) out[t.primary] = (out[t.primary] ?: 0.0) + n
+            t.secondary.forEach { s -> out[s] = (out[s] ?: 0.0) + n / 2 }
+        }
+        return out
     }
 
     private val legs = mapOf("quadriceps" to 1.0, "hamstrings" to 0.8, "calves" to 0.8, "glutes" to 0.8, "adductors" to 0.4, "abductors" to 0.4)
@@ -123,21 +145,25 @@ object MuscleRecovery {
     /** Unisce pesi di Hevy e altri sport negli ultimi 8 giorni; restituisce anche gli allenamenti a cui chiedere i muscoli. */
     fun build(
         hevy: List<HevyWorkout>, templates: Map<String, HevyTemplate>, others: List<WorkoutItem>,
-        overrides: Map<String, List<String>>, hidden: Set<String>, now: Long, recovery: Int?,
+        overrides: Map<String, List<String>>, hidden: Set<String>, now: Long,
         blocked: Map<String, List<String>> = emptyMap(), sessions: List<RecoverySession> = emptyList(),
+        votes: Map<String, Int> = emptyMap(), personal: Map<String, Double> = emptyMap(),
     ): Pair<BodyReport, List<WorkoutItem>> {
-        val (loads, pending) = loadsFor(hevy, templates, others, overrides, hidden, now)
-        return compute(loads, now, recovery, blocked, sessions) to pending
+        val (loads, pending) = loadsFor(hevy, templates, others, overrides, hidden, now, votes)
+        return compute(loads, now, blocked, sessions, personal) to pending
     }
 
     /** I carichi muscolari degli ultimi 8 giorni (pesi di Hevy e altri sport) e gli allenamenti a cui chiedere i muscoli. */
     fun loadsFor(
         hevy: List<HevyWorkout>, templates: Map<String, HevyTemplate>, others: List<WorkoutItem>,
-        overrides: Map<String, List<String>>, hidden: Set<String>, now: Long,
+        overrides: Map<String, List<String>>, hidden: Set<String>, now: Long, votes: Map<String, Int> = emptyMap(),
     ): Pair<List<MuscleLoad>, List<WorkoutItem>> {
         val from = now - 8 * 24 * 3_600_000L
         val loads = ArrayList<MuscleLoad>()
-        hevy.filter { it.startMs >= from }.forEach { w -> loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates), HevyRepository.PREFIX + w.id) }
+        hevy.filter { it.startMs >= from }.forEach { w ->
+            val id = HevyRepository.PREFIX + w.id
+            loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates), id, effortSets(w, templates, votes[id]))
+        }
         val pending = ArrayList<WorkoutItem>()
         others.filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in hidden && it.start.toEpochMilli() >= from }.forEach { w ->
             val l = loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, overrides[w.id])?.copy(workoutId = w.id)
@@ -158,10 +184,10 @@ object MuscleRecovery {
     }
 
     fun compute(
-        loads: List<MuscleLoad>, nowMs: Long, recovery: Int?,
+        loads: List<MuscleLoad>, nowMs: Long,
         blocked: Map<String, List<String>> = emptyMap(), sessions: List<RecoverySession> = emptyList(),
+        personal: Map<String, Double> = emptyMap(),
     ): BodyReport {
-        val factor = readinessFactor(recovery)
         val weekAgo = nowMs - 7 * 24 * 3_600_000L
         val states = all.associateWith { m ->
             var rest = 1.0; var left = 0.0; var last: MuscleLoad? = null; var weekly = 0.0
@@ -171,7 +197,7 @@ object MuscleRecovery {
                 if (l.endMs >= weekAgo) weekly += s
                 if (last == null || l.endMs > last!!.endMs) last = l
                 val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0)
-                val needed = baseHours(m) * (0.6 + s / 10.0).coerceIn(0.6, 1.6) * factor
+                val needed = neededHours(l.effort?.get(m) ?: s, personal[m] ?: 1.0)
                 rest *= 1.0 - (1.0 - hours / needed).coerceIn(0.0, 1.0)
                 left = maxOf(left, needed - hours)
             }
@@ -186,7 +212,7 @@ object MuscleRecovery {
         val anyLoad = loads.isNotEmpty()
         val ready = if (!anyLoad) emptyList() else list.filter { !it.blocked && it.fatigue < 0.25 && it.weeklySets < WEEKLY_GOAL }.sortedBy { it.weeklySets }
         val resting = list.filter { !it.blocked && it.fatigue >= 0.25 }.sortedByDescending { it.fatigue }
-        return BodyReport(states, ready, resting, recovery, factor, list.filter { it.blocked }, hasLoads = anyLoad)
+        return BodyReport(states, ready, resting, list.filter { it.blocked }, hasLoads = anyLoad)
     }
 
     // ---- scelte dell'utente (quali gruppi ha affaticato un allenamento) ----

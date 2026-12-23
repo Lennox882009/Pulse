@@ -239,6 +239,7 @@ object CoachActions {
                 ActionField("ora_mattina", "Ora domanda mattino (HH:MM)", numeric = false),
                 ActionField("silenzio_da", "Silenzio da (HH:MM)", numeric = false), ActionField("silenzio_a", "Silenzio fino a (HH:MM)", numeric = false),
                 ActionField("sprono", "Spinta ad allenarti (si/no)", numeric = false),
+                ActionField("dolore_muscolare", "Dolore muscolare mattina e sera (si/no)", numeric = false),
                 ActionField("riepilogo", "Riepilogo settimanale della domenica (si/no)", numeric = false),
                 ActionField("consiglio", "Consiglio per oggi al mattino (si/no)", numeric = false),
                 ActionField("letto", "Promemoria della sera per andare a letto (si/no)", numeric = false),

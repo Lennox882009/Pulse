@@ -74,27 +74,22 @@ class FormulaBaselineTest {
     @Test fun muscleFatigueGoldenValues() {
         val now = 100 * h
         val load = MuscleLoad(now - 31 * h, now - 30 * h, "Petto", mapOf("chest" to 10.0))
-        val normal = MuscleRecovery.compute(listOf(load), now, null).states.getValue("chest")
-        assertEquals(0.6875, normal.fatigue, 0.0001)
-        assertEquals(66, normal.hoursLeft)
+        val normal = MuscleRecovery.compute(listOf(load), now).states.getValue("chest")
+        // 10 serie: 48 h x 1,6 = 76,8 h; ne sono passate 30.
+        assertEquals(0.6094, normal.fatigue, 0.0001)
+        assertEquals(47, normal.hoursLeft)
         assertEquals("Affaticato", MuscleRecovery.statusText(normal))
-        val good = MuscleRecovery.compute(listOf(load), now, 80).states.getValue("chest")
-        assertEquals(0.6528, good.fatigue, 0.0001)
-        assertEquals(57, good.hoursLeft)
-        val low = MuscleRecovery.compute(listOf(load), now, 20).states.getValue("chest")
-        assertEquals(0.75, low.fatigue, 0.0001)
-        assertEquals(90, low.hoursLeft)
+        val slower = MuscleRecovery.compute(listOf(load), now, personal = mapOf("chest" to 1.2)).states.getValue("chest")
+        assertEquals(0.6745, slower.fatigue, 0.0001)
+        assertEquals(63, slower.hoursLeft)
     }
 
-    @Test fun muscleMapHasSixteenGroupsAndBaseHours() {
+    @Test fun muscleMapHasSixteenGroupsAndOneBaseTime() {
         assertEquals(16, MuscleRecovery.all.size)
-        assertEquals(60.0, MuscleRecovery.baseHours("chest"), 0.0)
-        assertEquals(36.0, MuscleRecovery.baseHours("biceps"), 0.0)
-        assertEquals(48.0, MuscleRecovery.baseHours("shoulders"), 0.0)
-        assertEquals(1.25, MuscleRecovery.readinessFactor(33), 0.0)
-        assertEquals(1.0, MuscleRecovery.readinessFactor(34), 0.0)
-        assertEquals(1.0, MuscleRecovery.readinessFactor(66), 0.0)
-        assertEquals(0.9, MuscleRecovery.readinessFactor(67), 0.0)
+        assertEquals(48.0, MuscleRecovery.BASE_HOURS, 0.0)
+        assertEquals(28.8, MuscleRecovery.neededHours(0.0), 0.0001)
+        assertEquals(57.6, MuscleRecovery.neededHours(6.0), 0.0001)
+        assertEquals(76.8, MuscleRecovery.neededHours(14.0), 0.0001)
     }
 
     @Test fun trainingLoadWarning() {
@@ -226,24 +221,60 @@ class DomsTest {
 
     private fun load(id: String?, endAgoH: Long, sets: Map<String, Double>) = MuscleLoad(now - (endAgoH + 1) * h, now - endAgoH * h, "Gambe", sets, id)
 
-    @org.junit.Test fun askedOnlyBetween24And72HoursAndOnTheMostWorkedMuscle() {
-        val q = FeedbackQueue.planDoms(listOf(
-            load("a", 30, mapOf("quadriceps" to 6.0, "calves" to 2.0)),
-            load("b", 10, mapOf("chest" to 6.0)),
-            load("c", 80, mapOf("chest" to 6.0)),
-            load("d", 30, mapOf("chest" to 2.0)),
-            load(null, 30, mapOf("chest" to 6.0)),
-        ), emptySet(), now)
-        org.junit.Assert.assertEquals(listOf("doms:a"), q.map { it.dedupeKey })
-        org.junit.Assert.assertTrue(q[0].contextJson.contains("\"muscle\":\"quadriceps\""))
-        org.junit.Assert.assertEquals("MUSCOLO:quadriceps", q[0].category)
-        org.junit.Assert.assertEquals(q[0].dueAt + 48 * h, q[0].expiresAt)
+    private val zone = java.time.ZoneId.of("Europe/Rome")
+    private val workoutDay = java.time.LocalDate.of(2026, 12, 20)
+    private fun at(day: Long, hour: Int) = workoutDay.plusDays(day).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+    private val end = at(0, 18)
+    private fun gym(sets: Map<String, Double>, id: String? = "a") = MuscleLoad(end - h, end, "Gambe", sets, id)
+    private fun plan(nowMs: Long, loads: List<MuscleLoad>, blocked: Set<String> = emptySet(), answers: List<DomsAnswer> = emptyList()) =
+        FeedbackQueue.planDoms(loads, blocked, answers, nowMs, 8 * 60, 20 * 60, zone)
+
+    @org.junit.Test fun askedMorningAndEveningFromTheNextDayForFourDays() {
+        val l = listOf(gym(mapOf("quadriceps" to 6.0, "calves" to 2.0)))
+        org.junit.Assert.assertTrue(plan(at(0, 21), l).isEmpty()) // lo stesso giorno
+        org.junit.Assert.assertTrue(plan(at(1, 7), l).isEmpty()) // ancora la sera dell'allenamento
+        val morning = plan(at(1, 9), l).single()
+        org.junit.Assert.assertEquals("doms:a:2026-12-21:mattina", morning.dedupeKey)
+        org.junit.Assert.assertEquals("MUSCOLO:quadriceps", morning.category)
+        org.junit.Assert.assertEquals(at(1, 8), morning.dueAt)
+        org.junit.Assert.assertEquals(at(1, 20), morning.expiresAt)
+        org.junit.Assert.assertEquals("doms:a:2026-12-21:sera", plan(at(1, 22), l).single().dedupeKey)
+        org.junit.Assert.assertEquals(1, plan(at(4, 21), l).size)
+        org.junit.Assert.assertTrue(plan(at(5, 9), l).isEmpty())
     }
 
-    @org.junit.Test fun injuredMuscleIsSkipped() {
-        val l = load("a", 30, mapOf("quadriceps" to 6.0, "calves" to 4.0))
-        org.junit.Assert.assertTrue(FeedbackQueue.planDoms(listOf(l), setOf("quadriceps"), now)[0].contextJson.contains("calves"))
-        org.junit.Assert.assertTrue(FeedbackQueue.planDoms(listOf(l.copy(sets = mapOf("quadriceps" to 6.0))), setOf("quadriceps"), now).isEmpty())
+    @org.junit.Test fun stopsWhenTheSorenessIsGone() {
+        val l = listOf(gym(mapOf("quadriceps" to 6.0)))
+        org.junit.Assert.assertEquals(1, plan(at(2, 9), l, answers = listOf(DomsAnswer("quadriceps", "a", 2, at(1, 9)))).size)
+        org.junit.Assert.assertTrue(plan(at(2, 9), l, answers = listOf(DomsAnswer("quadriceps", "a", 1, at(1, 9)))).isEmpty())
+    }
+
+    @org.junit.Test fun smallLoadsAndInjuredMusclesAreSkipped() {
+        val l = gym(mapOf("quadriceps" to 6.0, "calves" to 4.0))
+        org.junit.Assert.assertTrue(plan(at(1, 9), listOf(l), setOf("quadriceps"))[0].contextJson.contains("calves"))
+        org.junit.Assert.assertTrue(plan(at(1, 9), listOf(gym(mapOf("quadriceps" to 6.0))), setOf("quadriceps")).isEmpty())
+        org.junit.Assert.assertTrue(plan(at(1, 9), listOf(gym(mapOf("chest" to 2.0)), gym(mapOf("chest" to 6.0), null))).isEmpty())
+    }
+
+    private fun episode(id: String, vararg answers: Pair<Int, Int>) =
+        answers.map { (afterH, soreness) -> DomsAnswer("chest", id, soreness, now + afterH * h, now, 48.0) }
+
+    @org.junit.Test fun episodeSaysIfTheEstimateWasShortOrLong() {
+        org.junit.Assert.assertEquals(1, DomsInfo.signal(episode("w", 14 to 4, 50 to 3, 62 to 0))) // fa male oltre le 48 h
+        org.junit.Assert.assertEquals(-1, DomsInfo.signal(episode("w", 14 to 3, 26 to 1))) // passato ben prima
+        org.junit.Assert.assertEquals(0, DomsInfo.signal(episode("w", 26 to 3, 44 to 1))) // circa come stimato
+        org.junit.Assert.assertNull(DomsInfo.signal(episode("w", 14 to 3))) // poi non hai più risposto
+        org.junit.Assert.assertNull(DomsInfo.signal(listOf(DomsAnswer("chest", "w", 4, now)))) // risposta vecchia
+    }
+
+    @org.junit.Test fun factorOnlyAfterFiveEpisodesAndStaysSmall() {
+        fun sore(n: Int) = (1..n).flatMap { episode("w$it", 50 to 4) }
+        org.junit.Assert.assertTrue(DomsInfo.factors(sore(4), now + 60 * h).isEmpty())
+        val five = DomsInfo.factors(sore(5), now + 60 * h).getValue("chest")
+        org.junit.Assert.assertEquals(1.023, five, 0.001)
+        org.junit.Assert.assertEquals(1.2, DomsInfo.factors(sore(20), now + 60 * h).getValue("chest"), 0.001)
+        val early = (1..20).flatMap { episode("w$it", 14 to 0) }
+        org.junit.Assert.assertEquals(1 / 1.2, DomsInfo.factors(early, now + 60 * h).getValue("chest"), 0.001)
     }
 
     @org.junit.Test fun atMostTwoDomsVisible() {
@@ -253,7 +284,7 @@ class DomsTest {
         org.junit.Assert.assertEquals(2, FeedbackQueue.visible(items, null, 50).size)
     }
 
-    @org.junit.Test fun domsIsOnlyInformation() {
+    @org.junit.Test fun latestAnswerIsShownForAWeek() {
         val a = listOf(
             DomsAnswer("chest", "w1", 4, now - 30 * h), DomsAnswer("chest", "w2", 2, now - 2 * h),
             DomsAnswer("calves", "w3", 3, now - 20 * 24 * h),
@@ -266,8 +297,8 @@ class DomsTest {
 
     @org.junit.Test fun noLoadIsDeclared() {
         val l = MuscleLoad(now - 30 * h, now - 29 * h, "Petto", mapOf("chest" to 6.0))
-        org.junit.Assert.assertFalse(MuscleRecovery.compute(emptyList(), now, null).hasLoads)
-        org.junit.Assert.assertTrue(MuscleRecovery.compute(listOf(l), now, null).hasLoads)
+        org.junit.Assert.assertFalse(MuscleRecovery.compute(emptyList(), now).hasLoads)
+        org.junit.Assert.assertTrue(MuscleRecovery.compute(listOf(l), now).hasLoads)
     }
 }
 

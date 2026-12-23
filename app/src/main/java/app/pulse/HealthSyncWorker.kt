@@ -47,7 +47,7 @@ object HealthSyncScheduler {
 
     suspend fun ensureScheduled(context: Context) {
         val prefs = Prefs(context)
-        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning || (prefs.calendarAuto && prefs.calendarEnabled) || prefs.notifyHealthDiary || prefs.notifyHealthVerify || prefs.hevyKey.isNotBlank()
+        val wantsNotifications = prefs.notifyWorkout || prefs.notifyMorning || (prefs.calendarAuto && prefs.calendarEnabled) || prefs.notifyHealthDiary || prefs.notifyHealthVerify || prefs.notifyDoms || prefs.hevyKey.isNotBlank()
         val client = runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
         val hcBackground = client != null && runCatching {
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
@@ -78,6 +78,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val p = Prefs(applicationContext)
             if (p.hevyKey.isNotBlank()) HevyRepository(applicationContext, p, HealthRepository(applicationContext)).sync()
         }
+        runCatching { app.pulse.notif.Notifier.checkDoms(applicationContext) }
         val client = HealthConnectClient.getOrCreate(applicationContext)
         val repo = HealthRepository(applicationContext)
         val granted = client.permissionController.getGrantedPermissions()

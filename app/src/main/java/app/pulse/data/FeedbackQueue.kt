@@ -44,8 +44,8 @@ object FeedbackQueue {
     const val PRIORITY_SLEEP = 60
     const val PRIORITY_DOMS = 50
     const val MAX_DOMS_VISIBLE = 2
-    const val DOMS_AFTER_MS = 24L * 3600 * 1000
-    const val DOMS_TTL_MS = 72L * 3600 * 1000
+    /** Giorni dopo l'allenamento in cui si segue il dolore, mattina e sera, finché non passa. */
+    const val DOMS_DAYS = 4L
     /** Sotto queste serie efficaci sul muscolo principale non si chiede il dolore: il carico è troppo piccolo per dire qualcosa. */
     const val DOMS_MIN_SETS = 3.0
     const val ESTIMATED_SECONDS_RATING = 10
@@ -55,25 +55,51 @@ object FeedbackQueue {
     fun morningKey(date: LocalDate) = "morning:$date"
     fun domsKey(workoutId: String) = "doms:$workoutId"
 
+    /** La fascia (mattina o sera) in corso: quando è cominciata e quando inizia la prossima. */
+    data class DomsSlot(val date: LocalDate, val evening: Boolean, val startMs: Long, val nextMs: Long)
+
+    fun domsSlot(nowMs: Long, morningMin: Int, eveningMin: Int, zone: ZoneId): DomsSlot {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val times = listOf(morningMin, eveningMin).distinct().sorted()
+        val starts = (-1L..1L).flatMap { d ->
+            val date = today.plusDays(d)
+            times.mapIndexed { i, m -> Triple(date, i > 0, date.atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli()) }
+        }
+        val current = starts.last { it.third <= nowMs }
+        return DomsSlot(current.first, current.second, current.third, starts.first { it.third > nowMs }.third)
+    }
+
     /**
-     * Una domanda sul dolore muscolare per allenamento, tra 24 e 72 ore dopo la fine, sul muscolo più lavorato.
-     * Non si chiede se quel muscolo è fermo per un infortunio (per quello c'è la sezione Salute).
+     * Dolore muscolare, sul muscolo più lavorato di ogni allenamento: una domanda la mattina e una la sera, dal giorno dopo,
+     * finché rispondi 0 o 1 o passano [DOMS_DAYS] giorni. Non si chiede se il muscolo è fermo per un infortunio
+     * (per quello c'è la sezione Salute).
      */
-    fun planDoms(loads: List<MuscleLoad>, blockedMuscles: Set<String>, nowMs: Long): List<FeedbackItemEntity> =
-        loads.mapNotNull { l ->
+    fun planDoms(
+        loads: List<MuscleLoad>, blockedMuscles: Set<String>, answers: List<DomsAnswer>, nowMs: Long,
+        morningMin: Int, eveningMin: Int, zone: ZoneId,
+    ): List<FeedbackItemEntity> {
+        val slot = domsSlot(nowMs, morningMin, eveningMin, zone)
+        return loads.mapNotNull { l ->
             val id = l.workoutId ?: return@mapNotNull null
-            if (nowMs < l.endMs + DOMS_AFTER_MS || nowMs >= l.endMs + DOMS_TTL_MS) return@mapNotNull null
+            val day = Instant.ofEpochMilli(l.endMs).atZone(zone).toLocalDate()
+            if (!slot.date.isAfter(day) || slot.date.isAfter(day.plusDays(DOMS_DAYS))) return@mapNotNull null
+            if (answers.any { it.workoutId == id && it.soreness <= DomsInfo.GONE }) return@mapNotNull null
             val top = l.sets.filterKeys { it !in blockedMuscles }.maxByOrNull { it.value } ?: return@mapNotNull null
             if (top.value < DOMS_MIN_SETS) return@mapNotNull null
+            val needed = MuscleRecovery.neededHours(l.effort?.get(top.key) ?: top.value)
+            val key = domsKey(id) + ":${slot.date}:" + if (slot.evening) "sera" else "mattina"
             FeedbackItemEntity(
-                id = "fb-" + domsKey(id), kind = FeedbackKind.DOMS, category = "MUSCOLO:" + top.key, sourceId = id,
-                createdAt = nowMs, dueAt = l.endMs + DOMS_AFTER_MS, expiresAt = l.endMs + DOMS_TTL_MS, status = FeedbackStatus.OPEN,
-                priority = PRIORITY_DOMS, estimatedSeconds = ESTIMATED_SECONDS_RATING, dedupeKey = domsKey(id),
+                id = "fb-$key", kind = FeedbackKind.DOMS, category = "MUSCOLO:" + top.key, sourceId = id,
+                createdAt = nowMs, dueAt = slot.startMs, expiresAt = slot.nextMs, status = FeedbackStatus.OPEN,
+                priority = PRIORITY_DOMS, estimatedSeconds = ESTIMATED_SECONDS_RATING, dedupeKey = key,
                 formulaVersion = FORMULA_VERSION, calibrationVersion = CALIBRATION_VERSION,
-                contextJson = "{\"workoutId\":${jsonString(id)},\"title\":${jsonString(l.label)},\"muscle\":\"${top.key}\",\"sets\":${"%.1f".format(java.util.Locale.US, top.value)}}",
+                contextJson = "{\"workoutId\":${jsonString(id)},\"title\":${jsonString(l.label)},\"muscle\":\"${top.key}\",\"sets\":${"%.1f".format(java.util.Locale.US, top.value)}," +
+                    "\"endMs\":${l.endMs},\"needH\":${"%.2f".format(java.util.Locale.US, needed)}}",
                 answeredAt = null, answerJson = null, skipReason = null, coachProposalId = null, snoozedUntil = 0L,
             )
         }
+    }
+
     fun sleepKey(date: LocalDate) = "sleep:$date"
 
     /**

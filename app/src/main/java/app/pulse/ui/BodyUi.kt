@@ -227,7 +227,12 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                                 DataRow("Stato", MuscleRecovery.statusText(s))
                                 RowDivider()
                                 app.pulse.data.DomsInfo.latest(vm.domsAnswers, sel!!, System.currentTimeMillis())?.let { d ->
-                                    DataRow(app.pulse.data.DomsInfo.label(d), "", "solo informativo: non cambia lo stato del muscolo")
+                                    val personal = vm.muscleFactors()[sel!!]
+                                    DataRow(
+                                        app.pulse.data.DomsInfo.label(d), "",
+                                        if (personal == null) "dopo ${app.pulse.data.DomsInfo.MIN_EPISODES} episodi su questo muscolo correggo i suoi tempi"
+                                        else "tempi di questo muscolo corretti x${"%.2f".format(personal)} dal tuo dolore",
+                                    )
                                     RowDivider()
                                 }
                                 s.lastRecovery?.let { r ->
@@ -258,12 +263,8 @@ fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
                                 (if (report.blocked.isNotEmpty()) "Da non caricare (infortunio): " + report.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) } + "." else ""),
                             color = C.text, fontSize = 14.sp,
                         )
-                        if (report.readiness != null) Text(
-                            "Recupero di oggi ${report.readiness}/100: " + when {
-                                report.readinessFactor > 1.0 -> "stimo tempi di recupero un po' più lunghi del normale."
-                                report.readinessFactor < 1.0 -> "stimo tempi di recupero un po' più brevi del normale."
-                                else -> "i tempi di recupero restano quelli normali."
-                            },
+                        Text(
+                            "Stima: ${MuscleRecovery.BASE_HOURS.toInt()} ore di base, di più o di meno secondo quante serie hai fatto e quanto erano dure. Valori scelti a mano, non una misura.",
                             color = C.dim, fontSize = 12.sp,
                         )
                     }
