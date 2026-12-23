@@ -44,6 +44,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 17 dic 2026 | 17 | Pagina Sport: schede Durata attività, Energia attiva (mese in corso contro mese scorso), VO2 max, calo della FC dopo l'allenamento; barra delle zone su ogni allenamento | nessun punteggio cambia; viste nuove |
 | 21 dic 2026 | — | Pisolini riconosciuti a parte: non sono più sommati alla notte né valutati come notte | Sonno e Recupero non includono più i pisolini; i totali descrittivi del sonno li includono |
 | 22 dic 2026 | — | Pause tra sessioni di sonno: veglia fino a 30 min, domanda fino a 120, poi riposi separati | La notte spezzata si ricompone; la pausa conta come veglia |
+| 22 dic 2026 | — | Recupero muscolare: base unica di 48 h, serie pesate per durezza, via il fattore del Recupero del giorno, dolore mattina e sera che corregge i tempi dopo 5 episodi | stato dei muscoli (piccoli più lunghi, grandi più corti); nuove domande e notifiche |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -225,19 +226,33 @@ Novità: con 0 notti registrate il piano è l'orario standard senza compensazion
 Domanda «Com'è stato il sonno?»: 1-5, facoltativa, una al giorno, solo se è registrata una notte finita oggi; passa dallo stesso budget del feedback (10 domande, 5 minuti). **La risposta è solo salvata** (con minuti dormiti e punteggio di quella notte) per capire in seguito se il punteggio ti somiglia; non cambia il punteggio. Per la spec servono almeno 5 risposte su più settimane prima di pensare a una correzione, al massimo ±5 punti.
 
 
-## Muscoli e DOMS (passo 8)
+## Muscoli e DOMS
 
-Recupero standard per muscolo invariato: `T = H × clamp(0,6 + serie/10, 0,6…1,6) × F_rec`, con H = 60 h muscoli grandi, 36 h piccoli, 48 h altri. Le ore residue non sono mai mostrate (restano solo come dato interno). Senza nessun carico negli ultimi 8 giorni la mappa dice «Nessun carico muscolare registrato di recente».
-
-**Domanda DOMS**: «Quanto sono indolenziti [muscolo] dopo [allenamento]?», 0-5, una per allenamento, tra 24 e 72 ore dopo la fine, sul muscolo con più serie efficaci (almeno 3), mai su un muscolo fermo per infortunio, al massimo 2 DOMS visibili insieme, dentro il budget del feedback.
-
-**Correzione di H per muscolo [scelto, euristica]**: servono almeno 5 risposte (una per allenamento) su almeno 3 allenamenti e almeno 5 risposte effettive (peso che dimezza ogni 90 giorni).
+Stima per muscolo, **[scelta]** nei numeri:
 ```
-segnale = +1 se dolore 3-5, 0 se 2, −1 se 0-1;  media pesata m
-rampa = min(1, (ESS − 4) / 8)
-H' = H × exp(ln(1,2) × m × rampa)         →  tra ×0,83 e ×1,20
+T = 48 h × clamp(0,6 + E/10, 0,6…1,6) × P
 ```
-Il DOMS è indolenzimento percepito, non misura della riparazione muscolare. Si applica solo con «Usa la calibrazione per categoria» acceso; le risposte sono comunque raccolte.
+- **48 h** per tutti i muscoli (prima 60/36/48 per grandezza, senza una base).
+- **E** = serie pesate. A cedimento o RPE ≥ 9,5: 1,25. RPE ≤ 7,5, o 1-3 ripetizioni con peso: 0,75. Altrimenti 1. I muscoli secondari contano metà. Se nessuna serie di Hevy ha RPE o cedimento, vale il voto all'allenamento: 5 → ×1,15, 1-2 → ×0,85. Le serie settimanali (obiettivo 10) contano come prima, non pesate.
+- **P** = correzione personale dal dolore (sotto), 1 finché non ci sono abbastanza episodi.
+- Gli altri sport calcolano il carico come prima e usano la stessa base.
+- Il Recupero del giorno non cambia più i tempi (prima ×1,25 o ×0,9, senza una base).
+- Il sonno non entra: può ridurre la forza, ma niente dice di quante ore allungare.
+- Infortuni: la zona resta bloccata finché il malanno è attivo.
+
+Cosa dicono gli studi (piccoli, soprattutto uomini allenati): il cedimento e il volume rallentano il recupero della prestazione **[studio]**; il dolore rispecchia male il danno muscolare **[studio]**. I valori esatti sono scelti.
+
+Le ore residue non sono mai mostrate (restano dato interno). Senza nessun carico negli ultimi 8 giorni la mappa dice «Nessun carico muscolare registrato di recente».
+
+**Domanda DOMS**: «Quanto sono indolenziti [muscolo] dopo [allenamento]?», 0-5, sul muscolo con più serie (almeno 3), mattina e sera (orari «Domanda del mattino» e «Diario del dolore») dal giorno dopo, finché rispondi 0 o 1, al massimo 4 giorni. Mai su un muscolo fermo per infortunio, al massimo 2 visibili insieme, dentro il budget del feedback. Notifica disattivabile.
+
+**P, per muscolo**: un episodio è l'insieme delle risposte dopo un allenamento.
+```
++1  se dopo T faceva ancora male (3-5)
+−1  se era passato (0-1) entro 0,75 T
+ 0  altrimenti; nessun segnale se le risposte non bastano
+```
+Con almeno 5 episodi: m = media dei segnali (il peso dimezza ogni 90 giorni), rampa = min(1, (n − 4) / 8), P = exp(ln(1,2) × m × rampa), quindi tra ×0,83 e ×1,20 (con 5 episodi al massimo ±2 %, pieno da 12). Si applica con «Usa la calibrazione per categoria» acceso; le risposte sono raccolte comunque.
 
 
 ## Calorie, peso e diario (passo 9)
@@ -297,7 +312,7 @@ Ogni funzione nuova ha un'azione nell'interfaccia e una del Coach; il Coach prop
 
 ## Passo 13a: DOMS, GIORNATA, sensori
 
-- **DOMS solo informazione.** Il dolore segnalato (1-5) non entra in nessun calcolo (né nel fattore H del Recupero muscolare né in altro): la schermata del muscolo mostra «Dolore segnalato: n/5» per 7 giorni, con la dicitura «solo informativo». Il Coach lo riceve come riepilogo, solo se il consenso Salute è attivo. Le domande DOMS restano e si salvano.
+- **DOMS** (superato il 22 dic 2026, vedi «Muscoli e DOMS»). La schermata del muscolo mostra «Dolore segnalato: n/5» per 7 giorni. Il Coach lo riceve come riepilogo, solo se il consenso Salute è attivo. Le domande DOMS restano e si salvano.
 - **GIORNATA tolta.** Le categorie calibrate sono PESI, CARDIO, ALTRO, RECUPERO. Sforzo di giornata = 21 (1 - exp(-(TRIMP libero + somma f_c * TRIMP_k) / 200)): il carico libero (quello non spiegato dagli allenamenti) non è scalato; ogni allenamento k è scalato dal fattore della sua categoria.
 - **Segnali secondari.** Respirazione (media), scostamento della temperatura cutanea (media, -5...+5 °C) e SpO2 (media, 80-100 %) si salvano nello storico giornaliero (colonne nulle nella stessa migrazione 10 -> 11) e alimentano `BaselineAnomaly`; se Health Connect non li ha o manca il permesso la colonna resta nulla, senza errori. Nessuno entra in Recupero o Sforzo.
 - **Diagnostica.** Impostazioni -> Diagnostica elenca anche i record degli ultimi 7 giorni per tipo (battito, frequenza a riposo, HRV, sonno, respirazione, temperatura, SpO2, allenamenti).

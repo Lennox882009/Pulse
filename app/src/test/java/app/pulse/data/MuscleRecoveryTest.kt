@@ -24,24 +24,55 @@ class MuscleRecoveryTest {
         assertEquals(setOf("chest"), l.sets.keys)
     }
 
-    @Test fun fatigueFallsWithTimeAndBadRecoveryExtendsIt() {
+    @Test fun fatigueFallsWithTimeAndPersonalFactorExtendsIt() {
         val load = MuscleLoad(now - 30 * h, now - 29 * h, "Gambe", mapOf("quadriceps" to 6.0))
-        val normal = MuscleRecovery.compute(listOf(load), now, 50).states.getValue("quadriceps")
-        val tired = MuscleRecovery.compute(listOf(load), now, 20).states.getValue("quadriceps")
-        val later = MuscleRecovery.compute(listOf(load), now + 60 * h, 50).states.getValue("quadriceps")
-        assertTrue(tired.fatigue > normal.fatigue)
+        val normal = MuscleRecovery.compute(listOf(load), now).states.getValue("quadriceps")
+        val slower = MuscleRecovery.compute(listOf(load), now, personal = mapOf("quadriceps" to 1.2)).states.getValue("quadriceps")
+        val later = MuscleRecovery.compute(listOf(load), now + 60 * h).states.getValue("quadriceps")
+        assertTrue(slower.fatigue > normal.fatigue)
         assertTrue(normal.fatigue > 0.0)
         assertEquals(0.0, later.fatigue, 0.0001)
         assertEquals(0, later.hoursLeft)
     }
 
+    @Test fun harderSetsNeedMoreTimeButCountTheSameInTheWeek() {
+        val load = MuscleLoad(now - 30 * h, now - 29 * h, "Gambe", mapOf("quadriceps" to 6.0))
+        val plain = MuscleRecovery.compute(listOf(load), now).states.getValue("quadriceps")
+        val hard = MuscleRecovery.compute(listOf(load.copy(effort = mapOf("quadriceps" to 7.5))), now).states.getValue("quadriceps")
+        assertTrue(hard.hoursLeft > plain.hoursLeft)
+        assertEquals(plain.weeklySets, hard.weeklySets, 0.0)
+    }
+
+    private fun set(type: String = "normal", reps: Int? = 8, rpe: Double? = null, kg: Double? = 50.0) = HevySet(0, type, kg, reps, null, null, rpe)
+
+    @Test fun setEffortFollowsFailureRpeAndVeryHeavySets() {
+        assertEquals(1.0, MuscleRecovery.setEffort(set()), 0.0)
+        assertEquals(1.25, MuscleRecovery.setEffort(set("failure", reps = 2)), 0.0)
+        assertEquals(1.25, MuscleRecovery.setEffort(set(rpe = 10.0)), 0.0)
+        assertEquals(1.0, MuscleRecovery.setEffort(set(rpe = 8.5)), 0.0)
+        assertEquals(0.75, MuscleRecovery.setEffort(set(rpe = 7.0)), 0.0)
+        assertEquals(0.75, MuscleRecovery.setEffort(set(reps = 3)), 0.0)
+        assertEquals(1.0, MuscleRecovery.setEffort(set(reps = 3, kg = null)), 0.0)
+    }
+
+    @Test fun sessionVoteCountsOnlyWhenNoSetSaysHowHardItWas() {
+        val templates = mapOf("t" to HevyTemplate("t", "Panca", "weight_reps", "chest", listOf("triceps"), "barbell"))
+        fun workout(vararg sets: HevySet) = HevyWorkout("w", "Petto", "", 0, h, h, listOf(HevyExercise(0, "Panca", "", "t", null, sets.toList())))
+        val plain = workout(set(), set(), set("warmup"))
+        assertEquals(2.0, MuscleRecovery.effortSets(plain, templates, null).getValue("chest"), 0.0001)
+        assertEquals(1.0, MuscleRecovery.effortSets(plain, templates, 3).getValue("triceps"), 0.0001)
+        assertEquals(2.3, MuscleRecovery.effortSets(plain, templates, 5).getValue("chest"), 0.0001)
+        assertEquals(1.7, MuscleRecovery.effortSets(plain, templates, 2).getValue("chest"), 0.0001)
+        assertEquals(2.25, MuscleRecovery.effortSets(workout(set(), set("failure")), templates, 5).getValue("chest"), 0.0001)
+    }
+
     @Test fun readyListHasRestedMusclesBelowWeeklyGoal() {
         val load = MuscleLoad(now - 100 * h, now - 99 * h, "Petto", mapOf("chest" to 4.0))
-        val r = MuscleRecovery.compute(listOf(load), now, null)
+        val r = MuscleRecovery.compute(listOf(load), now)
         assertTrue(r.ready.any { it.muscle == "chest" })
         assertTrue(r.resting.isEmpty())
         assertNotNull(r.states.getValue("chest").lastMs)
-        assertTrue(MuscleRecovery.compute(emptyList(), now, null).ready.isEmpty())
+        assertTrue(MuscleRecovery.compute(emptyList(), now).ready.isEmpty())
     }
 
     @Test fun parsesGroupNamesAndOverridesRoundTrip() {
@@ -61,7 +92,7 @@ class MuscleHealthTest {
 
     @Test fun blockedZoneIsNeitherReadyNorResting() {
         val l = MuscleLoad(now - 100 * h, now - 99 * h, "Gambe", mapOf("quadriceps" to 4.0, "chest" to 4.0))
-        val r = MuscleRecovery.compute(listOf(l), now, null, mapOf("quadriceps" to listOf("Ginocchio dx")))
+        val r = MuscleRecovery.compute(listOf(l), now, mapOf("quadriceps" to listOf("Ginocchio dx")))
         assertTrue(r.states.getValue("quadriceps").blocked)
         assertTrue(r.ready.none { it.muscle == "quadriceps" })
         assertTrue(r.ready.any { it.muscle == "chest" })
@@ -71,8 +102,8 @@ class MuscleHealthTest {
 
     @Test fun recoverySessionIsInformativeAndDoesNotChangeFatigue() {
         val l = load.copy(sets = mapOf("quadriceps" to 6.0, "chest" to 6.0))
-        val plain = MuscleRecovery.compute(listOf(l), now, 50)
-        val withSession = MuscleRecovery.compute(listOf(l), now, 50, sessions = listOf(session(2, 60, "quadriceps")))
+        val plain = MuscleRecovery.compute(listOf(l), now)
+        val withSession = MuscleRecovery.compute(listOf(l), now, sessions = listOf(session(2, 60, "quadriceps")))
         assertEquals(plain.states.getValue("quadriceps").fatigue, withSession.states.getValue("quadriceps").fatigue, 0.0)
         assertEquals(plain.states.getValue("quadriceps").hoursLeft, withSession.states.getValue("quadriceps").hoursLeft)
         assertNotNull(withSession.states.getValue("quadriceps").lastRecovery)
@@ -80,12 +111,12 @@ class MuscleHealthTest {
     }
 
     @Test fun sessionBeforeTheWorkoutIsNotShown() {
-        val r = MuscleRecovery.compute(listOf(load), now, 50, sessions = listOf(session(40, 60)))
+        val r = MuscleRecovery.compute(listOf(load), now, sessions = listOf(session(40, 60)))
         assertNull(r.states.getValue("quadriceps").lastRecovery)
     }
 
     @Test fun lastWorkoutIdIsKept() {
-        val r = MuscleRecovery.compute(listOf(load.copy(workoutId = "w1")), now, 50)
+        val r = MuscleRecovery.compute(listOf(load.copy(workoutId = "w1")), now)
         assertEquals("w1", r.states.getValue("quadriceps").lastId)
     }
 
@@ -152,7 +183,7 @@ class RecoveryTimerTest {
 
     @Test fun tipUsesFavouritesOnRestingZonesOnly() {
         val load = MuscleLoad(0, 3_600_000L, "Gambe", mapOf("quadriceps" to 6.0))
-        val report = MuscleRecovery.compute(listOf(load), 4 * 3_600_000L, 50, blocked = mapOf("calves" to listOf("x")))
+        val report = MuscleRecovery.compute(listOf(load), 4 * 3_600_000L, blocked = mapOf("calves" to listOf("x")))
         assertNull(TodayAdvice.recoveryTip(emptyList(), report, 3))
         val tip = TodayAdvice.recoveryTip(listOf("Stretching", "Yoga / Mobilità"), report, 3)!!
         assertEquals("Yoga / Mobilità", tip.type)
@@ -203,7 +234,7 @@ class RecoveryNudgesTest {
 
     @Test fun afterTipUsesMusclesOfThatWorkoutAndSkipsBlocked() {
         val load = MuscleLoad(0, 3_600_000L, "Gambe", mapOf("quadriceps" to 6.0, "calves" to 6.0), workoutId = "w1")
-        val report = MuscleRecovery.compute(listOf(load), 4_000_000L, 50, blocked = mapOf("calves" to listOf("x")))
+        val report = MuscleRecovery.compute(listOf(load), 4_000_000L, blocked = mapOf("calves" to listOf("x")))
         val t = RecoveryNudges.afterTip(listOf("Stretching"), report, "w1", 1)!!
         assertEquals(listOf("quadriceps"), t.zones)
         assertEquals(emptyList<String>(), RecoveryNudges.afterTip(listOf("Stretching"), report, "other", 1)!!.zones)

@@ -12,7 +12,7 @@ Regola generale decisa dall'utente (12 dicembre 2026), da rispettare in ogni met
 
 Alla fine del lavoro sulle funzioni, rivedere tutte le formule insieme:
 
-- Recupero muscolare: tempi base 60/36/48 h, moltiplicatore sul carico 0,6–1,6, fattore del Recupero Fitbit (soglie 34 e 67, fattori 1,25 e 0,9). Sono valori scelti a mano, non da studi.
+- Recupero muscolare: base 48 h, moltiplicatore sulle serie 0,6–1,6, pesi delle serie dure e correzione dal dolore (vedi `formule.md`). Sono valori scelti a mano; gli studi ne sostengono solo la direzione.
 - Attribuzione dei muscoli per sport senza pesi.
 - Sforzo allenamento, punteggio Recupero, carichi e le altre metriche.
 - Come i voti dell'utente (oggi: "Com'è andata?" sugli allenamenti) tarano le formule nel tempo, e se estendere la taratura alle altre metriche.

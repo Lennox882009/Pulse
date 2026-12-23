@@ -136,7 +136,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setNotifications(workout: Boolean? = null, morning: Boolean? = null, morningMin: Int? = null, quietStart: Int? = null, quietEnd: Int? = null, nudge: Boolean? = null, weekly: Boolean? = null, weeklyMin: Int? = null, advice: Boolean? = null, bedtime: Boolean? = null,
         healthDiary: Boolean? = null, diaryMin: Int? = null, healthVerify: Boolean? = null, verifyHours: Int? = null,
         recoveryAfter: Boolean? = null, recoveryEvening: Boolean? = null, recoveryEveningMin: Int? = null, illness: Boolean? = null,
+        doms: Boolean? = null,
     ) {
+        doms?.let { prefs.notifyDoms = it }
         illness?.let { prefs.notifyIllness = it }
         recoveryAfter?.let { prefs.notifyRecoveryAfter = it }
         recoveryEvening?.let { prefs.notifyRecoveryEvening = it }
@@ -913,9 +915,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
     fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis(), withHealth: Boolean = true): Pair<BodyReport, List<WorkoutItem>> =
         MuscleRecovery.build(
-            hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now, metrics?.recovery,
+            hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now,
             if (withHealth) MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()) else emptyMap(), if (withHealth) recoverySessions else emptyList(),
+            workoutVotes(), muscleFactors(now),
         )
+
+    private fun workoutVotes(): Map<String, Int> = workoutRatings.associate { it.workoutId to it.rating }
+
+    /** Correzione dei tempi per muscolo dal dolore segnalato; spenta insieme alla calibrazione per categoria. */
+    fun muscleFactors(now: Long = System.currentTimeMillis()): Map<String, Double> =
+        if (prefs.calibrationV2Active) app.pulse.data.DomsInfo.factors(domsAnswers, now) else emptyMap()
 
     /** Primo evento di domani (minuti dalla mezzanotte), letto dal calendario se è collegato. */
     var tomorrowFirstEventMin by mutableStateOf<Int?>(null)
@@ -1133,8 +1142,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 feedbackRepo.sync(
                     metrics?.workouts.orEmpty(), workoutRatings.map { it.workoutId }.toSet(), morningRatings.map { it.date }.toSet(),
                     sleepEnd = metrics?.sleep?.end, sleepAsleepMin = metrics?.sleep?.asleepMin, sleepScore = metrics?.sleep?.score,
-                    domsLoads = MuscleRecovery.loadsFor(hevyWorkouts, hevyTemplates, allWorkouts(metrics?.workouts.orEmpty()), muscleOverrides, prefs.hiddenWorkouts, System.currentTimeMillis()).first,
+                    domsLoads = MuscleRecovery.loadsFor(hevyWorkouts, hevyTemplates, allWorkouts(metrics?.workouts.orEmpty()), muscleOverrides, prefs.hiddenWorkouts, System.currentTimeMillis(), workoutVotes()).first,
                     blockedMuscles = MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()).keys,
+                    morningMin = prefs.morningMinute, eveningMin = prefs.diaryMinute,
                 )
                 domsAnswers = feedbackRepo.domsAnswers()
                 sleepVotes = feedbackRepo.sleepVotes()
@@ -2335,7 +2345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Obiettivi (solo quelli da cambiare): [[OBIETTIVI {"kcal":2200,"proteine":150,"carboidrati":250,"grassi":70,"sonno_ore":8,"acqua_ml":2500,"caffeina_max_mg":400,"peso_kg":70,"carico_max_aumento_pct":50}]]""")
             appendLine("""- Profilo: [[PROFILO {"eta":30,"fc_max":190}]]""")
             appendLine("""Monitor della salute in Oggi (riquadri e ordine): [[MONITOR_RIQUADRI {"riquadri":"HRV, FC a riposo, Sonno"}]] (nomi tra Respirazione, FC a riposo, HRV, SpO2, Temperatura, Sonno nell'ordine voluto; "tutti" o "nessuno"). Respirazione, SpO2 e temperatura mostrano «Nessun dato» finché il dispositivo non li dà.""")
-            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","diario":"si","ora_diario":"20:00","verifica":"si","ore_verifica":2,"silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
+            appendLine("""- Notifiche di voto (solo i campi da cambiare): [[NOTIFICHE {"riepilogo":"si","allenamenti":"si","mattina":"si","ora_mattina":"08:00","dolore_muscolare":"si","diario":"si","ora_diario":"20:00","verifica":"si","ore_verifica":2,"silenzio_da":"23:00","silenzio_a":"07:00","sprono":"si"}]]""")
             appendLine("""- Modelli del Coach, divisi in tre livelli (Veloce, Normale, Pro): lo slider vicino alla chat sceglie il livello, il livello resta quello scelto finché non lo cambi. Cambiare livello dello slider, suggerimento prima dell'invio e ordine di priorità (id): [[MODELLI {"selettore":"normale","suggerimento":"si","ordine":"id1,id2,id3"}]]; limiti di un modello, o spostarlo di livello: [[LIMITI_MODELLO {"modello":"id","livello":"veloce","minuto":5,"token":250000,"giorno":20}]]. Modelli attuali: ${prefs.models.joinToString(", ") { "${it.id} [${Tier.name(it.tier)}] (${it.limits.rpm}/min, ${it.limits.rpd}/giorno)" }}. Storico da Health Connect: importa gli ultimi N giorni (30, 60, 90, 180, 365, 730, 1825) o tutto: [[STORICO {"giorni":"365"}]] oppure [[STORICO {"giorni":"tutto"}]]. Conversazione: nuova chat [[CHAT {"azione":"nuova"}]] o rinomina quella attuale [[CHAT {"azione":"rinomina","titolo":"..."}]]. Le chiavi API non si possono cambiare dal coach.""")
             appendLine("""- Aspetto: [[TEMA {"modo":"scuro","amoled":"si","colore":"indigo"}]] (modo: auto, chiaro o scuro; colori: blue, indigo, violet, pink, orange, amber, emerald, teal)""")
             appendLine("""- Allenamenti doppi (stessa uscita registrata da due app): [[ALLENAMENTO_DOPPIONE {"tieni":"id","scarta":"id"}]] (l'altro viene solo nascosto e si ripristina dalla scheda Sport)""")
@@ -2431,7 +2441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (coachSeesHealth) {
                 app.pulse.data.DomsInfo.recent(domsAnswers, System.currentTimeMillis()).takeIf { it.isNotEmpty() }?.let { r ->
-                    appendLine("DOLORE MUSCOLARE segnalato dall'utente negli ultimi 7 giorni (0-5, solo informazione: non cambia i calcoli): " + r.joinToString(", ") { Hevy.muscleName(it.muscle) + " " + it.soreness + "/5" } + ". Tienine conto prima di consigliare una seduta, senza diagnosi.")
+                    appendLine("DOLORE MUSCOLARE segnalato dall'utente negli ultimi 7 giorni (0-5; dopo 5 episodi su un muscolo corregge di poco i suoi tempi di recupero stimati): " + r.joinToString(", ") { Hevy.muscleName(it.muscle) + " " + it.soreness + "/5" } + ". Tienine conto prima di consigliare una seduta, senza diagnosi.")
                 }
                 val favs = recoveryFavourites()
                 appendLine("RECUPERO: tipi disponibili: " + recoveryTypes().joinToString(", ") + ". Preferiti dell'utente: " + (if (favs.isEmpty()) "nessuno" else favs.joinToString(", ")) + ". Consiglia solo i preferiti; se non ce ne sono, chiedi quali preferisce prima di proporne.")
@@ -3105,7 +3115,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     morningMin = QuietHours.parse(text("ora_mattina")),
                     quietStart = QuietHours.parse(text("silenzio_da")), quietEnd = QuietHours.parse(text("silenzio_a")),
                     nudge = yes("sprono"), weekly = yes("riepilogo"), weeklyMin = QuietHours.parse(text("ora_riepilogo")), advice = yes("consiglio"), bedtime = yes("letto"),
-                    healthDiary = yes("diario"), diaryMin = QuietHours.parse(text("ora_diario")), healthVerify = yes("verifica"), verifyHours = i("ore_verifica"),
+                    doms = yes("dolore_muscolare"), healthDiary = yes("diario"), diaryMin = QuietHours.parse(text("ora_diario")), healthVerify = yes("verifica"), verifyHours = i("ore_verifica"),
                     illness = yes("malattia"), recoveryAfter = yes("recupero_dopo"), recoveryEvening = yes("recupero_sera"), recoveryEveningMin = QuietHours.parse(text("ora_recupero")),
                 )
                 true

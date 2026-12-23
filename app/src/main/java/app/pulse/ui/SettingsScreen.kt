@@ -427,6 +427,8 @@ private fun NotificationsPage(vm: MainViewModel, onRequestNotificationPermission
             CategoryDivider()
             NotifSwitchRow("Che allenamento era?", "Quando non capisco il tipo di una sessione (poi scegli nell'app)", p.notifyKinds) { vm.setKindNotify(it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
+            NotifSwitchRow("Dolore muscolare", "Mattina e sera dopo un allenamento, finché passa (orari di mattino e diario)", p.notifyDoms) { vm.setNotifications(doms = it); if (it) onRequestNotificationPermission() }
+            CategoryDivider()
             NotifSwitchRow("Diario del dolore", "Una volta al giorno, se hai un malanno aperto senza voce di oggi", p.notifyHealthDiary) { vm.setNotifications(healthDiary = it); if (it) onRequestNotificationPermission() }
             CategoryDivider()
             NotifSwitchRow("Recupero dopo l'allenamento", "Subito dopo un allenamento, un recupero tra i tuoi preferiti (serve almeno un preferito)", p.notifyRecoveryAfter) { vm.setNotifications(recoveryAfter = it); if (it) onRequestNotificationPermission() }

@@ -133,12 +133,15 @@ class FeedbackRepository(context: Context) {
         nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
         sleepEnd: Instant? = null, sleepAsleepMin: Int? = null, sleepScore: Int? = null,
         domsLoads: List<MuscleLoad> = emptyList(), blockedMuscles: Set<String> = emptySet(),
+        morningMin: Int = 8 * 60, eveningMin: Int = 20 * 60,
     ) = db.withTransaction {
         dao.expire(nowMs)
         for (item in dao.open()) {
             val doneElsewhere = when (item.kind) {
                 FeedbackKind.WORKOUT -> item.sourceId in ratedWorkoutIds
                 FeedbackKind.MORNING -> item.sourceId in morningRatedDates
+                // Domande sul dolore create con la vecchia regola (una sola, 72 ore): le sostituiscono quelle mattina e sera.
+                FeedbackKind.DOMS -> "\"endMs\"" !in item.contextJson
                 else -> false
             }
             if (doneElsewhere) dao.close(item.id, FeedbackStatus.DONE_ELSEWHERE, nowMs, null, null)
@@ -147,15 +150,29 @@ class FeedbackRepository(context: Context) {
         val planned = listOfNotNull(
             FeedbackQueue.planMorning(today, today.toString() in morningRatedDates, nowMs, zone),
             FeedbackQueue.planSleep(today, sleepEnd, sleepAsleepMin, sleepScore, nowMs, zone),
-        ) + FeedbackQueue.planWorkouts(workouts, ratedWorkoutIds, nowMs) + FeedbackQueue.planDoms(domsLoads, blockedMuscles, nowMs)
+        ) + FeedbackQueue.planWorkouts(workouts, ratedWorkoutIds, nowMs) +
+            FeedbackQueue.planDoms(domsLoads, blockedMuscles, domsAnswers(), nowMs, morningMin, eveningMin, zone)
         planned.forEach { dao.insert(it) }
+    }
+
+    /** Per il controllo in background: crea le domande sul dolore di questa fascia e restituisce quelle da fare adesso. */
+    suspend fun syncDoms(
+        loads: List<MuscleLoad>, blockedMuscles: Set<String>, morningMin: Int, eveningMin: Int,
+        nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
+    ): List<FeedbackItemEntity> = db.withTransaction {
+        dao.expire(nowMs)
+        FeedbackQueue.planDoms(loads, blockedMuscles, domsAnswers(), nowMs, morningMin, eveningMin, zone).forEach { dao.insert(it) }
+        dao.open().filter { it.kind == FeedbackKind.DOMS && "\"endMs\"" in it.contextJson && it.dueAt <= nowMs && it.snoozedUntil <= nowMs }
     }
 
     /** Le risposte sul dolore muscolare (0-5) date finora. */
     suspend fun domsAnswers(): List<DomsAnswer> = dao.answeredOfKind(FeedbackKind.DOMS).mapNotNull { i ->
         runCatching {
             val ctx = org.json.JSONObject(i.contextJson)
-            DomsAnswer(ctx.getString("muscle"), ctx.getString("workoutId"), org.json.JSONObject(i.answerJson ?: return@mapNotNull null).getInt("rating"), i.answeredAt ?: i.createdAt)
+            DomsAnswer(
+                ctx.getString("muscle"), ctx.getString("workoutId"), org.json.JSONObject(i.answerJson ?: return@mapNotNull null).getInt("rating"), i.answeredAt ?: i.createdAt,
+                if (ctx.has("endMs")) ctx.getLong("endMs") else null, if (ctx.has("needH")) ctx.getDouble("needH") else null,
+            )
         }.getOrNull()
     }
 
