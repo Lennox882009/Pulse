@@ -45,6 +45,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 21 dic 2026 | — | Pisolini riconosciuti a parte: non sono più sommati alla notte né valutati come notte | Sonno e Recupero non includono più i pisolini; i totali descrittivi del sonno li includono |
 | 22 dic 2026 | — | Pause tra sessioni di sonno: veglia fino a 30 min, domanda fino a 120, poi riposi separati | La notte spezzata si ricompone; la pausa conta come veglia |
 | 22 dic 2026 | — | Recupero muscolare: base unica di 48 h, serie pesate per durezza, via il fattore del Recupero del giorno, dolore mattina e sera che corregge i tempi dopo 5 episodi | stato dei muscoli (piccoli più lunghi, grandi più corti); nuove domande e notifiche |
+| 24 dic 2026 | — | Ossigeno nel sangue anche da Google Health (facoltativo), solo per le notti senza misure in Health Connect | nessun punteggio cambia; grafico della notte, Monitor e avviso di malattia possono avere l'ossigeno |
 
 FC massima = Tanaka (208 − 0,7 × età) **[studio]**, salvo valore inserito dall'utente.
 
@@ -90,6 +91,8 @@ La notte unita va al giorno in cui finisce l'ultimo pezzo, anche se il primo fin
 ## Google Health (solo lettura)
 
 Da Google Health API si leggono i **brevi risvegli** e i minuti per addormentarsi, che Health Connect non passa. Si mostrano nella pagina Sonno e al Coach; **non entrano in nessun punteggio**. L'API non dà il punteggio del sonno di Google e Google non ne pubblica i pesi: prima di usare questi dati si confrontano per qualche settimana con il punteggio di Google. Il punteggio di Google si può annotare a mano nella pagina Sonno (disattivabile nelle Impostazioni): resta accanto ai dati della notte e non entra in nessun calcolo. «Copia il confronto» aggiunge la risposta 1-5 a «Com'è stato il sonno?» di quella mattina (`voto_sonno`).
+
+Con un permesso a parte, attivabile nelle Impostazioni, si legge anche l'**ossigeno nel sangue** (ultimi 14 giorni). Vale solo per le notti in cui Health Connect non ha misure, con gli stessi limiti (80-100 %): entra dove entrava già l'ossigeno di Health Connect (grafico della notte, Monitor della salute, avviso di malattia) e in nessun punteggio. I valori dei giorni già salvati si aggiornano per gli ultimi 7 giorni.
 
 ## Recupero, 0–100 (`Scores.recovery`, `Baselines`)
 

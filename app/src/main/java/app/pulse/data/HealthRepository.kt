@@ -105,6 +105,7 @@ class HealthRepository(private val context: Context) {
         }.getOrDefault(emptyList())
         val resp = runCatching { readAll<RespiratoryRateRecord>(s, e).map { NightPoint(it.time, it.rate) } }.getOrDefault(emptyList())
         val spo2 = runCatching { readAll<OxygenSaturationRecord>(s, e).map { NightPoint(it.time, it.percentage.value) } }.getOrDefault(emptyList())
+            .ifEmpty { GoogleSpo2.load(context, s, e) }
         return NightSeries(
             mapOf(
                 NightSignal.HR to clean(NightSignal.HR, hr),
@@ -130,7 +131,10 @@ class HealthRepository(private val context: Context) {
         val (start, end) = NightWindow.of(sleep) ?: return Triple(null, null, null)
         val resp = runCatching { readAll<RespiratoryRateRecord>(start, end).map { it.rate }.filter { it in 6.0..40.0 } }.getOrDefault(emptyList())
         val temp = runCatching { readAll<SkinTemperatureRecord>(start, end).flatMap { r -> r.deltas.map { it.delta.inCelsius } }.filter { it in -5.0..5.0 } }.getOrDefault(emptyList())
-        val spo2 = runCatching { readAll<OxygenSaturationRecord>(start, end).map { it.percentage.value }.filter { it in 80.0..100.0 } }.getOrDefault(emptyList())
+        // Health Connect ha la precedenza; Google Health (se attivato) riempie solo le notti senza misure.
+        val spo2 = runCatching { readAll<OxygenSaturationRecord>(start, end).map { it.percentage.value } }.getOrDefault(emptyList())
+            .ifEmpty { GoogleSpo2.load(context, start, end).map { it.value } }
+            .filter { it in 80.0..100.0 }
         return Triple(resp.takeIf { it.isNotEmpty() }?.average(), temp.takeIf { it.isNotEmpty() }?.average(), spo2.takeIf { it.isNotEmpty() }?.average())
     }
 

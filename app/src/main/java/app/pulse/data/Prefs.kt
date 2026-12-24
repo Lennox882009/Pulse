@@ -526,6 +526,14 @@ class Prefs(context: Context) {
         get() = (sp.getStringSet("sleepDoubts", emptySet()) ?: emptySet()).mapNotNull { SleepDoubt.decode(it) }.sortedBy { it.secondStart }
         set(v) = sp.edit().putStringSet("sleepDoubts", v.map { it.encode() }.toSet()).apply()
 
+    var googleSpo2On: Boolean
+        get() = sp.getBoolean("googleSpo2On", false)
+        set(v) = sp.edit().putBoolean("googleSpo2On", v).apply()
+
+    var googleSpo2Status: String
+        get() = sp.getString("googleSpo2Status", "") ?: ""
+        set(v) = sp.edit().putString("googleSpo2Status", v).apply()
+
     var googleHealthOn: Boolean
         get() = sp.getBoolean("googleHealthOn", false)
         set(v) = sp.edit().putBoolean("googleHealthOn", v).apply()
