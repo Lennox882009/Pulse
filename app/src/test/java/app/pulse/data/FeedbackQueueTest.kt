@@ -86,4 +86,16 @@ class FeedbackQueueTest {
         assertEquals("circa 2 min", FeedbackQueue.minutesText(100))
         assertNotNull(FeedbackQueue.budget(null))
     }
+
+    @Test fun questionsSayWhenTheyRefer() {
+        assertEquals("Notte tra sab 12 dic e dom 13 dic", FeedbackQueue.nightText(today))
+        val start = today.minusDays(1).atTime(23, 40).atZone(zone).toInstant()
+        val end = today.atTime(7, 10).atZone(zone).toInstant()
+        assertEquals("Notte tra sab 12 dic e dom 13 dic · 23:40–07:10", FeedbackQueue.nightText(start, end, zone))
+        assertEquals("dom 13 dic", FeedbackQueue.whenText(FeedbackQueue.planMorning(today, false, noon, zone)!!, zone))
+        val w = FeedbackQueue.planWorkouts(listOf(workout("a", noon - 3_600_000)), emptySet(), noon).single()
+        assertEquals("Allenamento di dom 13 dic, finito alle 11:00", FeedbackQueue.whenText(w, zone))
+        val doms = item("d", 0).copy(kind = FeedbackKind.DOMS, contextJson = "{\"endMs\":$noon}")
+        assertEquals("Allenamento di dom 13 dic, finito alle 12:00", FeedbackQueue.whenText(doms, zone))
+    }
 }

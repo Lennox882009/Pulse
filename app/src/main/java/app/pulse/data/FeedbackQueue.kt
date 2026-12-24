@@ -120,6 +120,31 @@ object FeedbackQueue {
             answeredAt = null, answerJson = null, skipReason = null, coachProposalId = null, snoozedUntil = 0L,
         )
     }
+    private val dayFmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ITALIAN)
+    private val timeFmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ITALIAN)
+
+    /** «Notte tra mer 23 dic e gio 24 dic»: la notte si indica con la sera prima e il giorno del risveglio. */
+    fun nightText(wake: LocalDate): String = "Notte tra ${dayFmt.format(wake.minusDays(1))} e ${dayFmt.format(wake)}"
+
+    /** La notte con l'orario: «Notte tra mer 23 dic e gio 24 dic · 23:40–07:10». */
+    fun nightText(start: Instant, end: Instant, zone: ZoneId): String =
+        nightText(end.atZone(zone).toLocalDate()) + " · ${timeFmt.format(start.atZone(zone))}–${timeFmt.format(end.atZone(zone))}"
+
+    /** A quando si riferisce una domanda in coda; null se non si può ricavare. */
+    fun whenText(item: FeedbackItemEntity, zone: ZoneId): String? {
+        fun date() = runCatching { LocalDate.parse(item.sourceId) }.getOrNull()
+        fun day(ms: Long) = dayFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
+        fun workout(endMs: Long) = "Allenamento di ${day(endMs)}, finito alle ${timeFmt.format(Instant.ofEpochMilli(endMs).atZone(zone))}"
+        return when (item.kind) {
+            FeedbackKind.SLEEP -> date()?.let { nightText(it) }
+            FeedbackKind.MORNING -> date()?.let { dayFmt.format(it) }
+            // Per l'allenamento «dueAt» è il momento in cui è finito.
+            FeedbackKind.WORKOUT -> workout(item.dueAt)
+            FeedbackKind.DOMS -> Regex("\"endMs\":(\\d+)").find(item.contextJson)?.let { workout(it.groupValues[1].toLong()) }
+            else -> null
+        }
+    }
+
     fun workoutKey(workoutId: String) = "workout:$workoutId"
 
     /** La domanda del mattino: una al giorno, scade a fine giornata, non c'è se il voto è già stato dato. */

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
+import app.pulse.data.FeedbackQueue
 import app.pulse.data.GoogleSleep
 import app.pulse.data.ScoreNote
 import app.pulse.data.SleepSummary
@@ -86,6 +87,7 @@ fun ScoreNoteCard(vm: MainViewModel, sleep: SleepSummary) {
     var text by remember(date) { mutableStateOf("") }
     PCard(Modifier) {
         Text("Punteggio di Google Health", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(FeedbackQueue.nightText(sleep.start, sleep.end, ZoneId.systemDefault()), color = C.dim, fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
         if (note != null && !editing) {
             Text("Google ${note.google} · Pulse ${sleep.score}", color = C.text, fontSize = 14.sp)
