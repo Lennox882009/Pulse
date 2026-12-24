@@ -183,6 +183,17 @@ data class SleepStageEntity(
 
 @Dao
 interface HealthHistoryDao {
+    /** Il primo giorno che contiene almeno un dato. */
+    @Query(
+        "SELECT MIN(date) FROM daily_metrics WHERE recovery IS NOT NULL OR strain > 0 OR sleepScore IS NOT NULL " +
+            "OR asleepMin IS NOT NULL OR hrv IS NOT NULL OR rhr IS NOT NULL OR steps > 0 OR activeKcal > 0 OR napMin > 0 " +
+            "OR respiratoryRate IS NOT NULL OR skinTempDelta IS NOT NULL OR spo2 IS NOT NULL",
+    )
+    suspend fun firstDailyWithData(): String?
+
+    @Query("DELETE FROM daily_metrics WHERE date < :date")
+    suspend fun deleteDailyBefore(date: String)
+
     @Query("SELECT * FROM daily_metrics WHERE date = :date")
     suspend fun day(date: String): DailyMetricsEntity?
 

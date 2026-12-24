@@ -288,7 +288,11 @@ fun PulseApp(
     }
     val historyPermissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
-    ) { vm.startHistoryImport() }
+    ) { granted ->
+        if (androidx.health.connect.client.permission.HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted) {
+            vm.onHistoryPermissionGranted()
+        }
+    }
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { vm.refresh() }

@@ -12,6 +12,8 @@ data class ImportProgress(val doneDays: Int, val totalDays: Int, val open: Boole
 /**
  * Importa lo storico di Health Connect a blocchi, dal giorno più recente al più vecchio.
  * Dopo ogni blocco salva e memorizza dove è arrivato, quindi si può interrompere e riprendere.
+ * Una volta arrivata in fondo non riparte da sola: altrimenti, con «tutto lo storico», ogni ripresa risalirebbe
+ * di altri mesi vuoti.
  */
 class HistoryImporter(
     context: Context,
@@ -22,6 +24,7 @@ class HistoryImporter(
     private val sleepHistory = SleepHistoryStore(context)
 
     suspend fun run(onProgress: (ImportProgress) -> Unit) {
+        if (prefs.historyImportDone) return
         val days = prefs.historyImportDays
         val all = days == HistoryImport.ALL
         val newest = LocalDate.now(ZoneId.systemDefault()).minusDays(1)
@@ -51,6 +54,12 @@ class HistoryImporter(
                 }
                 if (emptyStreak >= HistoryImport.EMPTY_STREAK_STOP) break
             }
+        }
+        val first = history.deleteLeadingEmptyDays()
+        prefs.historyImportDone = true
+        if (all) {
+            val found = first?.let { java.time.temporal.ChronoUnit.DAYS.between(it, newest).toInt() + 1 } ?: 0
+            onProgress(ImportProgress(found.coerceAtLeast(0), days, open = true))
         }
     }
 

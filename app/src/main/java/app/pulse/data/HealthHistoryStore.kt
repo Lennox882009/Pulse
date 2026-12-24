@@ -62,6 +62,18 @@ class HealthHistoryStore(context: Context) {
 
     suspend fun deleteWorkout(id: String) = dao.deleteWorkoutById(id)
 
+    /**
+     * Toglie i giorni completamente vuoti che precedono il primo dato (o il primo allenamento).
+     * Ritorna quel primo giorno, null se non c'è ancora nessun dato.
+     */
+    suspend fun deleteLeadingEmptyDays(): LocalDate? {
+        val zone = ZoneId.systemDefault()
+        val firstWorkout = dao.allWorkouts().minOfOrNull { it.startMs }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val first = listOfNotNull(dao.firstDailyWithData()?.let(LocalDate::parse), firstWorkout).minOrNull()
+        dao.deleteDailyBefore((first ?: LocalDate.now(zone)).toString())
+        return first
+    }
+
     /** Tutti gli allenamenti mai salvati, per il grafico dello storico. */
     suspend fun allWorkoutDays(): List<WorkoutDay> = dao.allWorkouts().map {
         val t = java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault())

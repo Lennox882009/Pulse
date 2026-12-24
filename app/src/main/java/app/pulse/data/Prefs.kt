@@ -271,6 +271,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("historyImportDays", 90)
         set(v) = sp.edit().putInt("historyImportDays", v).apply()
 
+    /** L'importazione è arrivata in fondo: non va ripresa a ogni aggiornamento. Si azzera quando la si fa ripartire. */
+    var historyImportDone: Boolean
+        get() = sp.getBoolean("historyImportDone", false)
+        set(v) = sp.edit().putBoolean("historyImportDone", v).apply()
+
     /** Giorno più vecchio già importato (l'importazione procede dal più recente al più vecchio). */
     var historyOldestDone: String?
         get() = sp.getString("historyOldestDone", null)
