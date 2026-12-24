@@ -134,12 +134,13 @@ object FeedbackQueue {
     fun whenText(item: FeedbackItemEntity, zone: ZoneId): String? {
         fun date() = runCatching { LocalDate.parse(item.sourceId) }.getOrNull()
         fun day(ms: Long) = dayFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
+        fun workout(endMs: Long) = "Allenamento di ${day(endMs)}, finito alle ${timeFmt.format(Instant.ofEpochMilli(endMs).atZone(zone))}"
         return when (item.kind) {
             FeedbackKind.SLEEP -> date()?.let { nightText(it) }
             FeedbackKind.MORNING -> date()?.let { dayFmt.format(it) }
             // Per l'allenamento «dueAt» è il momento in cui è finito.
-            FeedbackKind.WORKOUT -> "Allenamento di ${day(item.dueAt)}, finito alle ${timeFmt.format(Instant.ofEpochMilli(item.dueAt).atZone(zone))}"
-            FeedbackKind.DOMS -> Regex("\"endMs\":(\\d+)").find(item.contextJson)?.let { "Allenamento di ${day(it.groupValues[1].toLong())}" }
+            FeedbackKind.WORKOUT -> workout(item.dueAt)
+            FeedbackKind.DOMS -> Regex("\"endMs\":(\\d+)").find(item.contextJson)?.let { workout(it.groupValues[1].toLong()) }
             else -> null
         }
     }

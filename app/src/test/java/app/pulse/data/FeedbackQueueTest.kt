@@ -96,6 +96,6 @@ class FeedbackQueueTest {
         val w = FeedbackQueue.planWorkouts(listOf(workout("a", noon - 3_600_000)), emptySet(), noon).single()
         assertEquals("Allenamento di dom 13 dic, finito alle 11:00", FeedbackQueue.whenText(w, zone))
         val doms = item("d", 0).copy(kind = FeedbackKind.DOMS, contextJson = "{\"endMs\":$noon}")
-        assertEquals("Allenamento di dom 13 dic", FeedbackQueue.whenText(doms, zone))
+        assertEquals("Allenamento di dom 13 dic, finito alle 12:00", FeedbackQueue.whenText(doms, zone))
     }
 }
