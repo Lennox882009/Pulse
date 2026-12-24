@@ -1215,6 +1215,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MODEL}",
             "Stato Health Connect: $status",
             "Google Health: ${if (prefs.googleHealthOn) "collegato" else "non collegato"} ${prefs.googleHealthStatus}",
+            "Google Health, ossigeno: ${if (prefs.googleSpo2On) "attivo" else "non attivo"} ${prefs.googleSpo2Status}",
             "Tema: $themeMode, AMOLED $amoled, colore $accentKey",
             "Storico: giorni scelti ${if (prefs.historyImportDays < 0) "tutto" else prefs.historyImportDays.toString()}, più vecchio importato ${prefs.historyOldestDone ?: "nessuno"}",
             "Importazione: ${importProgress?.let { "${it.doneDays}/${it.totalDays}" } ?: "non avviata"}, in corso $importRunning, completata ${prefs.historyImportDone}, errore ${importError ?: "nessuno"}",
@@ -1566,12 +1567,105 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.googleHealthStatus = "consenso scaduto"
                 } else {
                     readGoogleSleep(result.accessToken)
+                    if (prefs.googleSpo2On) syncGoogleSpo2()
                 }
             } catch (e: Exception) {
                 googleFailed(e)
             }
             googleHealthBusy = false
         }
+    }
+
+    val googleSpo2On: Boolean get() { @Suppress("UNUSED_VARIABLE") val rev = googleRev; return prefs.googleSpo2On }
+
+    /** Attiva l'ossigeno: è un permesso a parte, così un rifiuto non tocca il collegamento del sonno. */
+    fun enableGoogleSpo2(askConsent: (android.app.PendingIntent) -> Unit) {
+        if (googleHealthBusy) return
+        googleHealthBusy = true
+        googleHealthMessage = null
+        viewModelScope.launch {
+            try {
+                val result = app.pulse.data.GoogleHealth.authorize(getApplication<Application>(), app.pulse.data.GoogleHealth.SCOPE_SPO2)
+                val pending = result.pendingIntent
+                if (result.hasResolution() && pending != null) askConsent(pending) else readGoogleSpo2(result.accessToken)
+            } catch (e: Exception) {
+                googleSpo2Failed(e)
+            }
+            googleHealthBusy = false
+        }
+    }
+
+    fun googleSpo2ConsentResult(data: android.content.Intent?, ok: Boolean) {
+        viewModelScope.launch {
+            googleHealthBusy = true
+            try {
+                val result = app.pulse.data.GoogleHealth.resultFromIntent(getApplication<Application>(), data)
+                if (ok) readGoogleSpo2(result.accessToken) else googleHealthMessage = "Accesso all'ossigeno non concesso."
+            } catch (e: Exception) {
+                googleSpo2Failed(e)
+            }
+            googleHealthBusy = false
+        }
+    }
+
+    fun disableGoogleSpo2() {
+        clearGoogleSpo2()
+        viewModelScope.launch { rereadNights() }
+    }
+
+    private fun clearGoogleSpo2() {
+        prefs.googleSpo2On = false
+        prefs.googleSpo2Status = ""
+        app.pulse.data.GoogleSpo2.clear(getApplication<Application>())
+        googleRev++
+    }
+
+    private suspend fun syncGoogleSpo2() {
+        try {
+            val result = app.pulse.data.GoogleHealth.authorize(getApplication<Application>(), app.pulse.data.GoogleHealth.SCOPE_SPO2)
+            if (result.hasResolution()) {
+                prefs.googleSpo2On = false
+                prefs.googleSpo2Status = "consenso scaduto"
+                googleHealthMessage = "Google chiede di nuovo il consenso per l'ossigeno: riattivalo."
+                googleRev++
+            } else {
+                readGoogleSpo2(result.accessToken)
+            }
+        } catch (e: Exception) {
+            googleSpo2Failed(e)
+        }
+    }
+
+    private suspend fun readGoogleSpo2(token: String?) {
+        if (token == null) throw app.pulse.data.GoogleHealthException("Google non ha dato il permesso di lettura.")
+        val now = java.time.Instant.now()
+        val result = app.pulse.data.GoogleHealth.spo2(token, now.minus(java.time.Duration.ofDays(14)), now)
+        val changed = app.pulse.data.GoogleSpo2.save(getApplication<Application>(), result.points)
+        prefs.googleSpo2On = true
+        prefs.googleSpo2Status = "${result.points.size} misure; campi: ${result.fields}"
+        googleRev++
+        if (changed) rereadNights()
+    }
+
+    private fun googleSpo2Failed(e: Exception) {
+        val text = app.pulse.data.GoogleHealth.errorText(e)
+        googleHealthMessage = "Ossigeno: $text"
+        prefs.googleSpo2Status = text.take(300)
+    }
+
+    /** Ricalcola i valori degli ultimi giorni quando cambiano le misure di ossigeno. */
+    private suspend fun rereadNights() {
+        runCatching {
+            val today = LocalDate.now(ZoneId.systemDefault())
+            prefs.retroSyncDay = ""
+            retroSync(today)
+            val loaded = repo.load(prefs)
+            sleepHistoryStore.save(loaded.sleepHistory, loaded.napOnlyDays)
+            healthHistoryStore.saveSnapshot(today, loaded)
+            metrics = loaded.copy(sleepHistory = sleepHistoryStore.recent())
+        }
+        nightSeries = null
+        metrics?.sleep?.let { loadNightSeries(it) }
     }
 
     private suspend fun readGoogleSleep(token: String?) {
@@ -1592,6 +1686,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnectGoogleHealth() {
+        clearGoogleSpo2()
         prefs.googleHealthOn = false
         prefs.googleSleep = ""
         prefs.googleHealthStatus = ""

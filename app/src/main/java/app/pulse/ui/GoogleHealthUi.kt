@@ -40,6 +40,9 @@ fun GoogleHealthSettings(vm: MainViewModel) {
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         vm.googleHealthConsentResult(r.data, r.resultCode == Activity.RESULT_OK)
     }
+    val spo2Consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        vm.googleSpo2ConsentResult(r.data, r.resultCode == Activity.RESULT_OK)
+    }
     SectionTitle("Google Health")
     Text(
         "Legge dal tuo account Google il sonno con i dati che Health Connect non passa: brevi risvegli e tempo per addormentarti. Sola lettura, direttamente tra Google e il telefono.",
@@ -55,6 +58,22 @@ fun GoogleHealthSettings(vm: MainViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
             OutlinedButton(onClick = { vm.syncGoogleHealth() }, enabled = !vm.googleHealthBusy) { Text(if (vm.googleHealthBusy) "Aggiorno…" else "Aggiorna ora", color = C.text) }
             TextButton(onClick = { vm.disconnectGoogleHealth() }) { Text("Scollega", color = C.bad) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Leggi l'ossigeno nel sangue", color = C.text)
+                Text(
+                    "Per le notti in cui Health Connect non lo passa. Google chiede un permesso in più sui parametri di salute: Pulse ci legge solo l'ossigeno.",
+                    color = C.dim, fontSize = 12.sp,
+                )
+            }
+            PulseSwitch(
+                checked = vm.googleSpo2On,
+                onCheckedChange = { on ->
+                    if (on) vm.enableGoogleSpo2 { spo2Consent.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+                    else vm.disableGoogleSpo2()
+                },
+            )
         }
     }
     vm.googleHealthMessage?.let { Text(it, color = C.warn, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
