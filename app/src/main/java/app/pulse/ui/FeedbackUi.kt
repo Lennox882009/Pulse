@@ -37,6 +37,7 @@ import app.pulse.data.FeedbackItemEntity
 import app.pulse.data.FeedbackKind
 import app.pulse.data.FeedbackQueue
 import org.json.JSONObject
+import java.time.ZoneId
 
 private fun title(item: FeedbackItemEntity): String = when (item.kind) {
     FeedbackKind.MORNING -> "Come ti senti oggi?"
@@ -138,7 +139,10 @@ fun FeedbackScreen(vm: MainViewModel) {
 private fun FeedbackQuestion(vm: MainViewModel, item: FeedbackItemEntity) {
     var note by remember(item.id) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title(item), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Column {
+            Text(title(item), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            FeedbackQueue.whenText(item, ZoneId.systemDefault())?.let { Text(it, color = C.dim, fontSize = 13.sp) }
+        }
         RatingButtons(null, range = if (item.kind == FeedbackKind.DOMS) 0..5 else 1..5) { vm.answerFeedback(item.id, it, note) }
         when (item.kind) {
             FeedbackKind.WORKOUT -> Text(EFFORT_LEGEND, color = C.dim, fontSize = 12.sp)
