@@ -96,6 +96,7 @@ import app.pulse.data.Prefs
 import app.pulse.data.Scores
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -1216,7 +1217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "Google Health: ${if (prefs.googleHealthOn) "collegato" else "non collegato"} ${prefs.googleHealthStatus}",
             "Tema: $themeMode, AMOLED $amoled, colore $accentKey",
             "Storico: giorni scelti ${if (prefs.historyImportDays < 0) "tutto" else prefs.historyImportDays.toString()}, più vecchio importato ${prefs.historyOldestDone ?: "nessuno"}",
-            "Importazione: ${importProgress?.let { "${it.doneDays}/${it.totalDays}" } ?: "non avviata"}, in corso $importRunning, errore ${importError ?: "nessuno"}",
+            "Importazione: ${importProgress?.let { "${it.doneDays}/${it.totalDays}" } ?: "non avviata"}, in corso $importRunning, completata ${prefs.historyImportDone}, errore ${importError ?: "nessuno"}",
             "Ultima sincronizzazione: ${sync.getLong("last_success_ms", 0L).takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it) } ?: "mai"}",
             "Modifiche rilevate: ${sync.getInt("last_change_count", 0)}, ultimo errore: ${sync.getString("last_error", null) ?: "nessuno"}",
             "Giorni nel database: ${history.size}, con recupero ${history.count { it.recovery != null }}, con HRV ${history.count { it.hrv != null }}, con sonno ${history.count { it.sleepScore != null }}",
@@ -1240,10 +1241,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun historyReadFeatureAvailable(): Boolean = repo.historyReadFeatureAvailable()
 
+    private var historyJob: kotlinx.coroutines.Job? = null
+
+    /** Con il permesso sullo storico si legge più indietro: l'importazione riparte da capo, anche se era in corso. */
+    fun onHistoryPermissionGranted() {
+        viewModelScope.launch {
+            historyJob?.cancelAndJoin()
+            restartHistoryImport(prefs.historyImportDays)
+        }
+    }
+
     /** Importa lo storico a blocchi; se è già completo o in corso non fa nulla. */
     fun startHistoryImport() {
         if (importRunning) return
-        viewModelScope.launch {
+        historyJob = viewModelScope.launch {
             importRunning = true
             importError = null
             try {
@@ -1671,6 +1682,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (importRunning) return
         prefs.historyImportDays = days
         prefs.historyOldestDone = null
+        prefs.historyImportDone = false
         importProgress = null
         startHistoryImport()
     }
