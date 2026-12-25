@@ -47,4 +47,16 @@ class NightSeriesTest {
     @Test fun missingSignalIsEmpty() {
         assertTrue(NightSeries.EMPTY.of(NightSignal.SPO2).isEmpty())
     }
+
+    @Test fun valueWrittenAtWakeCountsOnlyWhenTheNightHasNone() {
+        val start = java.time.Instant.parse("2026-12-23T22:00:00Z")
+        val end = java.time.Instant.parse("2026-12-24T07:46:00Z")
+        val pick = { times: List<java.time.Instant> -> NightWindow.nightOrWake(times, { it }, start, end) }
+        val inside = start.plusSeconds(3600)
+        val atWake = end.plusSeconds(20)
+        val later = end.plusSeconds(4 * 3600L)
+        assertEquals(listOf(atWake), pick(listOf(atWake, later)))
+        assertEquals(listOf(inside), pick(listOf(inside, atWake)))
+        assertEquals(emptyList<java.time.Instant>(), pick(listOf(later, start.minusSeconds(60))))
+    }
 }

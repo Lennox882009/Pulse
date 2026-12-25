@@ -201,6 +201,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var selectedDate by mutableStateOf<LocalDate?>(null)
         private set
     private var pastMetrics by mutableStateOf<DayMetrics?>(null)
+    /** Il giorno appena scelto (intestazione e frecce); [selectedDate] lo segue quando i suoi dati sono pronti. */
+    var requestedDate by mutableStateOf<LocalDate?>(null)
+        private set
+    /** Vero mentre le schede sono in dissolvenza verso un altro giorno. */
+    var daySwitching by mutableStateOf(false)
+        private set
+    /** Vero dopo il primo cambio di giorno: da lì i numeri compaiono subito al valore giusto. */
+    var dayChanged by mutableStateOf(false)
+        private set
+    private var daySwitch: kotlinx.coroutines.Job? = null
     var history by mutableStateOf<List<DailyPoint>>(emptyList())
         private set
     var importProgress by mutableStateOf<ImportProgress?>(null)
@@ -799,13 +809,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * così i buchi dovuti a una sincronizzazione in ritardo si riempiono.
      */
     private suspend fun retroSync(today: LocalDate) {
-        if (prefs.retroSyncDay == today.toString()) return
+        // Il numero cambia quando cambia il modo di leggere: i giorni recenti si rileggono subito dopo l'aggiornamento.
+        val mark = "$today/2"
+        if (prefs.retroSyncDay == mark) return
         runCatching {
             for ((date, m) in repo.loadBlock(prefs, today.minusDays(app.pulse.data.HrvNights.RETRO_SYNC_DAYS), today.minusDays(1))) {
                 healthHistoryStore.saveSnapshot(date, m, pruneWorkouts = false)
                 sleepHistoryStore.save(listOfNotNull(m.sleep?.let { date to it.asleepMin }), setOfNotNull(date.takeIf { m.sleep == null && m.napMin > 0 }))
             }
-            prefs.retroSyncDay = today.toString()
+            prefs.retroSyncDay = mark
         }
     }
 
@@ -850,16 +862,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun selectDate(date: LocalDate?) {
         val zone = ZoneId.systemDefault()
         val day = date?.takeIf { it.isBefore(LocalDate.now(zone)) }
-        selectedDate = day
-        pastMetrics = null
-        if (day != null) {
-            viewModelScope.launch {
-                val start = day.atStartOfDay(zone).toInstant()
-                val end = day.plusDays(1).atStartOfDay(zone).toInstant()
-                pastMetrics = healthHistoryStore.loadDay(day, sleepHistoryStore.recent())?.let { m ->
-                    m.copy(workouts = m.workouts.filter { !it.start.isBefore(start) && it.start.isBefore(end) })
-                }
+        requestedDate = day
+        daySwitch?.cancel()
+        daySwitching = day != selectedDate
+        daySwitch = viewModelScope.launch {
+            // Il giorno nuovo si legge prima di toccare la pagina: niente schermata vuota di mezzo.
+            val loaded = day?.let { d ->
+                val start = d.atStartOfDay(zone).toInstant()
+                val end = d.plusDays(1).atStartOfDay(zone).toInstant()
+                runCatching {
+                    healthHistoryStore.loadDay(d, sleepHistoryStore.recent())?.let { m ->
+                        m.copy(workouts = m.workouts.filter { !it.start.isBefore(start) && it.start.isBefore(end) })
+                    }
+                }.getOrNull()
             }
+            if (daySwitching) {
+                kotlinx.coroutines.delay(app.pulse.ui.DAY_FADE_OUT_MS.toLong())
+                dayChanged = true
+            }
+            pastMetrics = loaded
+            selectedDate = day
+            daySwitching = false
         }
     }
 

@@ -1,5 +1,11 @@
 package app.pulse.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -183,6 +189,10 @@ fun CenterMessage(
     }
 }
 
+/** Durata della dissolvenza tra due giorni: uscita breve, poi ingresso. */
+internal const val DAY_FADE_OUT_MS = 90
+private const val DAY_FADE_IN_MS = 180
+
 /** Mostra caricamento, errore di disponibilita o richiesta permessi; altrimenti il contenuto. */
 @Composable
 fun HealthGate(
@@ -213,22 +223,32 @@ fun HealthGate(
             val pastDay = dayNav && vm.selectedDate != null
             Column(Modifier.fillMaxSize()) {
                 if (dayNav) DayHeader(vm, inbox)
-                val shown = vm.selectedDate ?: java.time.LocalDate.now()
+                val shown = vm.requestedDate ?: java.time.LocalDate.now()
+                // Cambio di giorno: le schede sfumano, cambiano mentre non si vedono e ricompaiono allo stesso punto.
+                val motion = rememberMotionEnabled()
+                val switching = dayNav && vm.daySwitching
+                val fade by animateFloatAsState(
+                    targetValue = if (switching) 0f else 1f,
+                    animationSpec = if (!motion) snap() else tween(if (switching) DAY_FADE_OUT_MS else DAY_FADE_IN_MS),
+                    label = "day-fade",
+                )
                 Box(
                     Modifier.weight(1f).then(
                         if (dayNav) Modifier.swipeHorizontal(
                             onLeft = { vm.selectDate(shown.plusDays(1).takeIf { it.isBefore(java.time.LocalDate.now()) }) },
                             onRight = { vm.selectDate(shown.minusDays(1)) },
                         ) else Modifier,
-                    ),
+                    ).graphicsLayer { alpha = fade },
                 ) {
-                    when {
-                        m != null -> content(m)
-                        pastDay -> CenterMessage(
-                            "Nessun dato per questo giorno",
-                            "Pulse non ha dati salvati per questa data. L'importazione dello storico copre i giorni scelti in Impostazioni.",
-                        )
-                        else -> SkeletonScreen()
+                    CompositionLocalProvider(LocalSnapValues provides (dayNav && vm.dayChanged)) {
+                        when {
+                            m != null -> content(m)
+                            pastDay -> CenterMessage(
+                                "Nessun dato per questo giorno",
+                                "Pulse non ha dati salvati per questa data. L'importazione dello storico copre i giorni scelti in Impostazioni.",
+                            )
+                            else -> SkeletonScreen()
+                        }
                     }
                 }
             }

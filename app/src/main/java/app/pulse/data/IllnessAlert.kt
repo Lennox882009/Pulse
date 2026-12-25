@@ -93,6 +93,16 @@ object IllnessAlert {
 
 /** Finestra della notte per leggere respirazione, temperatura e SpO2: solo dentro la sessione di sonno, mai la media del giorno. */
 object NightWindow {
+    /** La frequenza respiratoria arriva come un solo valore per notte, segnato al risveglio: può cadere sulla fine o poco dopo. */
+    const val AFTER_WAKE_H = 3L
+
+    fun afterWake(end: java.time.Instant): java.time.Instant = end.plus(java.time.Duration.ofHours(AFTER_WAKE_H))
+
+    /** Le misure dentro la notte; solo se non ce n'è nessuna, quelle scritte al risveglio (fino a [AFTER_WAKE_H] ore dopo). */
+    fun <T> nightOrWake(items: List<T>, time: (T) -> java.time.Instant, start: java.time.Instant, end: java.time.Instant): List<T> =
+        items.filter { time(it) >= start && time(it) <= end }
+            .ifEmpty { items.filter { time(it) > end && time(it) <= afterWake(end) } }
+
     fun of(sleep: SleepSummary?): Pair<java.time.Instant, java.time.Instant>? =
         sleep?.takeIf { it.end.isAfter(it.start) }?.let { it.start to it.end }
 }

@@ -95,7 +95,7 @@ private fun NightSignalChart(signal: NightSignal, raw: List<NightPoint>, sleep: 
         Text(fmt.format(mean), color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text(" ${signal.unit} in media", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
     }
-    Text("da ${fmt.format(lo)} a ${fmt.format(hi)} · ${raw.size} misure", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+    Text(if (raw.size == 1) "un solo valore per la notte" else "da ${fmt.format(lo)} a ${fmt.format(hi)} · ${raw.size} misure", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
     val span = (hi - lo).coerceAtLeast(1.0)
     val t0 = sleep.start.toEpochMilli().toDouble()
     val dt = (sleep.end.toEpochMilli() - sleep.start.toEpochMilli()).coerceAtLeast(1L).toDouble()
