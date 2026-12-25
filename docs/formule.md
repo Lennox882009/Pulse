@@ -28,6 +28,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 13d | Baseline HRV: media mobile esponenziale del log(RMSSD) con restringimento verso una dispersione tipica; la notte del giorno non entra nella propria baseline; meno di 5 notti = nessuna componente HRV con messaggio «in costruzione (X/5 notti)»; 5-13 notti «preliminare» | i valori di Recupero cambiano: la norma segue di più le ultime settimane e la dispersione è meno ballerina; Recupero senza HRV nelle prime 5 notti (prima 3) |
 | 14 dic 2026 | 13e | Calibrazione V2 accesa di base (se spenta: valori grezzi, mai più la V1); mappa del voto atteso adattiva (fino a metà, da 10 voti effettivi); etichette 1-5 sotto i tasti; chip «Valori ricalibrati sul tuo profilo (V2)» con confronto coi grezzi; avviso una tantum sull'obiettivo giornaliero | sforzo e Recupero calibrati subito da 5 voti effettivi; la V1 non si applica più; avviso al primo avvio se l'obiettivo era già salvato |
 | 14 dic 2026 | 13f | Diario: segno «giornata completa / incompleta» (nuova tabella nella migrazione 10 -> 11) e regola di completezza; tendenza del peso con media mobile (alfa 0,15); fabbisogno osservato con confidenza e carta di conferma (passi da 100 kcal, al massimo 300 in 28 giorni); azioni del Coach DIARIO_GIORNATA e TDEE_AGGIORNA | il fabbisogno osservato cambia (soglie 10 pesate su 18 giorni e 16 giorni completi, arrotondato a 25 kcal); compare una carta che propone un piccolo cambio dell'obiettivo, mai applicato senza conferma |
+| 25 dic 2026 | 18 | Giorni di malessere (dal malanno «malessere» fino a 2 giorni dopo la chiusura) fuori da norme personali, calibrazione, correlazioni e domande sui voti | con un malessere registrato: baseline HRV e FC a riposo, Monitor, correzioni da voti e da dolore muscolare possono cambiare; nessun cambiamento senza malesseri registrati |
 
 ## Dati disponibili
 
@@ -201,7 +202,18 @@ Debito = somma su 7 giorni di (obiettivo − sonno), non negativo. Extra = debit
 
 ## Salute e recupero
 
-Malanni, dolori e sessioni di recupero sono registri dell'utente, senza formula. Effetti: zone bloccate nello stato muscolare, nota sul Recupero, etichetta «Durante: infortunio». Nessun effetto numerico.
+Malanni, dolori e sessioni di recupero sono registri dell'utente, senza formula. Effetti: zone bloccate nello stato muscolare, nota sul Recupero, etichetta «Durante: infortunio». Nessun effetto numerico, tranne i giorni di malessere qui sotto.
+
+### Giorni di malessere (`SickDays`)
+
+Con la febbre o l'influenza voti e parametri sono alterati: non dicono com'è la tua norma. Un giorno è di **malessere** se cade tra l'inizio di un malanno di tipo «malessere» e **2 giorni dopo la chiusura** **[scelta]**; finché il malanno resta aperto lo sono tutti i giorni dall'inizio. Infortuni e altri malanni non contano. Contano solo i malesseri registrati in Salute.
+
+- **Si continuano a mostrare** i valori veri (Recupero, HRV, sonno, grafici).
+- **Non entrano** nelle norme personali (baseline HRV e frequenza a riposo del Recupero, Monitor, avviso dei segnali fuori norma, segnali di affaticamento, correlazioni) né nella calibrazione (voti di allenamento e risveglio, dolore muscolare).
+- **Non si chiedono** voto del mattino, sforzo percepito, qualità del sonno e dolore muscolare (domande e notifiche); il diario del malanno resta. Un voto dato a mano si salva ma non conta.
+- Con un malessere in corso non compare la domanda «stai covando qualcosa?».
+- Nel testo «Copia il confronto» le notti di questi giorni hanno la colonna `malessere`.
+- Cambiando i malanni, il Recupero degli ultimi 7 giorni si ricalcola; quelli salvati prima restano com'erano.
 
 ## Feedback e coda delle domande (`FeedbackQueue`, `FeedbackRepository`)
 

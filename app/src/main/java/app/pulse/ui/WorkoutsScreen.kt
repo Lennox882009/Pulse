@@ -160,6 +160,9 @@ fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit)
         val given = vm.workoutRating(w.id)
         Text("Com'è andata?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
         RatingButtons(given?.rating) { vm.rateWorkout(w, it, note) }
+        if (vm.sickDays.contains(w.end.toEpochMilli(), java.time.ZoneId.systemDefault())) {
+            Text("Giorni di malessere: il voto resta salvato ma non entra nella calibrazione.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
         Text(EFFORT_LEGEND, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Text(
             if (given != null) "Fatica: ${effortWord(given.rating)}. Il voto aiuta Pulse a tararsi su di te."

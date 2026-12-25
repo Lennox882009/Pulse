@@ -81,6 +81,10 @@ interface FeedbackDao {
     @Query("UPDATE feedback_items SET snoozedUntil = :until WHERE id = :id AND status = 'OPEN'")
     suspend fun snooze(id: String, until: Long): Int
 
+    /** Toglie una domanda ancora aperta: se serve ancora, la prossima sincronizzazione la ricrea. */
+    @Query("DELETE FROM feedback_items WHERE id = :id AND status = 'OPEN'")
+    suspend fun deleteOpen(id: String)
+
     @Query("SELECT * FROM feedback_daily_budget WHERE localDate = :date")
     suspend fun budget(date: String): FeedbackDailyBudgetEntity?
 
@@ -147,11 +151,14 @@ class FeedbackRepository(context: Context) {
             if (doneElsewhere) dao.close(item.id, FeedbackStatus.DONE_ELSEWHERE, nowMs, null, null)
         }
         val today = LocalDate.now(zone)
-        val planned = listOfNotNull(
+        val sick = removeSickItems(today, zone)
+        val morningAndSleep = if (today in sick) emptyList() else listOfNotNull(
             FeedbackQueue.planMorning(today, today.toString() in morningRatedDates, nowMs, zone),
             FeedbackQueue.planSleep(today, sleepEnd, sleepAsleepMin, sleepScore, nowMs, zone),
-        ) + FeedbackQueue.planWorkouts(workouts, ratedWorkoutIds, nowMs) +
-            FeedbackQueue.planDoms(domsLoads, blockedMuscles, domsAnswers(), nowMs, morningMin, eveningMin, zone)
+        )
+        val planned = morningAndSleep +
+            FeedbackQueue.planWorkouts(workouts.filter { !sick.contains(it.end.toEpochMilli(), zone) }, ratedWorkoutIds, nowMs) +
+            planDoms(sick, today, domsLoads, blockedMuscles, nowMs, morningMin, eveningMin, zone)
         planned.forEach { dao.insert(it) }
     }
 
@@ -161,9 +168,25 @@ class FeedbackRepository(context: Context) {
         nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
     ): List<FeedbackItemEntity> = db.withTransaction {
         dao.expire(nowMs)
-        FeedbackQueue.planDoms(loads, blockedMuscles, domsAnswers(), nowMs, morningMin, eveningMin, zone).forEach { dao.insert(it) }
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val sick = removeSickItems(today, zone)
+        planDoms(sick, today, loads, blockedMuscles, nowMs, morningMin, eveningMin, zone).forEach { dao.insert(it) }
         dao.open().filter { it.kind == FeedbackKind.DOMS && "\"endMs\"" in it.contextJson && it.dueAt <= nowMs && it.snoozedUntil <= nowMs }
     }
+
+    /** Toglie le domande aperte che riguardano giorni di malessere e restituisce quei giorni. */
+    private suspend fun removeSickItems(today: LocalDate, zone: ZoneId): SickDays {
+        val sick = SickDays(db.healthIssueDao().all())
+        dao.open().filter { FeedbackQueue.skippedWhenSick(it, sick, today, zone) }.forEach { dao.deleteOpen(it.id) }
+        return sick
+    }
+
+    private suspend fun planDoms(
+        sick: SickDays, today: LocalDate, loads: List<MuscleLoad>, blockedMuscles: Set<String>,
+        nowMs: Long, morningMin: Int, eveningMin: Int, zone: ZoneId,
+    ): List<FeedbackItemEntity> = if (today in sick) emptyList() else FeedbackQueue.planDoms(
+        loads.filter { !sick.contains(it.endMs, zone) }, blockedMuscles, domsAnswers(), nowMs, morningMin, eveningMin, zone,
+    )
 
     /** Le risposte sul dolore muscolare (0-5) date finora. */
     suspend fun domsAnswers(): List<DomsAnswer> = dao.answeredOfKind(FeedbackKind.DOMS).mapNotNull { i ->

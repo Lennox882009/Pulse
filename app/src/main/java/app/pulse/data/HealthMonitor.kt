@@ -62,10 +62,10 @@ object HealthMonitor {
     /** A che z la barra arriva a fondo scala (come la soglia dell'avviso). */
     const val Z_SPAN = 3.0
 
-    fun state(tile: MonitorTile, today: Double?, date: LocalDate, points: List<DailyPoint>): MonitorState {
+    fun state(tile: MonitorTile, today: Double?, date: LocalDate, points: List<DailyPoint>, sick: SickDays = SickDays()): MonitorState {
         if (today == null) return MonitorState(tile, null, "Nessun dato", null, MonitorTone.NONE)
         val hist = points
-            .filter { it.date < date && it.date >= date.minusDays(WINDOW.toLong()) }
+            .filter { it.date < date && it.date >= date.minusDays(WINDOW.toLong()) && it.date !in sick }
             .mapNotNull { p -> tile.pick(p)?.takeIf { it in tile.signal.min..tile.signal.max } }
         if (hist.size < BaselineAnomaly.MIN_PRELIMINARY) return MonitorState(tile, today, "In costruzione", null, MonitorTone.NEUTRAL)
         val z = BaselineAnomaly.robustZ(today, hist) ?: return MonitorState(tile, today, "In costruzione", null, MonitorTone.NEUTRAL)

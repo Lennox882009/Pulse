@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 /** Notifiche con i cinque tasti di voto: dopo un allenamento e la domanda del mattino. */
 object Notifier {
@@ -65,12 +66,18 @@ object Notifier {
     ): app.pulse.data.BodyReport? = runCatching {
         val now = System.currentTimeMillis()
         val votes = RatingStore(context).observeWorkout().first().associate { it.workoutId to it.rating }
-        val personal = if (prefs.calibrationV2Active) app.pulse.data.DomsInfo.factors(app.pulse.data.FeedbackRepository(context).domsAnswers(), now) else emptyMap()
+        val personal = if (prefs.calibrationV2Active) {
+            app.pulse.data.DomsInfo.factors(sickDays(context).healthyDoms(app.pulse.data.FeedbackRepository(context).domsAnswers()), now)
+        } else emptyMap()
         app.pulse.data.MuscleRecovery.build(
             hevy.workouts(), hevy.templates(), workouts, app.pulse.data.MuscleRecovery.overridesFromJson(prefs.muscleOverrides),
             prefs.hiddenWorkouts, now, blocked, sessions, votes, personal,
         ).first
     }.getOrNull()
+
+    private suspend fun sickDays(context: Context) = app.pulse.data.SickDays(
+        runCatching { app.pulse.data.HealthIssueRepository(context).all() }.getOrDefault(emptyList()),
+    )
 
     private const val DOMS_ID = 7013
 
@@ -188,9 +195,11 @@ object Notifier {
         val done = (sp.getStringSet("workouts", null) ?: emptySet()).toMutableSet()
         val rated = RatingStore(context).observeWorkout().first().map { it.workoutId }.toSet()
         val now = Instant.now()
+        val sick = sickDays(context)
         var changed = false
         for (w in workouts) {
             if (w.id in done || w.id in rated || w.standardStrain < 1.0) continue
+            if (sick.contains(w.end.toEpochMilli(), ZoneId.systemDefault())) continue
             if (w.end.isAfter(now.minusSeconds(MIN_AFTER_END_MIN * 60))) continue
             if (w.end.isBefore(now.minusSeconds(MAX_AGE_HOURS * 3600))) continue
             build(
@@ -533,7 +542,10 @@ object Notifier {
         val limit = app.pulse.data.IllnessAlert.zLimit(
             app.pulse.data.IllnessAlert.parseDates(prefs.illnessAlertDates), app.pulse.data.IllnessAlert.parseDates(prefs.illnessNoDates), issues,
         )
-        val r = app.pulse.data.IllnessAlert.evaluate(series, today, limit)
+        val sick = app.pulse.data.SickDays(issues)
+        // Con un malessere già registrato non chiedo se ne stai covando uno.
+        if (today in sick) return
+        val r = app.pulse.data.IllnessAlert.evaluate(series, today, limit, sick)
         if (!r.active) return
         val known = app.pulse.data.IllnessAlert.parseDates(prefs.illnessAlertDates)
         prefs.illnessAlertDates = app.pulse.data.IllnessAlert.formatDates(known + today)
@@ -588,7 +600,7 @@ object Notifier {
                 weights = body.observeWeights().first().mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() },
                 caffeineMg = caffeine, sleepTargetH = prefs.sleepTargetH.toDouble(),
                 weightGoalKg = prefs.weightGoalKg.toDouble().takeIf { it > 0 }, caffeineLimitMg = prefs.caffeineLimitMg, loadWarnPct = prefs.loadWarnPct,
-                hevy = hevyWorkouts, templates = hevyTemplates,
+                hevy = hevyWorkouts, templates = hevyTemplates, sick = sickDays(context),
             )
         val headline = app.pulse.data.Insights.headline(input)
         // Commento breve del modello più veloce; se non risponde resta il riepilogo semplice.
@@ -660,6 +672,8 @@ object Notifier {
         val today = LocalDate.now().toString()
         val sp = context.getSharedPreferences("pulse_notif", Context.MODE_PRIVATE)
         if (sp.getString("morning", null) == today) return
+        // Durante un malessere il voto non servirebbe: non si chiede.
+        if (LocalDate.now() in sickDays(context)) return
         sp.edit().putString("morning", today).apply()
         if (RatingStore(context).observeMorning().first().any { it.date == today }) return
         build(
