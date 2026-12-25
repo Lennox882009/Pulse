@@ -53,6 +53,7 @@ import app.pulse.data.RatingStore
 import app.pulse.data.Calibration
 import app.pulse.data.CalibrationState
 import app.pulse.data.MorningRating
+import app.pulse.data.SickDays
 import app.pulse.data.MorningSample
 import app.pulse.data.WorkoutItem
 import app.pulse.data.WorkoutRating
@@ -258,16 +259,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         get() = app.pulse.data.FeedbackQueue.budget(feedbackBudget)
 
     /** I giorni di malessere registrati: fuori da norme e calibrazione. */
-    val sickDays: app.pulse.data.SickDays get() = app.pulse.data.SickDays(healthIssues)
+    val sickDays: SickDays get() = SickDays(healthIssues)
 
     /** I voti di allenamenti e risvegli che possono insegnare qualcosa: quelli dei giorni di malessere restano salvati ma non contano. */
-    private fun healthyWorkoutRatings(sick: app.pulse.data.SickDays): List<WorkoutRating> {
+    private fun healthyWorkoutRatings(sick: SickDays): List<WorkoutRating> {
         val known = (metrics?.workouts.orEmpty() + pastMetrics?.workouts.orEmpty()).associateBy { it.id }
         val zone = ZoneId.systemDefault()
         return workoutRatings.filter { r -> !sick.contains(known[r.workoutId]?.end?.toEpochMilli() ?: r.time, zone) }
     }
 
-    private fun healthyMorningRatings(sick: app.pulse.data.SickDays): List<MorningRating> =
+    private fun healthyMorningRatings(sick: SickDays): List<MorningRating> =
         morningRatings.filter { r -> runCatching { LocalDate.parse(r.date) }.getOrNull()?.let { it in sick } != true }
 
     /** Correzione personale di sforzo e recupero, calcolata dai voti dell'utente. */
@@ -458,7 +459,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 var known: String? = null
                 healthRepo.observeAll().collect {
                     healthIssues = it
-                    val signature = app.pulse.data.SickDays(it).signature
+                    val signature = SickDays(it).signature
                     // Cambiati i giorni di malessere: rifaccio le domande e ricalcolo i giorni recenti con la norma giusta.
                     if (signature != known) {
                         val first = known == null
@@ -842,7 +843,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun retroSync(today: LocalDate) {
         // Il numero cambia quando cambia il modo di leggere: i giorni recenti si rileggono subito dopo l'aggiornamento.
-        val mark = "$today/2/" + app.pulse.data.SickDays(runCatching { healthRepo.all() }.getOrDefault(emptyList())).signature
+        val mark = "$today/2/" + SickDays(runCatching { healthRepo.all() }.getOrDefault(emptyList())).signature
         if (prefs.retroSyncDay == mark) return
         runCatching {
             for ((date, m) in repo.loadBlock(prefs, today.minusDays(app.pulse.data.HrvNights.RETRO_SYNC_DAYS), today.minusDays(1))) {
@@ -2584,7 +2585,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("MALANNI: l'utente ha scelto di non condividere con te i dati di salute. Non chiederli e non farne ipotesi.")
             } else {
                 illnessAlertToday()?.let { appendLine("SEGNALI FUORI NORMA: " + app.pulse.data.IllnessAlert.text(it) + " Non è una diagnosi e non dare percentuali. Se l'utente ti dice che sta male, proponi di registrarlo con MALANNO_AGGIUNGI (tipo malessere), mai senza la sua conferma.") }
-                if (LocalDate.now() in sickDays) appendLine("GIORNI DI MALESSERE: non chiedere come si sente né voti di sforzo o sonno; quelli dati adesso restano salvati ma non entrano nella calibrazione né nella norma personale (fino a ${app.pulse.data.SickDays.AFTER_HEALED} giorni dopo la chiusura del malanno).")
+                if (LocalDate.now() in sickDays) appendLine("GIORNI DI MALESSERE: non chiedere come si sente né voti di sforzo o sonno; quelli dati adesso restano salvati ma non entrano nella calibrazione né nella norma personale (fino a ${SickDays.AFTER_HEALED} giorni dopo la chiusura del malanno).")
                 val openIssues = healthIssues.filter { it.status != app.pulse.data.IssueStatus.CLOSED }
                 val today = LocalDate.now()
                 if (openIssues.isEmpty()) appendLine("MALANNI dell'utente (scheda Salute → Malanni): nessuno attivo.")
