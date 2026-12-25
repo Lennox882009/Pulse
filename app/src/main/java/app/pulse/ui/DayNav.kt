@@ -46,7 +46,8 @@ fun dayLabel(date: LocalDate?, today: LocalDate): String = when (date) {
 fun DayHeader(vm: MainViewModel, inbox: Boolean = false) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
-    val shown = vm.selectedDate ?: today
+    val day = vm.requestedDate
+    val shown = day ?: today
     var picking by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -58,12 +59,12 @@ fun DayHeader(vm: MainViewModel, inbox: Boolean = false) {
         ) {
             TextButton(onClick = { vm.selectDate(shown.minusDays(1)) }) { Text("‹", color = C.text, fontSize = 22.sp) }
             TextButton(onClick = { picking = true }) {
-                Text(dayLabel(vm.selectedDate, today), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(dayLabel(day, today), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(
                 onClick = { vm.selectDate(shown.plusDays(1).takeIf { it.isBefore(today) }) },
-                enabled = vm.selectedDate != null,
-            ) { Text("›", color = if (vm.selectedDate != null) C.text else C.dim.copy(alpha = 0.3f), fontSize = 22.sp) }
+                enabled = day != null,
+            ) { Text("›", color = if (day != null) C.text else C.dim.copy(alpha = 0.3f), fontSize = 22.sp) }
         }
         if (inbox) FeedbackInboxButton(vm, Modifier.align(Alignment.CenterEnd))
     }

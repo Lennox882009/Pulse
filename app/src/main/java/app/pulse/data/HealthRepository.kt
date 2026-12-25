@@ -103,14 +103,15 @@ class HealthRepository(private val context: Context) {
         val hrv = runCatching {
             readAll<HeartRateVariabilityRmssdRecord>(s, e).map { NightPoint(it.time, it.heartRateVariabilityMillis) }
         }.getOrDefault(emptyList())
-        val resp = runCatching { readAll<RespiratoryRateRecord>(s, e).map { NightPoint(it.time, it.rate) } }.getOrDefault(emptyList())
+        val resp = respiration(s, e)
         val spo2 = runCatching { readAll<OxygenSaturationRecord>(s, e).map { NightPoint(it.time, it.percentage.value) } }.getOrDefault(emptyList())
             .ifEmpty { GoogleSpo2.load(context, s, e) }
         return NightSeries(
             mapOf(
                 NightSignal.HR to clean(NightSignal.HR, hr),
                 NightSignal.HRV to clean(NightSignal.HRV, hrv),
-                NightSignal.RESP to clean(NightSignal.RESP, resp),
+                // Già filtrata: può stare poco dopo la fine della notte.
+                NightSignal.RESP to resp,
                 NightSignal.SPO2 to clean(NightSignal.SPO2, spo2),
             ),
         )
@@ -129,13 +130,22 @@ class HealthRepository(private val context: Context) {
     private suspend fun secondarySignals(sleep: SleepSummary?): Triple<Double?, Double?, Double?> {
         // Solo dentro la sessione di sonno: la media del giorno mescolerebbe allenamenti e attività. Senza notte registrata, nessun valore.
         val (start, end) = NightWindow.of(sleep) ?: return Triple(null, null, null)
-        val resp = runCatching { readAll<RespiratoryRateRecord>(start, end).map { it.rate }.filter { it in 6.0..40.0 } }.getOrDefault(emptyList())
+        val resp = respiration(start, end).map { it.value }
         val temp = runCatching { readAll<SkinTemperatureRecord>(start, end).flatMap { r -> r.deltas.map { it.delta.inCelsius } }.filter { it in -5.0..5.0 } }.getOrDefault(emptyList())
         // Health Connect ha la precedenza; Google Health (se attivato) riempie solo le notti senza misure.
         val spo2 = runCatching { readAll<OxygenSaturationRecord>(start, end).map { it.percentage.value } }.getOrDefault(emptyList())
             .ifEmpty { GoogleSpo2.load(context, start, end).map { it.value } }
             .filter { it in 80.0..100.0 }
         return Triple(resp.takeIf { it.isNotEmpty() }?.average(), temp.takeIf { it.isNotEmpty() }?.average(), spo2.takeIf { it.isNotEmpty() }?.average())
+    }
+
+    /** La respirazione di una notte, in ordine di tempo (vedi [NightWindow.nightOrWake]). */
+    private suspend fun respiration(start: Instant, end: Instant): List<NightPoint> {
+        val raw = runCatching {
+            // La fine dell'intervallo di lettura è esclusa: un secondo in più per non perdere l'ultima misura.
+            readAll<RespiratoryRateRecord>(start, NightWindow.afterWake(end).plusSeconds(1)).map { NightPoint(it.time, it.rate) }
+        }.getOrDefault(emptyList()).filter { it.value in NightSignal.RESP.min..NightSignal.RESP.max }
+        return NightWindow.nightOrWake(raw, { it.time }, start, end).sortedBy { it.time }
     }
 
     private suspend inline fun <reified T : Record> readAll(start: Instant, end: Instant): List<T> {

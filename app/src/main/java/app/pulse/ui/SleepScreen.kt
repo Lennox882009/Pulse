@@ -39,6 +39,7 @@ private class Phase(val name: String, val min: Int, val color: Color, val about:
 
 @Composable
 fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
+    val scroll = rememberScrollState()
     HealthGate(vm, onRequest, dayNav = true) { m ->
         // legge settingsRev per ricomporre se cambia l'obiettivo
         @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
@@ -47,7 +48,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

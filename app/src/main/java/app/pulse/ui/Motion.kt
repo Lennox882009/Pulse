@@ -38,13 +38,16 @@ fun rememberMotionEnabled(): Boolean {
     }
 }
 
+/** Vero dopo un cambio di giorno: i valori si mostrano subito, senza risalire mentre la pagina ricompare. */
+val LocalSnapValues = androidx.compose.runtime.compositionLocalOf { false }
+
 /**
  * Valore che raggiunge [target] con una molla. Parte da zero alla prima comparsa e quando il dato cambia,
  * non a ogni rotazione dello schermo: [id] identifica l'elemento per ricordare che l'animazione è già stata vista.
  */
 @Composable
 fun rememberSpringValue(target: Float, id: String): Float {
-    val motion = rememberMotionEnabled()
+    val motion = rememberMotionEnabled() && !LocalSnapValues.current
     var played by rememberSaveable(id) { mutableStateOf(false) }
     val anim = remember { Animatable(if (!motion || played) target else 0f) }
     LaunchedEffect(target, motion) {
@@ -55,7 +58,7 @@ fun rememberSpringValue(target: Float, id: String): Float {
         }
         played = true
     }
-    return anim.value
+    return if (motion) anim.value else target
 }
 
 /** Scorrimento orizzontale oltre ~96 dp: a destra chiama [onRight], a sinistra [onLeft]. Non toglie i gesti ai figli. */

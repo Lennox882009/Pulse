@@ -42,6 +42,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
+    val scroll = rememberScrollState()
     HealthGate(vm, onRequest, dayNav = true, inbox = true) { m ->
         var sheet by remember { mutableStateOf<String?>(null) }
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -51,7 +52,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
