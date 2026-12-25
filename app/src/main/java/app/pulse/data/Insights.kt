@@ -30,6 +30,8 @@ data class InsightInput(
     val extraSignals: Map<BaselineSignal, Map<LocalDate, Double>> = emptyMap(),
     /** Soglia z dell'avviso, tarata sul riscontro dell'utente. */
     val zLimit: Double = IllnessAlert.Z_DEFAULT,
+    /** Giorni di malessere: fuori dalle norme e dalle correlazioni. */
+    val sick: SickDays = SickDays(),
 )
 
 data class InsightResult(val week: List<WeekLine>, val insights: List<Insight>) {
@@ -156,10 +158,11 @@ object Insights {
         if (sleepMin.size >= 3 && sleepMin.all { it < i.sleepTargetH * 60 - 60 }) out += Insight("sleep-short", InsightKind.ALERT, "Poco sonno di fila",
             "Ultime ${sleepMin.size} notti sotto ${hm(i.sleepTargetH * 60 - 60)} (obiettivo ${hm(i.sleepTargetH * 60)}).", Mood.WARN)
 
-        val base = i.points.between(i.today.minusDays(16), i.today.minusDays(3))
+        val base = i.points.between(i.today.minusDays(16), i.today.minusDays(3)).filter { it.date !in i.sick }
         val rhrB = avg(base.mapNotNull { it.rhr }); val rhrN = avg(last3.mapNotNull { it.rhr })
         val hrvB = avg(base.mapNotNull { it.hrv }); val hrvN = avg(last3.mapNotNull { it.hrv })
-        if (rhrB != null && rhrN != null && hrvB != null && hrvN != null && rhrN >= rhrB + 4 && hrvN <= hrvB * 0.85) out += Insight("strain-body", InsightKind.ALERT, "Segnali di affaticamento",
+        // Con un malessere già registrato l'avviso di affaticamento non aggiunge niente.
+        if (i.today !in i.sick && rhrB != null && rhrN != null && hrvB != null && hrvN != null && rhrN >= rhrB + 4 && hrvN <= hrvB * 0.85) out += Insight("strain-body", InsightKind.ALERT, "Segnali di affaticamento",
             "Frequenza a riposo +${(rhrN - rhrB).roundToInt()} bpm e HRV −${((1 - hrvN / hrvB) * 100).roundToInt()}% rispetto al solito: può essere stanchezza, stress o inizio di malattia.", Mood.WARN)
 
         baselineShift(i)?.let { out += it }
@@ -199,8 +202,9 @@ object Insights {
 
     /** Segnali fuori dalla tua norma (conteggio e durata). Informativa, non una diagnosi. */
     fun baselineShift(i: InsightInput): Insight? {
+        if (i.today in i.sick) return null
         val series = baselineSeries(i.points, i.extraSignals)
-        val r = IllnessAlert.evaluate(series, i.today, i.zLimit)
+        val r = IllnessAlert.evaluate(series, i.today, i.zLimit, i.sick)
         if (!r.active) return null
         return Insight("baseline-shift", InsightKind.ALERT, "Segnali fuori dalla tua norma",
             IllnessAlert.text(r) +
@@ -234,14 +238,15 @@ object Insights {
 
     fun correlations(i: InsightInput): List<Insight> {
         val out = ArrayList<Insight>()
-        val byDate = i.points.associateBy { it.date }
+        val healthy = i.points.filter { it.date !in i.sick }
+        val byDate = healthy.associateBy { it.date }
         val from = i.today.minusDays(120)
 
         // Caffeina di ieri → sonno di stanotte
         val caf = i.caffeineMg.filterValues { it > 0 }
         if (caf.size >= 6) {
             val median = caf.values.sorted()[caf.size / 2]
-            val pairs = i.points.filter { it.date >= from }.mapNotNull { p ->
+            val pairs = healthy.filter { it.date >= from }.mapNotNull { p ->
                 val m = p.asleepMin?.takeIf { it > 0 } ?: return@mapNotNull null
                 val c = i.caffeineMg[p.date.minusDays(1)] ?: return@mapNotNull null
                 (c >= median) to m.toDouble()
@@ -255,7 +260,7 @@ object Insights {
         // Allenamento serale → sonno
         val lateDays = i.workouts.filter { it.startHour >= 20 }.map { it.date }.toSet()
         val workDays = i.workouts.map { it.date }.toSet()
-        val late = i.points.filter { it.date >= from }.mapNotNull { p ->
+        val late = healthy.filter { it.date >= from }.mapNotNull { p ->
             val m = p.asleepMin?.takeIf { it > 0 } ?: return@mapNotNull null
             val y = p.date.minusDays(1)
             if (y !in workDays) null else (y in lateDays) to m.toDouble()
@@ -266,7 +271,7 @@ object Insights {
         }
 
         // Giornata intensa → recupero del giorno dopo
-        val hard = i.points.filter { it.date >= from }.mapNotNull { p ->
+        val hard = healthy.filter { it.date >= from }.mapNotNull { p ->
             val r = p.recovery ?: return@mapNotNull null
             val y = byDate[p.date.minusDays(1)] ?: return@mapNotNull null
             if (y.strain <= 0) null else (y.strain >= 14.0) to r.toDouble()

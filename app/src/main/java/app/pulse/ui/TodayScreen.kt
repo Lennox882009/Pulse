@@ -308,6 +308,20 @@ private fun MorningCard(vm: MainViewModel) {
     val given = vm.morningRatingToday()
     var note by remember(given?.date) { mutableStateOf(given?.note.orEmpty()) }
     var editing by remember { mutableStateOf(false) }
+    if (java.time.LocalDate.now() in vm.sickDays) {
+        Column(
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Giorni di malessere", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Non ti chiedo come ti senti e questi giorni non entrano nella tua norma. Riprendo ${app.pulse.data.SickDays.AFTER_HEALED} giorni " +
+                    "dopo che hai chiuso il malanno. Se sei già guarito, chiudilo nella sezione Salute.",
+                color = C.dim, fontSize = 12.sp,
+            )
+        }
+        return
+    }
     Column(
         Modifier
             .fillMaxWidth()

@@ -50,7 +50,7 @@ object BaselineAnomaly {
         return 0.6745 * (x - med) / mad
     }
 
-    fun detect(series: Map<BaselineSignal, Map<LocalDate, Double>>, today: LocalDate, zLimit: Double = Z_LIMIT): BaselineReport {
+    fun detect(series: Map<BaselineSignal, Map<LocalDate, Double>>, today: LocalDate, zLimit: Double = Z_LIMIT, sick: SickDays = SickDays()): BaselineReport {
         val flagged = LinkedHashMap<BaselineSignal, List<LocalDate>>()
         val available = ArrayList<BaselineSignal>()
         var preliminary = false
@@ -61,7 +61,7 @@ object BaselineAnomaly {
             val days = (0..2).map { today.minusDays(it.toLong()) }
             val anomalous = days.filter { d ->
                 val x = all[d] ?: return@filter false
-                val hist = all.filterKeys { it < d && it >= d.minusDays(WINDOW.toLong()) }.values.toList()
+                val hist = all.filterKeys { it < d && it >= d.minusDays(WINDOW.toLong()) && it !in sick }.values.toList()
                 if (hist.size < MIN_PRELIMINARY) return@filter false
                 if (hist.size < MIN_FULL) preliminary = true
                 robustZ(x, hist)?.let { abs(it) >= zLimit } ?: false

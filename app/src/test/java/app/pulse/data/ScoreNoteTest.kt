@@ -24,11 +24,11 @@ class ScoreNoteTest {
     }
 
     @Test fun tableLeavesMissingDataEmpty() {
-        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;", ScoreNote.table(listOf(note)).lines()[1])
+        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;;", ScoreNote.table(listOf(note)).lines()[1])
     }
 
     @Test fun tableAddsTheSleepVoteOfThatMorning() {
         val votes = mapOf(note.date to 2, note.date.minusDays(1) to 5)
-        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;2", ScoreNote.table(listOf(note), votes).lines()[1])
+        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;2;", ScoreNote.table(listOf(note), votes).lines()[1])
     }
 }
