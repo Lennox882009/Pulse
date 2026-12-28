@@ -309,7 +309,7 @@ class HealthRepository(private val context: Context) {
             .groupBy { it.time.atZone(zone).toLocalDate() }
             .mapValues { e -> Scores.median(e.value.map { it.beatsPerMinute.toDouble() }) ?: 0.0 }
         val rhrPast = rhrByDay.filterKeys { it != today && it !in sick }.values.toList()
-        val rhrBase: Double? = if (rhrPast.size >= 3) Scores.median(rhrPast) else null
+        val rhrBase: Double? = if (rhrPast.size >= HealthyNorm.MIN_RHR_DAYS) Scores.median(rhrPast) else null
         val calibrationDays = (hrvByDay.keys + rhrByDay.keys + summaries.keys)
             .filter { it.isBefore(today) }
             .toSet()
@@ -352,7 +352,7 @@ class HealthRepository(private val context: Context) {
             .take(HealthHistoryStore.MAX_WORKOUTS_READ)
         val workouts = sessions.map { workoutItem(it, prefs.maxHr) }
 
-        val recovery = if (calibrationDays >= 7) {
+        val recovery = if (calibrationDays >= 7 && HealthyNorm.waiting(today, hrvByDay.keys, rhrByDay.keys, sick) == null) {
             Scores.recovery(hrv, hrvBase, rhr, rhrBase, sleep?.score, hrvLogStdDev)
         } else {
             null
@@ -454,7 +454,7 @@ class HealthRepository(private val context: Context) {
             val workouts = (sessionsByDay[day] ?: emptyList())
                 .sortedByDescending { it.startTime }
                 .map { workoutItem(it, prefs.maxHr) }
-            val recovery = if (base.calibrationDays >= 7) {
+            val recovery = if (base.calibrationDays >= 7 && HealthyNorm.waiting(day, hrvByDay.keys, rhrByDay.keys, sick) == null) {
                 Scores.recovery(hrv, base.hrvBase, rhr, base.rhrBase, sleep?.score, base.hrvLogStdDev)
             } else {
                 null

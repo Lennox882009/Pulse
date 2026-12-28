@@ -45,6 +45,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
     val scroll = rememberScrollState()
     HealthGate(vm, onRequest, dayNav = true, inbox = true) { m ->
         var sheet by remember { mutableStateOf<String?>(null) }
+        val waiting = if (m.recovery == null) vm.healthyNormWaiting(vm.selectedDate ?: java.time.LocalDate.now()) else null
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = vm.loading,
             onRefresh = { vm.refresh(force = true) },
@@ -56,7 +57,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.enterStagger(0)) { Hero(m) { onOpenDetail(TrendMetric.RECOVERY) } }
+                Box(Modifier.enterStagger(0)) { Hero(m, waiting != null) { onOpenDetail(TrendMetric.RECOVERY) } }
                 Row(Modifier.enterStagger(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val g = Scores.strainGoal(m.recovery)
                     ScoreCard(
@@ -112,7 +113,9 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     m.recovery, m.recoveryCalibrationDays, vm.calibration.morningCount.toDouble(),
                     m.hrv != null, m.rhr != null, m.sleep != null,
                 )
-                if (m.recoveryCalibrationDays in 1..6) {
+                if (waiting != null) {
+                    Text("${waiting.text}. Il Recupero torna quando si può confrontare con il tuo stato normale.", color = C.dim, fontSize = 12.sp)
+                } else if (m.recoveryCalibrationDays in 1..6) {
                     Text(recInfo.displayMessage, color = C.dim, fontSize = 12.sp)
                 } else if (m.recovery != null && recInfo.sufficiency == app.pulse.data.Sufficiency.STANDARD) {
                     Text(recInfo.displayMessage, color = C.dim, fontSize = 12.sp)
@@ -124,7 +127,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     )
                 }
                 if (m.recovery != null && m.hrv == null) Text(app.pulse.data.HrvNights.MISSING_TEXT, color = C.dim, fontSize = 12.sp)
-                else if (m.hrv != null && m.hrvBase == null && m.hrvNights != null) Text(app.pulse.data.HrvBaseline.buildingText(m.hrvNights), color = C.dim, fontSize = 12.sp)
+                else if (waiting == null && m.hrv != null && m.hrvBase == null && m.hrvNights != null) Text(app.pulse.data.HrvBaseline.buildingText(m.hrvNights), color = C.dim, fontSize = 12.sp)
                 else if (m.hrv != null && m.hrvBaselineStatus == app.pulse.data.HrvBaselineStatus.PRELIMINARY) Text(app.pulse.data.HrvBaseline.PRELIMINARY_TEXT, color = C.dim, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
             }
@@ -146,9 +149,9 @@ private fun arrow(pct: Int): String = when {
 }
 
 @Composable
-private fun Hero(m: DayMetrics, onClick: () -> Unit) {
+private fun Hero(m: DayMetrics, afterSickness: Boolean, onClick: () -> Unit) {
     val rec = m.recovery
-    val calibrating = m.recoveryCalibrationDays in 1..6
+    val calibrating = afterSickness || m.recoveryCalibrationDays in 1..6
     val color = rec?.let { C.recoveryColor(it) } ?: C.dim
     val counted = if (!calibrating && rec != null) rememberSpringValue(rec.toFloat(), "today-hero") else null
     Row(
