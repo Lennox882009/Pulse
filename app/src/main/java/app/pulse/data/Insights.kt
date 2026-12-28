@@ -158,9 +158,12 @@ object Insights {
         if (sleepMin.size >= 3 && sleepMin.all { it < i.sleepTargetH * 60 - 60 }) out += Insight("sleep-short", InsightKind.ALERT, "Poco sonno di fila",
             "Ultime ${sleepMin.size} notti sotto ${hm(i.sleepTargetH * 60 - 60)} (obiettivo ${hm(i.sleepTargetH * 60)}).", Mood.WARN)
 
+        // Sia il «solito» sia gli ultimi giorni senza i valori di malessere; con pochi giorni sani non c'è un solito.
         val base = i.points.between(i.today.minusDays(16), i.today.minusDays(3)).filter { it.date !in i.sick }
-        val rhrB = avg(base.mapNotNull { it.rhr }); val rhrN = avg(last3.mapNotNull { it.rhr })
-        val hrvB = avg(base.mapNotNull { it.hrv }); val hrvN = avg(last3.mapNotNull { it.hrv })
+        val recent = last3.filter { it.date !in i.sick }
+        val rhrB = avg(base.mapNotNull { it.rhr }.takeIf { it.size >= HealthyNorm.MIN_RHR_DAYS }.orEmpty())
+        val hrvB = avg(base.mapNotNull { it.hrv }.takeIf { it.size >= HrvBaseline.MIN_NIGHTS }.orEmpty())
+        val rhrN = avg(recent.mapNotNull { it.rhr }); val hrvN = avg(recent.mapNotNull { it.hrv })
         // Con un malessere già registrato l'avviso di affaticamento non aggiunge niente.
         if (i.today !in i.sick && rhrB != null && rhrN != null && hrvB != null && hrvN != null && rhrN >= rhrB + 4 && hrvN <= hrvB * 0.85) out += Insight("strain-body", InsightKind.ALERT, "Segnali di affaticamento",
             "Frequenza a riposo +${(rhrN - rhrB).roundToInt()} bpm e HRV −${((1 - hrvN / hrvB) * 100).roundToInt()}% rispetto al solito: può essere stanchezza, stress o inizio di malattia.", Mood.WARN)

@@ -22,6 +22,22 @@ object ChartMath {
         return (mid - sd) to (mid + sd)
     }
 
+    /**
+     * La fascia di un grafico senza i giorni di malessere: [excluded] valori scartati, [healthy] rimasti. Se ne sono stati
+     * scartati e i sani sono troppo pochi la fascia non c'è ([waiting]).
+     */
+    data class Norm(val band: Pair<Double, Double>?, val excluded: Int, val healthy: Int) {
+        val waiting get() = excluded > 0 && healthy < HrvBaseline.MIN_NIGHTS
+    }
+
+    fun norm(values: List<Pair<LocalDate, Double?>>, sick: SickDays): Norm {
+        val present = values.filter { it.second?.isFinite() == true }
+        val healthy = present.filter { it.first !in sick }
+        val excluded = present.size - healthy.size
+        val enough = excluded == 0 || healthy.size >= HrvBaseline.MIN_NIGHTS
+        return Norm(if (enough) band(healthy.map { it.second }) else null, excluded, healthy.size)
+    }
+
     /** Intervallo verticale con un po' di margine; mai di ampiezza zero. */
     fun range(values: List<Double?>, band: Pair<Double, Double>?): Pair<Double, Double> {
         val v = values.filterNotNull().filter { it.isFinite() } + listOfNotNull(band?.first, band?.second)

@@ -30,6 +30,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 14 dic 2026 | 13f | Diario: segno «giornata completa / incompleta» (nuova tabella nella migrazione 10 -> 11) e regola di completezza; tendenza del peso con media mobile (alfa 0,15); fabbisogno osservato con confidenza e carta di conferma (passi da 100 kcal, al massimo 300 in 28 giorni); azioni del Coach DIARIO_GIORNATA e TDEE_AGGIORNA | il fabbisogno osservato cambia (soglie 10 pesate su 18 giorni e 16 giorni completi, arrotondato a 25 kcal); compare una carta che propone un piccolo cambio dell'obiettivo, mai applicato senza conferma |
 | 25 dic 2026 | 18 | Giorni di malessere (dal malanno «malessere» fino a 2 giorni dopo la chiusura) fuori da norme personali, calibrazione, correlazioni e domande sui voti | con un malessere registrato: baseline HRV e FC a riposo, Monitor, correzioni da voti e da dolore muscolare possono cambiare; nessun cambiamento senza malesseri registrati |
 | 28 dic 2026 | 18b | Dopo un malessere il Recupero aspetta 5 notti sane (HRV) e 3 giorni sani (FC a riposo) invece di calcolarsi col solo sonno | con pochi dati sani: «in calibrazione» al posto di un numero; nessun cambiamento senza malesseri registrati |
+| 28 dic 2026 | 18c | La regola dei giorni sani vale anche per «Segnali di affaticamento», fascia della norma nei grafici e fabbisogno osservato | dopo un malessere il fabbisogno osservato riparte da capo (circa 3 settimane); l'avviso di affaticamento chiede sempre 5 giorni di HRV e 3 di FC a riposo nella base, anche senza malesseri |
 
 ## Dati disponibili
 
@@ -216,6 +217,8 @@ Con la febbre o l'influenza voti e parametri sono alterati: non dicono com'è la
 - Nel testo «Copia il confronto» le notti di questi giorni hanno la colonna `malessere`.
 - Cambiando i malanni, il Recupero degli ultimi 7 giorni si ricalcola; quelli salvati prima restano com'erano.
 - **Senza una norma sana niente Recupero.** Se, tolti i giorni di malessere, restano meno di 5 notti sane con HRV o meno di 3 giorni sani di frequenza a riposo (nei 28 precedenti), il Recupero non si calcola: «In calibrazione dopo il malessere». Prima veniva calcolato quasi col solo sonno e poteva risultare 100 (`HealthyNorm`). Un voto del mattino di quei giorni non entra nella calibrazione. Un segnale che il dispositivo non dà non viene richiesto.
+- **La stessa regola per le altre statistiche con una norma.** «Segnali di affaticamento»: nella base servono almeno 5 giorni sani di HRV e 3 di frequenza a riposo, e anche gli ultimi 3 giorni si leggono senza quelli di malessere. Fascia «la tua norma» nei grafici: i giorni di malessere si vedono ma non contano; se ne restano meno di 5 sani nel periodo la fascia non compare. Fabbisogno osservato: dopo un malessere negli ultimi 28 giorni contano solo i giorni successivi (cibo e pesate), perché il peso perso da malati falserebbe il conto; la stima torna dopo circa 3 settimane.
+- **Cosa resta com'è.** Carico di allenamento e volume dei pesi (misurano il lavoro fatto davvero: il rientro dopo una pausa è un aumento reale), medie e tendenze descrittive, soglie assolute del sonno.
 
 **In programma (non ancora fatto).** Far pesare la febbre o il malessere generale sul Recupero, solo per i malanni di tipo «malessere», mai per gli infortuni. Come e quanto è da decidere: non c'è uno studio che dia un numero.
 

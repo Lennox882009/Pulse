@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.data.ChartMath
+import app.pulse.data.SickDays
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -125,11 +126,14 @@ fun LineChart(
     modifier: Modifier = Modifier,
     chartHeight: androidx.compose.ui.unit.Dp = 170.dp,
     showBand: Boolean = true,
+    /** Giorni che si vedono nel grafico ma non entrano nella fascia della norma. */
+    sick: SickDays = SickDays(),
     fmt: (Double) -> String = { "%.0f".format(it) },
 ) {
     var selected by remember { mutableStateOf<Int?>(null) }
     val values = points.map { it.value }
-    val band = if (showBand) ChartMath.band(values) else null
+    val norm = if (showBand) ChartMath.norm(points.map { it.date to it.value }, sick) else null
+    val band = norm?.band
     val (lo, hi) = ChartMath.range(values, band)
     val reveal = rememberSpringValue(1f, "$animationId-${points.size}")
     val last = points.lastOrNull { it.value != null }
@@ -185,9 +189,13 @@ fun LineChart(
             }
         }
         AxisDates(points)
-        if (band != null) {
-            Text("Fascia chiara: la tua norma (mediana ± 1 dev. std.)", color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+        val note = when {
+            norm == null -> null
+            norm.waiting -> "La tua norma è in calibrazione dopo il malessere: ${norm.healthy}/${app.pulse.data.HrvBaseline.MIN_NIGHTS} giorni sani in questo periodo"
+            band == null -> null
+            else -> "Fascia chiara: la tua norma (mediana ± 1 dev. std.)" + if (norm.excluded > 0) ", senza i giorni di malessere" else ""
         }
+        note?.let { Text(it, color = C.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp)) }
     }
 }
 

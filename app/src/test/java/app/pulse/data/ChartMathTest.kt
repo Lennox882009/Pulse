@@ -25,6 +25,26 @@ class ChartMathTest {
     }
 
     @Test
+    fun normSkipsSickDaysAndWaitsForHealthyOnes() {
+        val today = LocalDate.of(2026, 12, 28)
+        val values: List<Pair<LocalDate, Double?>> = (0L..6L).map { today.minusDays(it) to 50.0 + it }
+        val open = { back: Long -> SickDays(listOf(HealthIssue(
+            id = 1, type = IssueType.ILLNESS, title = "Febbre", severity = 3, startDate = today.minusDays(back).toString(),
+            plannedDays = 3, closedDate = null, createdAt = 0, updatedAt = 0,
+        ))) }
+        assertNotNull(ChartMath.norm(values, SickDays()).band)
+        // 3 giorni di malessere: restano 4 sani, niente fascia
+        val waiting = ChartMath.norm(values, open(2))
+        assertNull(waiting.band)
+        assertTrue(waiting.waiting)
+        assertEquals(4, waiting.healthy)
+        // 2 giorni di malessere: ne restano 5, la fascia torna e non conta quelli
+        val back = ChartMath.norm(values, open(1))
+        assertEquals(ChartMath.band(values.drop(2).map { it.second }), back.band)
+        assertEquals(2, back.excluded)
+    }
+
+    @Test
     fun rangeIsNeverFlat() {
         val (lo, hi) = ChartMath.range(listOf(5.0, 5.0), null)
         assertTrue(hi > lo)
