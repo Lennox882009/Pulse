@@ -1178,6 +1178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var sleepVotes: Map<LocalDate, Int> = emptyMap()
+    private var sleepNotes: Map<LocalDate, String> = emptyMap()
 
     /** Allenamenti delle ultime 24 ore di cui chiedere il tipo nella pagina Feedback. */
     fun feedbackKindWorkouts(): List<WorkoutItem> {
@@ -1209,6 +1210,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 domsAnswers = feedbackRepo.domsAnswers()
                 sleepVotes = feedbackRepo.sleepVotes()
+                sleepNotes = feedbackRepo.sleepNotes()
                 feedbackBudget = feedbackRepo.budgetToday()
             }
         }
@@ -1225,12 +1227,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if ((item.kind == app.pulse.data.FeedbackKind.MORNING || item.kind == app.pulse.data.FeedbackKind.SLEEP) && item.sourceId != LocalDate.now().toString()) return false
         viewModelScope.launch {
             runCatching {
-                feedbackRepo.answered(id, "{\"rating\":$rating}")
+                feedbackRepo.answered(id, app.pulse.data.FeedbackQueue.answerJson(rating, note))
                 if (item.kind == app.pulse.data.FeedbackKind.SLEEP || item.kind == app.pulse.data.FeedbackKind.DOMS) Unit
                 else if (workout != null) rateWorkout(workout, rating, note) else rateMorning(rating, note)
                 feedbackBudget = feedbackRepo.budgetToday()
                 domsAnswers = feedbackRepo.domsAnswers()
                 sleepVotes = feedbackRepo.sleepVotes()
+                sleepNotes = feedbackRepo.sleepNotes()
             }.onFailure { error = "Impossibile salvare la risposta." }
         }
         return true
@@ -1787,6 +1790,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         },
         sleepVotes,
         sickDays,
+        sleepNotes,
     )
 
     /** Pause di sonno su cui Pulse ha un dubbio. */

@@ -206,6 +206,11 @@ class FeedbackRepository(context: Context) {
         }.getOrNull()
     }.toMap()
 
+    /** Le note scritte sotto il voto al sonno, per data di risveglio. */
+    suspend fun sleepNotes(): Map<LocalDate, String> = dao.answeredOfKind(FeedbackKind.SLEEP).mapNotNull { i ->
+        runCatching { LocalDate.parse(i.sourceId) to (FeedbackQueue.noteOf(i.answerJson) ?: return@mapNotNull null) }.getOrNull()
+    }.toMap()
+
     /** Segna la domanda come risposta e conta il tempo dedicato. Restituisce false se non era più aperta. */
     suspend fun answered(id: String, answerJson: String, nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Boolean =
         db.withTransaction {

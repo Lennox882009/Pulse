@@ -158,6 +158,16 @@ object FeedbackQueue {
         else -> false
     }
 
+    /** La risposta da salvare: il voto e, se c'è, la nota scritta sotto. */
+    fun answerJson(rating: Int, note: String): String = org.json.JSONObject()
+        .put("rating", rating)
+        .apply { if (note.isNotBlank()) put("note", note.trim()) }
+        .toString()
+
+    /** La nota di una risposta salvata, se ce n'è una. */
+    fun noteOf(answerJson: String?): String? =
+        answerJson?.let { runCatching { org.json.JSONObject(it).optString("note") }.getOrNull() }?.takeIf { it.isNotBlank() }
+
     fun workoutKey(workoutId: String) = "workout:$workoutId"
 
     /** La domanda del mattino: una al giorno, scade a fine giornata, non c'è se il voto è già stato dato. */

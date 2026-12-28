@@ -24,11 +24,25 @@ class ScoreNoteTest {
     }
 
     @Test fun tableLeavesMissingDataEmpty() {
-        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;;", ScoreNote.table(listOf(note)).lines()[1])
+        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;;;", ScoreNote.table(listOf(note)).lines()[1])
+    }
+
+    @Test fun tableKeepsTheSleepNoteOnOneRow() {
+        val notes = mapOf(note.date to "caldo; mi sono\nsvegliato due volte")
+        val lines = ScoreNote.table(listOf(note), notes = notes).lines()
+        assertEquals(2, lines.size)
+        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;;;caldo, mi sono svegliato due volte", lines[1])
+    }
+
+    @Test fun answerKeepsTheNoteOnlyWhenWritten() {
+        assertEquals("russava \"qualcuno\"", FeedbackQueue.noteOf(FeedbackQueue.answerJson(2, "  russava \"qualcuno\" ")))
+        assertEquals(null, FeedbackQueue.noteOf(FeedbackQueue.answerJson(2, "   ")))
+        assertEquals(null, FeedbackQueue.noteOf("{\"rating\":3}"))
+        assertEquals(null, FeedbackQueue.noteOf(null))
     }
 
     @Test fun tableAddsTheSleepVoteOfThatMorning() {
         val votes = mapOf(note.date to 2, note.date.minusDays(1) to 5)
-        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;2;", ScoreNote.table(listOf(note), votes).lines()[1])
+        assertEquals("2026-12-22;64;89;448;456;44;89;8;;;;2;;", ScoreNote.table(listOf(note), votes).lines()[1])
     }
 }
