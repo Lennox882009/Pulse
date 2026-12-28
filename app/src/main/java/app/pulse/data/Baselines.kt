@@ -30,9 +30,41 @@ data class Baselines(
 
             val hrv = HrvBaseline.before(date, hrvByDay.filterKeys { it !in sick })
             val rhrPast = rhrByDay.filterKeys { inWindow(it) && it !in sick }.values.toList()
-            val rhrBase = if (rhrPast.size >= 3) Scores.median(rhrPast) else null
+            val rhrBase = if (rhrPast.size >= HealthyNorm.MIN_RHR_DAYS) Scores.median(rhrPast) else null
             val calibration = (hrvByDay.keys + rhrByDay.keys + sleepDays).filter(::inWindow).toSet().size
             return Baselines(hrv.base, hrv.sigma, rhrBase, calibration, hrv.nights, hrv.status)
+        }
+    }
+}
+
+/**
+ * Tolte le notti di malessere, quelle sane possono essere troppo poche per sapere com'è la norma: il Recupero si farebbe
+ * quasi col solo sonno e non direbbe niente. In quel caso non si calcola. Senza giorni di malessere non cambia nulla.
+ */
+object HealthyNorm {
+    const val MIN_RHR_DAYS = 3
+
+    /** A che punto si è: [nights] notti sane su [needed] richieste. */
+    data class Waiting(val nights: Int, val needed: Int) {
+        val text: String get() = "In calibrazione dopo il malessere: $nights/$needed notti sane"
+    }
+
+    /**
+     * Nullo se la norma per il giorno [date] c'è. [hrvDays] e [rhrDays] sono i giorni con quella misura; un segnale
+     * che il dispositivo non dà non viene richiesto.
+     */
+    fun waiting(date: LocalDate, hrvDays: Set<LocalDate>, rhrDays: Set<LocalDate>, sick: SickDays): Waiting? {
+        val first = date.minusDays(Baselines.WINDOW_DAYS)
+        fun past(days: Set<LocalDate>) = days.filter { !it.isBefore(first) && it.isBefore(date) }
+        val hrv = past(hrvDays)
+        val rhr = past(rhrDays)
+        if (hrv.none { it in sick } && rhr.none { it in sick }) return null
+        val healthyHrv = hrv.count { it !in sick }
+        val healthyRhr = rhr.count { it !in sick }
+        return when {
+            hrv.isNotEmpty() && healthyHrv < HrvBaseline.MIN_NIGHTS -> Waiting(healthyHrv, HrvBaseline.MIN_NIGHTS)
+            rhr.isNotEmpty() && healthyRhr < MIN_RHR_DAYS -> Waiting(healthyRhr, MIN_RHR_DAYS)
+            else -> null
         }
     }
 }

@@ -268,8 +268,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return workoutRatings.filter { r -> !sick.contains(known[r.workoutId]?.end?.toEpochMilli() ?: r.time, zone) }
     }
 
-    private fun healthyMorningRatings(sick: SickDays): List<MorningRating> =
-        morningRatings.filter { r -> runCatching { LocalDate.parse(r.date) }.getOrNull()?.let { it in sick } != true }
+    private fun healthyMorningRatings(sick: SickDays): List<MorningRating> {
+        if (sick.signature.isEmpty()) return morningRatings
+        val (hrvDays, rhrDays) = measuredDays()
+        return morningRatings.filter { r ->
+            val day = runCatching { LocalDate.parse(r.date) }.getOrNull() ?: return@filter true
+            // Senza una norma sana il Recupero accanto al voto non diceva niente: quel voto non insegna.
+            day !in sick && app.pulse.data.HealthyNorm.waiting(day, hrvDays, rhrDays, sick) == null
+        }
+    }
+
+    /** I giorni con HRV e con frequenza a riposo nello storico salvato. */
+    private fun measuredDays(): Pair<Set<LocalDate>, Set<LocalDate>> =
+        history.mapNotNullTo(HashSet()) { p -> p.date.takeIf { p.hrv != null } } to
+            history.mapNotNullTo(HashSet()) { p -> p.date.takeIf { p.rhr != null } }
+
+    /** Non nullo se il Recupero di [date] aspetta altre notti sane dopo un malessere. */
+    fun healthyNormWaiting(date: LocalDate): app.pulse.data.HealthyNorm.Waiting? {
+        val (hrvDays, rhrDays) = measuredDays()
+        return app.pulse.data.HealthyNorm.waiting(date, hrvDays, rhrDays, sickDays)
+    }
 
     /** Correzione personale di sforzo e recupero, calcolata dai voti dell'utente. */
     val calibration: CalibrationState
@@ -847,7 +865,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun retroSync(today: LocalDate) {
         // Il numero cambia quando cambia il modo di leggere: i giorni recenti si rileggono subito dopo l'aggiornamento.
-        val mark = "$today/2/" + SickDays(runCatching { healthRepo.all() }.getOrDefault(emptyList())).signature
+        val mark = "$today/3/" + SickDays(runCatching { healthRepo.all() }.getOrDefault(emptyList())).signature
         if (prefs.retroSyncDay == mark) return
         runCatching {
             for ((date, m) in repo.loadBlock(prefs, today.minusDays(app.pulse.data.HrvNights.RETRO_SYNC_DAYS), today.minusDays(1))) {
@@ -2639,7 +2657,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (m == null) {
                 appendLine("- Dati di salute non disponibili.")
             } else {
-                appendLine("- Recupero: ${m.recovery?.let { "$it/100 (${Scores.recoveryLabel(it)})" } ?: "n/d"}")
+                val waiting = if (m.recovery == null) healthyNormWaiting(LocalDate.now())?.let { "non calcolato. ${it.text}: non stimarlo" } else null
+                appendLine("- Recupero: ${m.recovery?.let { "$it/100 (${Scores.recoveryLabel(it)})" } ?: waiting ?: "n/d"}")
                 appendLine("- Sforzo: ${"%.1f".format(m.strain)}/21")
                 m.sleep?.let {
                     appendLine("- Sonno: ${it.asleepMin / 60}h ${it.asleepMin % 60}m, punteggio ${it.score}/100, profondo ${it.deepMin} min, REM ${it.remMin} min")
