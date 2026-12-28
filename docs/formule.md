@@ -91,7 +91,7 @@ La notte unita va al giorno in cui finisce l'ultimo pezzo, anche se il primo fin
 
 ## Google Health (solo lettura)
 
-Da Google Health API si leggono i **brevi risvegli** e i minuti per addormentarsi, che Health Connect non passa. Si mostrano nella pagina Sonno e al Coach; **non entrano in nessun punteggio**. L'API non dà il punteggio del sonno di Google e Google non ne pubblica i pesi: prima di usare questi dati si confrontano per qualche settimana con il punteggio di Google. Il punteggio di Google si può annotare a mano nella pagina Sonno (disattivabile nelle Impostazioni): resta accanto ai dati della notte e non entra in nessun calcolo. «Copia il confronto» aggiunge la risposta 1-5 a «Com'è stato il sonno?» di quella mattina (`voto_sonno`).
+Da Google Health API si leggono i **brevi risvegli** e i minuti per addormentarsi, che Health Connect non passa. Si mostrano nella pagina Sonno e al Coach; **non entrano in nessun punteggio**. L'API non dà il punteggio del sonno di Google e Google non ne pubblica i pesi: prima di usare questi dati si confrontano per qualche settimana con il punteggio di Google. Il punteggio di Google si può annotare a mano nella pagina Sonno (disattivabile nelle Impostazioni): resta accanto ai dati della notte e non entra in nessun calcolo. «Copia il confronto» aggiunge la risposta 1-5 a «Com'è stato il sonno?» di quella mattina (`voto_sonno`) e la nota scritta sotto (`nota_sonno`).
 
 Con un permesso a parte, attivabile nelle Impostazioni, si legge anche l'**ossigeno nel sangue** (ultimi 14 giorni). Vale solo per le notti in cui Health Connect non ha misure, con gli stessi limiti (80-100 %): entra dove entrava già l'ossigeno di Health Connect (grafico della notte, Monitor della salute, avviso di malattia) e in nessun punteggio. I valori dei giorni già salvati si aggiornano per gli ultimi 7 giorni.
 
@@ -238,7 +238,7 @@ Il piano è invariato: debito = somma dei (obiettivo − sonno) delle ultime 7 n
 
 Novità: con 0 notti registrate il piano è l'orario standard senza compensazione e lo dice. La compensazione resta una stima, non «sonno recuperabile».
 
-Domanda «Com'è stato il sonno?»: 1-5, facoltativa, una al giorno, solo se è registrata una notte finita oggi; passa dallo stesso budget del feedback (10 domande, 5 minuti). **La risposta è solo salvata** (con minuti dormiti e punteggio di quella notte) per capire in seguito se il punteggio ti somiglia; non cambia il punteggio. Per la spec servono almeno 5 risposte su più settimane prima di pensare a una correzione, al massimo ±5 punti.
+Domanda «Com'è stato il sonno?»: 1-5, facoltativa, una al giorno, solo se è registrata una notte finita oggi; passa dallo stesso budget del feedback (10 domande, 5 minuti). **La risposta è solo salvata** (con la nota se la scrivi, i minuti dormiti e il punteggio di quella notte) per capire in seguito se il punteggio ti somiglia; non cambia il punteggio. Per la spec servono almeno 5 risposte su più settimane prima di pensare a una correzione, al massimo ±5 punti.
 
 
 ## Muscoli e DOMS
