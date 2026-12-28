@@ -228,9 +228,16 @@ object HealthRules {
     fun extend(issue: HealthIssue, days: Int, now: Long): HealthIssue =
         issue.copy(plannedDays = (issue.plannedDays + days.coerceAtLeast(1)).coerceAtMost(365), status = IssueStatus.ACTIVE, updatedAt = now)
 
-    /** Chiude il malanno: solo l'utente (o una card da lui confermata) lo fa. */
-    fun close(issue: HealthIssue, today: java.time.LocalDate, now: Long): HealthIssue =
-        issue.copy(status = IssueStatus.CLOSED, closedDate = today.toString(), updatedAt = now)
+    /** La guarigione si può segnare anche in un giorno passato: mai prima dell'inizio né nel futuro. */
+    fun healedAllowed(issue: HealthIssue, day: java.time.LocalDate, today: java.time.LocalDate): Boolean =
+        !day.isAfter(today) && !day.isBefore(java.time.LocalDate.parse(issue.startDate))
+
+    /**
+     * Chiude il malanno nel giorno [healedOn]: solo l'utente (o una card da lui confermata) lo fa.
+     * Su un malanno già concluso corregge la data di guarigione.
+     */
+    fun close(issue: HealthIssue, today: java.time.LocalDate, now: Long, healedOn: java.time.LocalDate = today): HealthIssue =
+        issue.copy(status = IssueStatus.CLOSED, closedDate = healedOn.toString(), updatedAt = now)
 
     /** Ricaduta: torna attivo, con [extraDays] giorni da oggi. */
     fun reopen(issue: HealthIssue, extraDays: Int, today: java.time.LocalDate, now: Long): HealthIssue {

@@ -206,7 +206,7 @@ Malanni, dolori e sessioni di recupero sono registri dell'utente, senza formula.
 
 ### Giorni di malessere (`SickDays`)
 
-Con la febbre o l'influenza voti e parametri sono alterati: non dicono com'è la tua norma. Un giorno è di **malessere** se cade tra l'inizio di un malanno di tipo «malessere» e **2 giorni dopo la chiusura** **[scelta]**; finché il malanno resta aperto lo sono tutti i giorni dall'inizio. Infortuni e altri malanni non contano. Contano solo i malesseri registrati in Salute.
+Con la febbre o l'influenza voti e parametri sono alterati: non dicono com'è la tua norma. Un giorno è di **malessere** se cade tra l'inizio di un malanno di tipo «malessere» e **2 giorni dopo la chiusura** **[scelta]**; finché il malanno resta aperto lo sono tutti i giorni dall'inizio. La data di guarigione è quella che scegli (oggi, ieri o un giorno passato, correggibile anche dopo), non quella in cui premi il tasto. Infortuni e altri malanni non contano. Contano solo i malesseri registrati in Salute.
 
 - **Si continuano a mostrare** i valori veri (Recupero, HRV, sonno, grafici).
 - **Non entrano** nelle norme personali (baseline HRV e frequenza a riposo del Recupero, Monitor, avviso dei segnali fuori norma, segnali di affaticamento, correlazioni) né nella calibrazione (voti di allenamento e risveglio, dolore muscolare).

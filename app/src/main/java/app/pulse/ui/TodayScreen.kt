@@ -316,7 +316,7 @@ private fun MorningCard(vm: MainViewModel) {
             Text("Giorni di malessere", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "Non ti chiedo come ti senti e questi giorni non entrano nella tua norma. Riprendo ${app.pulse.data.SickDays.AFTER_HEALED} giorni " +
-                    "dopo che hai chiuso il malanno. Se sei già guarito, chiudilo nella sezione Salute.",
+                    "dopo che hai chiuso il malanno. Se sei già guarito, chiudilo in Salute scegliendo il giorno in cui sei guarito.",
                 color = C.dim, fontSize = 12.sp,
             )
         }

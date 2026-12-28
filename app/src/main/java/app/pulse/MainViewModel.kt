@@ -505,6 +505,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (issue.title.isBlank() || issue.plannedDays !in 1..365) { error = "Servono un nome e una durata da 1 a 365 giorni."; return false }
         val begin = runCatching { LocalDate.parse(issue.startDate) }.getOrNull()
         if (begin == null || !app.pulse.data.HealthRules.startAllowed(begin, LocalDate.now())) { error = "Un malanno non può iniziare nel futuro: scegli oggi o un giorno passato."; return false }
+        val healed = issue.closedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (healed != null && begin.isAfter(healed)) { error = "L'inizio non può essere dopo il giorno della guarigione."; return false }
         val fixed = issue.copy(
             side = app.pulse.data.HealthRules.normalizedSide(issue.type, issue.side),
             severity = app.pulse.data.HealthRules.clampScale(issue.severity), updatedAt = System.currentTimeMillis(),
@@ -515,9 +517,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteIssue(id: Long) { viewModelScope.launch { healthRepo.delete(id) } }
 
-    fun closeIssue(id: Long): Boolean {
+    fun closeIssue(id: Long, healedOn: LocalDate = LocalDate.now()): Boolean {
         val i = healthIssues.firstOrNull { it.id == id } ?: return false
-        viewModelScope.launch { healthRepo.save(app.pulse.data.HealthRules.close(i, LocalDate.now(), System.currentTimeMillis())) }
+        val today = LocalDate.now()
+        if (!app.pulse.data.HealthRules.healedAllowed(i, healedOn, today)) { error = "La guarigione deve essere tra l'inizio del malanno e oggi."; return false }
+        viewModelScope.launch { healthRepo.save(app.pulse.data.HealthRules.close(i, today, System.currentTimeMillis(), healedOn)) }
         return true
     }
 
@@ -2621,7 +2625,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             appendLine("""Recupero: registra una sessione con [[RECUPERO_AGGIUNGI {"tipo":"Stretching","minuti":15,"data":"2026-12-12","ora":"20:30","zone":"quadricipiti, polpacci","note":""}]] (data e ora facoltative; zone facoltative, vuote = tutto il corpo). RECUPERO_MODIFICA {"id":123,"minuti":20} (solo i campi da cambiare), RECUPERO_ELIMINA {"id":123}. Sessione guidata con timer: [[RECUPERO_GUIDATO {"tipo":"Foam roller","passi":"Polpaccio sinistro 60; Polpaccio destro 60; Quadricipiti 2 min"}]] (passi separati da ';', durata in secondi o "2 min", da 10 s a 30 min, al massimo 20; in alternativa "minuti" per un solo passo). Usa solo i preferiti e le zone che non sono bloccate; non promettere effetti sul recupero muscolare. Preferiti: [[RECUPERI_PREFERITI {"tipi":"Stretching, Yoga / Mobilità"}]] (sostituisce l'elenco). Stretching, yoga e pilates letti da Health Connect finiscono qui e non tra gli allenamenti.""")
-            appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI (solo se l'utente dice che è guarito), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Stima su richiesta: [[MALANNO_STIMA {"malanno":"Ginocchio dx","giorni":10}]] (salva solo la tua stima accanto alla durata dell'utente), poi l'utente sceglie con MALANNO_DURATA {"malanno":"Ginocchio dx","scelta":"stima"} oppure "scarta". Privacy: se l'utente vuole che tu non veda i dati di salute usa [[PRIVACY_SALUTE {"condividi":"no"}]] (o "si"). Un malanno non si chiude mai senza la conferma dell'utente.""")
+            appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI {"malanno":"Influenza","data":"2026-12-20"} (solo se l'utente dice che è guarito; "data" è il giorno in cui è guarito, anche passato: omettila per oggi; su un malanno già concluso corregge la data), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Stima su richiesta: [[MALANNO_STIMA {"malanno":"Ginocchio dx","giorni":10}]] (salva solo la tua stima accanto alla durata dell'utente), poi l'utente sceglie con MALANNO_DURATA {"malanno":"Ginocchio dx","scelta":"stima"} oppure "scarta". Privacy: se l'utente vuole che tu non veda i dati di salute usa [[PRIVACY_SALUTE {"condividi":"no"}]] (o "si"). Un malanno non si chiude mai senza la conferma dell'utente.""")
             appendLine("""PAGINA CALENDARIO: dall'icona in alto a sinistra l'utente vede il mese con gli allenamenti (pallini per tipo, colore per sforzo, elenco del giorno, allenamenti pianificati) e quanti ne ha fatto per tipo in un periodo. Per aprirla tu: [[APRI_CALENDARIO {"mese":"2026-12"}]] oppure {"giorno":"2026-12-08"}.""")
             appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
             appendLine("REPORT MENSILE: crea un PDF da condividere con trend, record e confronti col mese prima: [[REPORT_MESE {\"mese\":\"scorso\"}]] oppure \"corrente\".")
@@ -3415,7 +3419,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "MALANNO_ELIMINA" -> issueByRef(text("malanno"))?.let { deleteIssue(it.id); true } ?: run { error = "Non trovo quel malanno."; false }
-            "MALANNO_CHIUDI" -> issueByRef(text("malanno"))?.let { closeIssue(it.id) } ?: run { error = "Non trovo quel malanno."; false }
+            "MALANNO_CHIUDI" -> {
+                val cur = issueByRef(text("malanno"))
+                val raw = text("data")
+                val day = if (raw == null) LocalDate.now() else runCatching { LocalDate.parse(raw) }.getOrNull()
+                if (cur == null) { error = "Non trovo quel malanno."; false }
+                else if (day == null) { error = "La data di guarigione va scritta come aaaa-mm-gg."; false }
+                else closeIssue(cur.id, day)
+            }
             "MALANNO_RIAPRI" -> issueByRef(text("malanno"))?.let { reopenIssue(it.id, i("giorni") ?: 7) } ?: run { error = "Non trovo quel malanno."; false }
             "MALANNO_ESTENDI" -> issueByRef(text("malanno"))?.let { extendIssue(it.id, i("giorni") ?: 3) } ?: run { error = "Non trovo quel malanno."; false }
             "RECUPERO_AGGIUNGI" -> {

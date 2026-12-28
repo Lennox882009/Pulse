@@ -160,13 +160,14 @@ private fun IssueRow(i: HealthIssue, today: LocalDate, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, first: LocalDate? = null, onDismiss: () -> Unit) {
+    val firstDay = first?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE
     val lastDay = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val st = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         selectableDates = object : androidx.compose.material3.SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= lastDay
-            override fun isSelectableYear(year: Int) = year <= LocalDate.now().year
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in firstDay..lastDay
+            override fun isSelectableYear(year: Int) = year <= LocalDate.now().year && (first == null || year >= first.year)
         },
     )
     DatePickerDialog(
@@ -176,6 +177,32 @@ internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismi
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
     ) { DatePicker(st) }
+}
+
+/** «Quando sei guarito?»: oggi, ieri o un altro giorno passato, mai prima dell'inizio. */
+@Composable
+private fun HealedDialog(start: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    var other by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    if (other) {
+        DateDialog(today, onPick, start, onDismiss)
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quando sei guarito?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onPick(today); onDismiss() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Oggi", color = C.text) }
+                if (!today.minusDays(1).isBefore(start)) {
+                    OutlinedButton(onClick = { onPick(today.minusDays(1)); onDismiss() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Ieri", color = C.text) }
+                }
+                OutlinedButton(onClick = { other = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Un altro giorno", color = C.text) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
 }
 
 /** Nuovo malanno o modifica di uno esistente. */
@@ -239,6 +266,7 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
     var pain by remember { mutableStateOf(3) }
     var note by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var healing by remember { mutableStateOf(false) }
     DetailSheet(onDismiss) {
         SheetHeader(
             typeName(i.type), i.title, severityColor(i),
@@ -249,7 +277,7 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
             Column(Modifier.fillMaxWidth().padding(top = 14.dp).glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Il periodo previsto è finito. Come va?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Button(
-                    onClick = { vm.closeIssue(i.id) }, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
+                    onClick = { healing = true }, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
                 ) { Text("Sono guarito", fontWeight = FontWeight.Bold) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -282,6 +310,10 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
                 RowDivider()
                 DataRow("Inizio", dateText(i.startDate))
                 RowDivider()
+                if (closed) {
+                    DataRow("Guarito il", i.closedDate?.let(::dateText) ?: "?", "Tocca per correggere", onClick = { healing = true })
+                    RowDivider()
+                }
                 DataRow("Fine prevista", dateText(i.expectedEnd()), if (closed) null else if (due) "scaduta" else "tra ${HealthRules.daysLeft(i, today)} giorni", if (due) C.warn else C.dim)
                 RowDivider()
                 DataRow(if (i.durationSource == DurationSource.COACH) "Durata (stima del coach)" else "Durata scelta da te", "${i.plannedDays} giorni")
@@ -324,10 +356,14 @@ private fun IssueDetailSheet(vm: MainViewModel, i: HealthIssue, onEdit: () -> Un
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Modifica", color = C.text) }
             if (closed) OutlinedButton(onClick = { vm.reopenIssue(i.id, 7) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Ricaduta", color = C.text) }
-            else OutlinedButton(onClick = { vm.closeIssue(i.id) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Guarito", color = C.text) }
+            else OutlinedButton(onClick = { healing = true }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Guarito", color = C.text) }
         }
         TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Elimina il malanno", color = C.bad) }
         if (closed) SheetNote("\"Ricaduta\" lo riapre per 7 giorni da oggi: puoi cambiare la durata da Modifica.")
+    }
+    if (healing) {
+        val start = runCatching { LocalDate.parse(i.startDate) }.getOrDefault(today)
+        HealedDialog(start, { vm.closeIssue(i.id, it) }) { healing = false }
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },

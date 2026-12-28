@@ -80,6 +80,21 @@ class HealthRulesActionsTest {
         assertEquals("2026-12-14", c.closedDate)
     }
 
+    @Test fun healingCanBeInThePast() {
+        val c = HealthRules.close(issue(), today, 5L, today.minusDays(2))
+        assertEquals("2026-12-12", c.closedDate)
+        // Correggere la data su un malanno già concluso la sostituisce.
+        assertEquals("2026-12-13", HealthRules.close(c, today, 6L, today.minusDays(1)).closedDate)
+    }
+
+    @Test fun healingStaysBetweenStartAndToday() {
+        val start = java.time.LocalDate.parse(issue().startDate)
+        assertEquals(true, HealthRules.healedAllowed(issue(), start, today))
+        assertEquals(true, HealthRules.healedAllowed(issue(), today, today))
+        assertEquals(false, HealthRules.healedAllowed(issue(), start.minusDays(1), today))
+        assertEquals(false, HealthRules.healedAllowed(issue(), today.plusDays(1), today))
+    }
+
     @Test fun reopenCountsFromToday() {
         val c = HealthRules.close(issue(), today, 5L)
         val r = HealthRules.reopen(c, 5, today, 6L)

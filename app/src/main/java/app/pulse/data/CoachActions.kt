@@ -450,9 +450,9 @@ object CoachActions {
         ),
         ActionSpec(
             "MALANNO_CHIUDI", "Malanno guarito", "Conferma guarigione",
-            listOf(ActionField("malanno", "Malanno (nome)", numeric = false)),
+            listOf(ActionField("malanno", "Malanno (nome)", numeric = false), ActionField("data", "Guarito il (aaaa-mm-gg, vuoto = oggi)", numeric = false)),
             onlyPresent = false,
-            summary = { f -> "Segna come concluso: ${f["malanno"] ?: "?"}" },
+            summary = { f -> "Segna come concluso: ${f["malanno"] ?: "?"}" + (f["data"]?.takeIf { it.isNotBlank() }?.let { " · guarito il $it" }.orEmpty()) },
             doneText = "Malanno concluso ✓",
         ),
         ActionSpec(
