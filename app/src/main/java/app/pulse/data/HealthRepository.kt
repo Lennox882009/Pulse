@@ -298,7 +298,8 @@ class HealthRepository(private val context: Context) {
         val hrvPairs = hrvRecs.map { it.time to it.heartRateVariabilityMillis }
         val hrvByDay = HrvNights.byDay(hrvPairs, summaries)
         val hrv: Double? = hrvByDay[today]
-        val hrvBaseline = HrvBaseline.before(today, hrvByDay)
+        val sick = sickDays()
+        val hrvBaseline = HrvBaseline.before(today, hrvByDay.filterKeys { it !in sick })
         val hrvBase: Double? = hrvBaseline.base
         val hrvLogStdDev: Double? = hrvBaseline.sigma
 
@@ -307,7 +308,7 @@ class HealthRepository(private val context: Context) {
         val rhrByDay = rhrRecs
             .groupBy { it.time.atZone(zone).toLocalDate() }
             .mapValues { e -> Scores.median(e.value.map { it.beatsPerMinute.toDouble() }) ?: 0.0 }
-        val rhrPast = rhrByDay.filterKeys { it != today }.values.toList()
+        val rhrPast = rhrByDay.filterKeys { it != today && it !in sick }.values.toList()
         val rhrBase: Double? = if (rhrPast.size >= 3) Scores.median(rhrPast) else null
         val calibrationDays = (hrvByDay.keys + rhrByDay.keys + summaries.keys)
             .filter { it.isBefore(today) }
@@ -397,6 +398,8 @@ class HealthRepository(private val context: Context) {
      * Calcola i dati di ogni giorno in [firstDay, lastDay] (tutti prima di oggi) leggendo
      * Health Connect una volta per blocco. Le baseline di ogni giorno usano solo i 28 giorni precedenti.
      */
+    private suspend fun sickDays(): SickDays = SickDays(runCatching { HealthIssueRepository(context).all() }.getOrDefault(emptyList()))
+
     suspend fun loadBlock(prefs: Prefs, firstDay: LocalDate, lastDay: LocalDate): List<Pair<LocalDate, DayMetrics>> {
         val zone = ZoneId.systemDefault()
         val readStart = firstDay.minusDays(Baselines.WINDOW_DAYS).atStartOfDay(zone).toInstant()
@@ -414,13 +417,14 @@ class HealthRepository(private val context: Context) {
         val sessionsByDay = readAll<ExerciseSessionRecord>(firstDay.atStartOfDay(zone).toInstant(), readEnd)
             .groupBy { it.startTime.atZone(zone).toLocalDate() }
 
+        val sick = sickDays()
         val out = mutableListOf<Pair<LocalDate, DayMetrics>>()
         var day = firstDay
         while (!day.isAfter(lastDay)) {
             val dayStart = day.atStartOfDay(zone).toInstant()
             val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
             val sleep = summaries[day]
-            val base = Baselines.forDate(day, hrvByDay, rhrByDay, summaries.keys)
+            val base = Baselines.forDate(day, hrvByDay, rhrByDay, summaries.keys, sick)
 
             val hrv: Double? = hrvByDay[day]
 

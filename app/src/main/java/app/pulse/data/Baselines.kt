@@ -22,12 +22,14 @@ data class Baselines(
             hrvByDay: Map<LocalDate, Double>,
             rhrByDay: Map<LocalDate, Double>,
             sleepDays: Set<LocalDate>,
+            /** I giorni di malessere non entrano nella norma (il conto dei giorni di calibrazione resta quello vero). */
+            sick: SickDays = SickDays(),
         ): Baselines {
             val first = date.minusDays(WINDOW_DAYS)
             fun inWindow(d: LocalDate) = !d.isBefore(first) && d.isBefore(date)
 
-            val hrv = HrvBaseline.before(date, hrvByDay)
-            val rhrPast = rhrByDay.filterKeys(::inWindow).values.toList()
+            val hrv = HrvBaseline.before(date, hrvByDay.filterKeys { it !in sick })
+            val rhrPast = rhrByDay.filterKeys { inWindow(it) && it !in sick }.values.toList()
             val rhrBase = if (rhrPast.size >= 3) Scores.median(rhrPast) else null
             val calibration = (hrvByDay.keys + rhrByDay.keys + sleepDays).filter(::inWindow).toSet().size
             return Baselines(hrv.base, hrv.sigma, rhrBase, calibration, hrv.nights, hrv.status)

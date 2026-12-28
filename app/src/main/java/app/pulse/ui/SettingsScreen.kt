@@ -516,6 +516,7 @@ private fun ColumnScope.LearnedSection(vm: MainViewModel) {
         else "La calibrazione è spenta: sforzo e Recupero sono mostrati grezzi (scala standard). Qui sotto vedi cosa correggerebbe.",
         color = C.dim, fontSize = 12.sp,
     )
+    Text("I voti dati nei giorni di malessere restano salvati ma non contano.", color = C.dim, fontSize = 12.sp)
     val all = v2.strain.values.toList() + v2.recovery
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

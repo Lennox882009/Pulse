@@ -66,7 +66,7 @@ fun MonitorCard(vm: MainViewModel, m: DayMetrics, onOpenDetail: (TrendMetric) ->
         tiles.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { tile ->
-                    val s = HealthMonitor.state(tile, valueOf(tile, m), date, vm.history)
+                    val s = HealthMonitor.state(tile, valueOf(tile, m), date, vm.history, vm.sickDays)
                     MonitorTileView(s, Modifier.weight(1f)) { onOpenDetail(TrendTarget(tile)) }
                 }
                 if (row.size == 1) Box(Modifier.weight(1f))

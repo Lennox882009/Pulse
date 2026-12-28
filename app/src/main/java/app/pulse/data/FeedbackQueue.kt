@@ -145,6 +145,19 @@ object FeedbackQueue {
         }
     }
 
+    /**
+     * Domanda aperta da non fare perché riguarda giorni di malessere. Il dolore muscolare non si chiede nemmeno per
+     * allenamenti precedenti finché dura il malessere.
+     */
+    fun skippedWhenSick(item: FeedbackItemEntity, sick: SickDays, today: LocalDate, zone: ZoneId): Boolean = when (item.kind) {
+        FeedbackKind.MORNING, FeedbackKind.SLEEP -> runCatching { LocalDate.parse(item.sourceId) }.getOrNull()?.let { it in sick } == true
+        // Per l'allenamento «dueAt» è il momento in cui è finito.
+        FeedbackKind.WORKOUT -> sick.contains(item.dueAt, zone)
+        FeedbackKind.DOMS -> today in sick ||
+            Regex("\"endMs\":(\\d+)").find(item.contextJson)?.let { sick.contains(it.groupValues[1].toLong(), zone) } == true
+        else -> false
+    }
+
     fun workoutKey(workoutId: String) = "workout:$workoutId"
 
     /** La domanda del mattino: una al giorno, scade a fine giornata, non c'è se il voto è già stato dato. */

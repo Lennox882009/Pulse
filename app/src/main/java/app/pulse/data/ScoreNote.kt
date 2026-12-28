@@ -66,10 +66,11 @@ data class ScoreNote(
         /**
          * Tabella da copiare e mandare: una riga per notte, campi vuoti se il dato manca.
          * [votes] è la risposta 1-5 a «Com'è stato il sonno?», per data di risveglio.
+         * L'ultima colonna segna le notti dei giorni di malessere, da non usare per tarare il punteggio.
          */
-        fun table(list: List<ScoreNote>, votes: Map<LocalDate, Int> = emptyMap()): String =
-            (listOf("data;google;pulse;dormito;a_letto;profondo;rem;sveglio;brevi_n;brevi_sec;addormentarsi;voto_sonno") + list.map {
-                listOf(it.date, it.google, it.pulse, it.asleepMin, it.inBedMin, it.deepMin, it.remMin, it.awakeMin, it.brief, it.briefSec, it.fallMin, votes[it.date])
+        fun table(list: List<ScoreNote>, votes: Map<LocalDate, Int> = emptyMap(), sick: SickDays = SickDays()): String =
+            (listOf("data;google;pulse;dormito;a_letto;profondo;rem;sveglio;brevi_n;brevi_sec;addormentarsi;voto_sonno;malessere") + list.map {
+                listOf(it.date, it.google, it.pulse, it.asleepMin, it.inBedMin, it.deepMin, it.remMin, it.awakeMin, it.brief, it.briefSec, it.fallMin, votes[it.date], if (it.date in sick) "si" else null)
                     .joinToString(";") { v -> v?.toString().orEmpty() }
             }).joinToString("\n")
     }

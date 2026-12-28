@@ -37,8 +37,8 @@ object IllnessAlert {
     /** Un avviso nei giorni prima dell'inizio conta come «avvisata». */
     const val LOOKBACK_DAYS = 5L
 
-    fun evaluate(series: Map<BaselineSignal, Map<LocalDate, Double>>, today: LocalDate, zLimit: Double = Z_DEFAULT): IllnessAlertResult {
-        val r = BaselineAnomaly.detect(series, today, zLimit)
+    fun evaluate(series: Map<BaselineSignal, Map<LocalDate, Double>>, today: LocalDate, zLimit: Double = Z_DEFAULT, sick: SickDays = SickDays()): IllnessAlertResult {
+        val r = BaselineAnomaly.detect(series, today, zLimit, sick)
         val flaggedDays = r.flagged.values.flatten().toSet()
         var nights = 0
         var since: LocalDate? = null
