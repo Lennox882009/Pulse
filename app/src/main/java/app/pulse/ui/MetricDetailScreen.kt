@@ -122,7 +122,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
                 DataRow("Giorni con dati", "${series.count { p -> p.value != null }} su ${series.size}")
             }
         }
-        if (m != null) Box(Modifier) { Explanation(metric, m, vm.recoveryNote()) }
+        if (m != null) Box(Modifier) { Explanation(metric, m, vm.recoveryNote(), vm.sickDays.phase(today)) }
         if (explore) {
             val full = remember(vm.history, calibration, vm.showRawHistory, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
             HistoryExplorer(metric.label, metric.color, full, metric.fmt, bars = metric.bars, sum = false, onDismiss = { explore = false })
@@ -134,7 +134,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
 private val shortDay: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
 
 @Composable
-private fun Explanation(metric: TrendMetric, m: DayMetrics, healthNote: String? = null) {
+private fun Explanation(metric: TrendMetric, m: DayMetrics, healthNote: String? = null, phase: app.pulse.data.SickPhase? = null) {
     PCard {
         Text("Oggi", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
@@ -148,9 +148,9 @@ private fun Explanation(metric: TrendMetric, m: DayMetrics, healthNote: String? 
                 Note("Il recupero confronta HRV, battito a riposo e sonno di stanotte con la tua norma degli ultimi 28 giorni. È una stima, non una misura medica.")
             }
             TrendMetric.STRAIN -> {
-                val goal = Scores.strainGoal(m.recovery)
+                val goal = Scores.strainGoal(m.recovery, phase)
                 Line("Sforzo di oggi", "%.1f su 21".format(m.strain))
-                Line("Obiettivo", "giornata ${goal.label} (${goal.low.toInt()}–${goal.high.toInt()})")
+                Line("Obiettivo", goal?.let { "giornata ${it.label} (${it.low.toInt()}–${it.high.toInt()})" } ?: "oggi riposa (malessere)")
                 if (m.workouts.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     m.workouts.take(3).forEach {

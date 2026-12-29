@@ -313,6 +313,8 @@ object Notifier {
     suspend fun checkRecovery(context: Context, workouts: List<WorkoutItem>, recovery: Int?) {
         val prefs = Prefs(context)
         if ((!prefs.notifyRecoveryAfter && !prefs.notifyRecoveryEvening) || !canNotify(context) || quiet(prefs)) return
+        // Con la febbre in corso niente proposte di stretching o sessioni di recupero.
+        if (sickDays(context).phase(LocalDate.now()) == app.pulse.data.SickPhase.ILL) return
         val favourites = app.pulse.data.RecoveryRules.cleanFavourites(prefs.recoveryFavourites, app.pulse.data.RecoveryRules.allTypes(prefs.recoveryCustomTypes))
         if (favourites.isEmpty()) return
         val repo = app.pulse.data.HealthIssueRepository(context)
@@ -378,11 +380,11 @@ object Notifier {
      * Con il Coach "Duro" o "Spietato": se oggi non c'è ancora un allenamento, una spinta nel tardo pomeriggio
      * (due se è Spietato). Mai con Recupero basso: lì il Coach non ti spinge.
      */
-    fun checkNudge(context: Context, workouts: List<WorkoutItem>, recovery: Int?) {
+    suspend fun checkNudge(context: Context, workouts: List<WorkoutItem>, recovery: Int?) {
         val prefs = Prefs(context)
         val level = prefs.coachIntensity
         if (!prefs.notifyNudge || level < CoachStyle.NUDGE_FROM || !canNotify(context) || quiet(prefs)) return
-        if (app.pulse.data.PulseThresholds.isLow(recovery)) return
+        if (app.pulse.data.PulseThresholds.isLow(recovery) || LocalDate.now() in sickDays(context)) return
         val zone = java.time.ZoneId.systemDefault()
         val today = LocalDate.now()
         if (workouts.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == today }) return
@@ -476,7 +478,9 @@ object Notifier {
     /** Consiglio per oggi: una volta al giorno dopo l'ora del mattino, se oggi non ti sei ancora allenato. */
     suspend fun checkAdvice(context: Context, workouts: List<WorkoutItem>, recovery: Int?, sleepMin: Int?) {
         val prefs = Prefs(context)
-        if (!prefs.notifyAdvice || recovery == null || !canNotify(context) || quiet(prefs)) return
+        if (!prefs.notifyAdvice || !canNotify(context) || quiet(prefs)) return
+        val phase = sickDays(context).phase(LocalDate.now())
+        if (recovery == null && phase == null) return
         val minute = nowMinute()
         if (minute < prefs.morningMinute || minute >= MORNING_LATEST_HOUR * 60) return
         val today = LocalDate.now().toString()
@@ -492,7 +496,7 @@ object Notifier {
         val report = muscleReport(context, prefs, hevy, all, blocked)
         val trained = all.any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == LocalDate.now() }
         val favourites = app.pulse.data.RecoveryRules.cleanFavourites(prefs.recoveryFavourites, app.pulse.data.RecoveryRules.allTypes(prefs.recoveryCustomTypes))
-        val advice = app.pulse.data.TodayAdvice.compute(recovery, sleepMin, report, trained, favourites, LocalDate.now().dayOfYear)
+        val advice = app.pulse.data.TodayAdvice.compute(recovery, sleepMin, report, trained, favourites, LocalDate.now().dayOfYear, phase)
         sp.edit().putString("advice", today).apply()
         if (advice == null) return
         val nm = context.getSystemService(NotificationManager::class.java)

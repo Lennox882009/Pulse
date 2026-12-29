@@ -4,6 +4,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** Nei giorni di malessere: ancora malato, oppure guarito da poco (il margine di [SickDays.AFTER_HEALED] giorni). */
+enum class SickPhase { ILL, RECOVERING }
+
 /**
  * Giorni di malessere: dall'inizio di un malanno di tipo «malessere» fino a [AFTER_HEALED] giorni dopo la chiusura
  * (finché resta aperto, tutti i giorni dall'inizio). In quei giorni voti e parametri sono alterati: i valori si mostrano
@@ -20,6 +23,13 @@ class SickDays(issues: List<HealthIssue> = emptyList()) {
     val signature: String = ranges.joinToString(",") { "${it.first}..${it.second ?: ""}" }
 
     operator fun contains(day: LocalDate): Boolean = ranges.any { (from, to) -> !day.isBefore(from) && (to == null || !day.isAfter(to)) }
+
+    /** Per le frasi di consiglio: dal giorno di guarigione in poi è [SickPhase.RECOVERING]. */
+    fun phase(day: LocalDate): SickPhase? = when {
+        day !in this -> null
+        ranges.any { (from, to) -> !day.isBefore(from) && (to == null || day.isBefore(to.minusDays(AFTER_HEALED))) } -> SickPhase.ILL
+        else -> SickPhase.RECOVERING
+    }
 
     fun contains(timeMs: Long, zone: ZoneId): Boolean = contains(Instant.ofEpochMilli(timeMs).atZone(zone).toLocalDate())
 

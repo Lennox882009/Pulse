@@ -23,10 +23,20 @@ object TodayAdvice {
     /** Null se non c'è niente da dire: manca il recupero o hai già allenato oggi. */
     fun compute(
         recovery: Int?, sleepMin: Int?, report: BodyReport?, trainedToday: Boolean,
-        favourites: List<String> = emptyList(), dayOfYear: Int = 0,
-    ): Advice? = computeBase(recovery, sleepMin, report, trainedToday)?.let { a ->
+        favourites: List<String> = emptyList(), dayOfYear: Int = 0, phase: SickPhase? = null,
+    ): Advice? {
+        // Con un malessere il Recupero non decide niente, e senza Recupero il consiglio c'è lo stesso.
+        val base = when {
+            phase == null -> computeBase(recovery, sleepMin, report, trainedToday)
+            trainedToday -> null
+            phase == SickPhase.ILL -> return Advice(
+                "Oggi riposa",
+                "Hai un malessere registrato: niente allenamento, anche se il Recupero è alto. Se peggiora, senti un medico. Se sei già guarito, chiudilo in Salute.",
+            )
+            else -> Advice("Riprendi con calma", "Sei guarito da poco: se ti alleni tieni bassa l'intensità, anche se il Recupero è alto.")
+        } ?: return null
         val tip = recoveryTip(favourites, report, dayOfYear)
-        if (tip == null) a else a.copy(text = a.text + " " + tip.text, tip = tip)
+        return if (tip == null) base else base.copy(text = base.text + " " + tip.text, tip = tip)
     }
 
     private fun computeBase(recovery: Int?, sleepMin: Int?, report: BodyReport?, trainedToday: Boolean): Advice? {

@@ -34,6 +34,15 @@ class SickDaysTest {
         assertFalse(start.plusDays(6) in sick)
     }
 
+    @Test fun phaseIsIllUntilHealedThenRecovering() {
+        val sick = SickDays(listOf(issue(closed = start.plusDays(3))))
+        assertEquals(SickPhase.ILL, sick.phase(start.plusDays(2)))
+        assertEquals(SickPhase.RECOVERING, sick.phase(start.plusDays(3)))
+        assertEquals(SickPhase.RECOVERING, sick.phase(start.plusDays(5)))
+        assertNull(sick.phase(start.plusDays(6)))
+        assertEquals(SickPhase.ILL, SickDays(listOf(issue())).phase(start.plusDays(20)))
+    }
+
     @Test fun injuriesDoNotCount() {
         val sick = SickDays(listOf(issue(type = IssueType.INJURY), issue(type = IssueType.OTHER)))
         assertFalse(start in sick)

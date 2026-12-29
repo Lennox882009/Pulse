@@ -179,6 +179,13 @@ object Scores {
         }
     }
 
+    /** Con un malessere in corso non c'è un obiettivo (null); appena guariti è sempre leggero. */
+    fun strainGoal(recovery: Int?, phase: SickPhase?): StrainGoal? = when (phase) {
+        SickPhase.ILL -> null
+        SickPhase.RECOVERING -> StrainGoal(4f, 8f, "leggera")
+        null -> strainGoal(recovery)
+    }
+
     /** Stima di Tanaka per la frequenza cardiaca massima. */
     fun estimatedMaxHr(age: Int): Int =
         (208.0 - 0.7 * age.coerceIn(10, 100)).roundToInt()
