@@ -125,7 +125,8 @@ private fun BodyTileView(t: BodyTile, modifier: Modifier) {
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp),
             )
         }
-        if (t.bar) PositionBar(t.position, t.wordColor)
+        // Senza una norma con cui confrontarsi la barra vuota non dice niente.
+        if (t.bar && t.position != null) PositionBar(t.position, t.wordColor)
     }
 }
 
