@@ -83,7 +83,8 @@ fun FeedbackCard(vm: MainViewModel) {
         Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.padding(vertical = 6.dp)) {
+        // La colonna prende lo spazio che resta: con il testo grande «Rispondi» non si spezza.
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text("Feedback", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "$count ${if (count == 1) "domanda aperta" else "domande aperte"} · ${FeedbackQueue.minutesText(seconds(items, extras))}",

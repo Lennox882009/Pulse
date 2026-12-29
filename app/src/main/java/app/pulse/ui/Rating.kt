@@ -26,7 +26,9 @@ fun RatingButtons(selected: Int?, modifier: Modifier = Modifier, range: IntRange
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         range.forEach { n ->
             val on = selected == n
-            val bg by animateColorAsState(if (on) C.accent else C.cardHi, label = "rate")
+            // Nel tema chiaro cardHi è bianco come la scheda: serve un velo, o i tasti non si vedono.
+            val idle = if (C.isLight) C.text.copy(alpha = 0.06f) else C.cardHi
+            val bg by animateColorAsState(if (on) C.accent else idle, label = "rate")
             val fg by animateColorAsState(if (on) C.onAccent else C.text, label = "rateText")
             Box(
                 Modifier
