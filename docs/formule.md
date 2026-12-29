@@ -409,7 +409,7 @@ Usa lo stesso confronto con la tua norma di «Variazione rispetto alla baseline�
 
 ## Monitor della salute (passo 15)
 
-Sei riquadri nella schermata Oggi, in alto: respirazione, FC a riposo, HRV, SpO2, temperatura cutanea, sonno. Ognuno mostra il valore del giorno, una parola e una barra verticale con la fascia della tua norma e un punto per dove sei.
+Sei riquadri nella sezione Corpo della schermata Oggi: respirazione, FC a riposo, HRV, SpO2, temperatura cutanea, sonno. Ognuno mostra il valore del giorno, una parola e una barra verticale con la fascia della tua norma e un punto per dove sei.
 
 - **Norma.** Stessi 28 giorni precedenti (giorno in esame escluso), stesso z robusto `0,6745 × (x − mediana) / MAD` (con MAD = 0 lo scarto medio assoluto) e stessi intervalli plausibili per sensore dell'avviso di possibile malattia, così i due non si contraddicono. Servono almeno 7 giorni di quel segnale: prima, «In costruzione», senza barra.
 - **Parola [scelto].** |z| < 1,0 «Normale»; z ≥ 1,0 la parola dell'alto («Più elevata», «Più alta», «Più lungo»); z ≤ −1,0 quella del basso. La soglia 1,0 è scelta a mano, senza base verificabile. Se non c'è variabilità nello storico (z non calcolabile) non si dà nessun giudizio.

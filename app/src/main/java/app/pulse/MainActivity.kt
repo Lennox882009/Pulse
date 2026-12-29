@@ -435,7 +435,7 @@ fun PulseApp(
                             MetricDetailScreen(d, vm, onBack = { detailName = null })
                         }
                     } else {
-                        MainTabs(vm, pagerState, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }) { detailName = it.name }
+                        MainTabs(vm, pagerState, requestPermissions, requestWritePermissions, onOpenCoachSettings = { showSettings = true; settingsPage = "coach" }, onOpenSport = { tab = 2 }) { detailName = it.name }
                     }
                 }
             }
@@ -458,6 +458,7 @@ private fun MainTabs(
     requestPermissions: () -> Unit,
     requestWritePermissions: () -> Unit,
     onOpenCoachSettings: () -> Unit,
+    onOpenSport: () -> Unit,
     onOpenDetail: (TrendMetric) -> Unit,
 ) {
     // Le altre schermate si costruiscono a una a una poco dopo l'apertura: così, passando da Oggi a Coach, Cibo e le altre
@@ -477,7 +478,7 @@ private fun MainTabs(
     ) { t ->
         Box(Modifier.fillMaxSize()) {
             when (t) {
-                0 -> TodayScreen(vm, requestPermissions, onOpenDetail)
+                0 -> TodayScreen(vm, requestPermissions, onOpenDetail, onOpenSport)
                 1 -> app.pulse.ui.HealthScreen(vm, requestPermissions, onOpenDetail)
                 2 -> WorkoutsScreen(vm, requestPermissions, requestWritePermissions)
                 3 -> NutritionScreen(vm)

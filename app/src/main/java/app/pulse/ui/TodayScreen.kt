@@ -1,9 +1,7 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,35 +15,64 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.ChartMath
 import app.pulse.data.DayMetrics
+import app.pulse.data.HrTrace
 import app.pulse.data.Scores
+import app.pulse.data.SickPhase
+import app.pulse.data.SleepSummary
+import app.pulse.data.StrainGoal
+import app.pulse.data.TodayHeadline
+import app.pulse.data.WorkoutItem
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/**
+ * Oggi, per argomento: tre anelli, una frase, le domande da rispondere e poi una sezione per tema
+ * (Sonno, Allenamento, Corpo), ognuna col suo colore e il suo tipo di disegno.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}) {
+fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit = {}, onOpenSport: () -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val settingsRev = vm.settingsRev
     val scroll = rememberScrollState()
     HealthGate(vm, onRequest, dayNav = true, inbox = true) { m ->
         var sheet by remember { mutableStateOf<String?>(null) }
-        val waiting = if (m.recovery == null) vm.healthyNormWaiting(vm.selectedDate ?: java.time.LocalDate.now()) else null
+        val date = vm.selectedDate ?: LocalDate.now()
+        val isToday = vm.selectedDate == null
+        val waiting = if (m.recovery == null) vm.healthyNormWaiting(date) else null
+        val calibrating = waiting != null || m.recoveryCalibrationDays in 1..6
+        val phase = vm.sickDays.phase(date)
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = vm.loading,
             onRefresh = { vm.refresh(force = true) },
@@ -55,82 +82,39 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     .fillMaxWidth()
                     .verticalScroll(scroll)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                val phase = vm.sickDays.phase(vm.selectedDate ?: java.time.LocalDate.now())
-                Box(Modifier.enterStagger(0)) { Hero(m, waiting != null, phase) { onOpenDetail(TrendMetric.RECOVERY) } }
-                Row(Modifier.enterStagger(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val g = Scores.strainGoal(m.recovery, phase)
-                    ScoreCard(
-                        "Sforzo", C.strain, m.strain.toFloat(), "%.1f".format(m.strain), " / 21",
-                        (m.strain / 21.0).toFloat(), g?.let { "Obiettivo ${it.low.toInt()}–${it.high.toInt()}" } ?: "Oggi riposa",
-                        Modifier.weight(1f),
-                    ) { onOpenDetail(TrendMetric.STRAIN) }
-                    val sl = m.sleep
-                    val target = (vm.prefs.sleepTargetH * 60).toInt().coerceAtLeast(1)
-                    ScoreCard(
-                        "Sonno", C.sleep, sl?.asleepMin?.toFloat(), sl?.let { fmtMin(it.asleepMin) } ?: "--", "",
-                        (sl?.asleepMin ?: 0).toFloat() / target, sl?.let { "Punteggio ${it.score}" } ?: "Nessun dato",
-                        Modifier.weight(1f),
-                    ) { onOpenDetail(TrendMetric.SLEEP) }
+                Column(Modifier.enterStagger(0), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    ScoreRings(m, calibrating, phase, onOpenDetail)
+                    Headline(vm, m, calibrating, waiting?.text, phase, isToday)
                 }
-                Column(Modifier.enterStagger(2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MonitorCard(vm, m, onOpenDetail)
-                    if (vm.prefs.calendarEnabled) CalendarCard(vm)
-                    MorningCard(vm)
-                    if (vm.selectedDate == null) SleepDoubtCards(vm)
-                    FeedbackCard(vm)
-                    RecoveryTipCard(vm)
+                if (isToday) {
+                    Column(Modifier.enterStagger(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MorningCard(vm)
+                        SleepDoubtCards(vm)
+                        FeedbackCard(vm)
+                    }
                 }
-                if (vm.selectedDate == null) {
-                    Column(Modifier.enterStagger(3), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.enterStagger(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopicHeader("Sonno", C.sleep) { onOpenDetail(TrendMetric.SLEEP) }
+                    SleepBlock(m.sleep, (vm.prefs.sleepTargetH * 60).toInt()) { onOpenDetail(TrendMetric.SLEEP) }
+                }
+                Column(Modifier.enterStagger(3), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopicHeader("Allenamento", C.strain, onOpen = onOpenSport)
+                    WorkoutBlock(vm, m, date, isToday, Scores.strainGoal(m.recovery, phase))
+                }
+                Column(Modifier.enterStagger(4), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopicHeader("Corpo", C.body, hint = "rispetto alla tua norma")
+                    BodyTiles(vm, m, onOpenDetail, onOpenSteps = { sheet = "steps" }, onOpenKcal = { sheet = "kcal" })
+                }
+                if (vm.prefs.calendarEnabled) CalendarCard(vm)
+                if (isToday) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         InsightsCard(vm)
                         LoadCard(vm, compact = true)
                     }
                 }
-                Box(Modifier.enterStagger(4)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader("Dati di oggi", "tocca per i dettagli")
-                        DataList {
-                            val hrvDelta = delta(m.hrv, m.hrvBase)
-                            DataRow(
-                                "HRV", m.hrv?.let { "%.0f ms".format(it) } ?: "--",
-                                hrvDelta?.let { arrow(it) }, if ((hrvDelta ?: 0) >= 0) C.recovery else C.bad,
-                            ) { onOpenDetail(TrendMetric.HRV) }
-                            RowDivider()
-                            val rhrDelta = delta(m.rhr, m.rhrBase)
-                            DataRow(
-                                "Frequenza a riposo", m.rhr?.let { "%.0f bpm".format(it) } ?: "--",
-                                rhrDelta?.let { arrow(it) }, if ((rhrDelta ?: 0) <= 0) C.recovery else C.bad,
-                            ) { onOpenDetail(TrendMetric.RHR) }
-                            RowDivider()
-                            DataRow("Passi", "%,d".format(m.steps), "${(m.steps * 100 / 10_000).coerceAtMost(999)} %") { sheet = "steps" }
-                            RowDivider()
-                            DataRow("Calorie attive", "${m.activeKcal} kcal") { sheet = "kcal" }
-                        }
-                    }
-                }
-                val recInfo = app.pulse.data.EstimateInfo.recovery(
-                    m.recovery, m.recoveryCalibrationDays, vm.calibration.morningCount.toDouble(),
-                    m.hrv != null, m.rhr != null, m.sleep != null,
-                )
-                if (waiting != null) {
-                    Text("${waiting.text}. Il Recupero torna quando si può confrontare con il tuo stato normale.", color = C.dim, fontSize = 12.sp)
-                } else if (m.recoveryCalibrationDays in 1..6) {
-                    Text(recInfo.displayMessage, color = C.dim, fontSize = 12.sp)
-                } else if (m.recovery != null && recInfo.sufficiency == app.pulse.data.Sufficiency.STANDARD) {
-                    Text(recInfo.displayMessage, color = C.dim, fontSize = 12.sp)
-                } else if (m.recovery == null) {
-                    Text(
-                        "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo.",
-                        color = C.dim,
-                        fontSize = 12.sp,
-                    )
-                }
-                if (m.recovery != null && m.hrv == null) Text(app.pulse.data.HrvNights.MISSING_TEXT, color = C.dim, fontSize = 12.sp)
-                else if (waiting == null && m.hrv != null && m.hrvBase == null && m.hrvNights != null) Text(app.pulse.data.HrvBaseline.buildingText(m.hrvNights), color = C.dim, fontSize = 12.sp)
-                else if (m.hrv != null && m.hrvBaselineStatus == app.pulse.data.HrvBaselineStatus.PRELIMINARY) Text(app.pulse.data.HrvBaseline.PRELIMINARY_TEXT, color = C.dim, fontSize = 12.sp)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(4.dp))
             }
         }
         when (sheet) {
@@ -143,107 +127,267 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
 private fun delta(v: Double?, base: Double?): Int? =
     if (v != null && base != null && base > 0) ((v - base) / base * 100).roundToInt() else null
 
-private fun arrow(pct: Int): String = when {
-    pct > 0 -> "▲ $pct %"
-    pct < 0 -> "▼ ${-pct} %"
-    else -> "="
-}
-
+/** I tre punteggi del giorno alla pari, ognuno col colore del suo argomento. */
 @Composable
-private fun Hero(m: DayMetrics, afterSickness: Boolean, phase: app.pulse.data.SickPhase?, onClick: () -> Unit) {
-    val rec = m.recovery
-    val calibrating = afterSickness || m.recoveryCalibrationDays in 1..6
-    val color = rec?.let { C.recoveryColor(it) } ?: C.dim
-    val counted = if (!calibrating && rec != null) rememberSpringValue(rec.toFloat(), "today-hero") else null
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .pressScale(onClick)
-            .glass(RoundedCornerShape(24.dp))
-            .padding(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Ring(
-            progress = if (calibrating) 0f else (rec ?: 0) / 100f,
-            color = color,
-            diameter = 132.dp,
-            stroke = 12.dp,
-            animationId = "today-hero-ring",
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    counted?.let { "${it.toInt()}" } ?: "--",
-                    color = C.text, fontSize = 40.sp, fontWeight = FontWeight.Bold,
-                )
-                Text("Recupero", color = C.dim, fontSize = 12.sp)
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                when {
-                    calibrating -> "IN CALIBRAZIONE"
-                    rec == null -> "NESSUN DATO"
-                    else -> Scores.recoveryLabel(rec).uppercase()
-                },
-                color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
-            )
-            Text(
-                when {
-                    phase == app.pulse.data.SickPhase.ILL -> "Stai poco bene: riposa."
-                    phase == app.pulse.data.SickPhase.RECOVERING -> "Riprendi con calma."
-                    calibrating || rec == null -> "Servono ancora dati."
-                    app.pulse.data.PulseThresholds.band(rec) == app.pulse.data.RecoveryBand.GOOD -> "Puoi spingere oggi."
-                    app.pulse.data.PulseThresholds.band(rec) == app.pulse.data.RecoveryBand.FAIR -> "Vai con equilibrio."
-                    else -> "Oggi punta a recuperare."
-                },
-                color = C.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            val hrv = delta(m.hrv, m.hrvBase)
-            val why = listOfNotNull(
-                hrv?.let { if (it >= 0) "HRV sopra la tua media" else "HRV sotto la tua media" },
-                m.sleep?.let { "${fmtMin(it.asleepMin)} di sonno" },
-            ).joinToString(" e ")
-            if (why.isNotEmpty()) Text(why + ".", color = C.dim, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-        }
+private fun ScoreRings(m: DayMetrics, calibrating: Boolean, phase: SickPhase?, onOpenDetail: (TrendMetric) -> Unit) {
+    val rec = m.recovery.takeUnless { calibrating }
+    val goal = Scores.strainGoal(m.recovery, phase)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ScoreRing(
+            "Recupero", rec?.let { C.recoveryColor(it) } ?: C.dim, rec?.toFloat(), 100f,
+            { "${it.roundToInt()}" }, Modifier.weight(1f),
+        ) { onOpenDetail(TrendMetric.RECOVERY) }
+        ScoreRing(
+            "Sforzo", C.strain, m.strain.toFloat(), 21f,
+            { "%.1f".format(it) }, Modifier.weight(1f),
+            goalArc = goal?.let { (it.low / 21f)..(it.high / 21f) },
+        ) { onOpenDetail(TrendMetric.STRAIN) }
+        ScoreRing(
+            "Sonno", C.sleep, m.sleep?.score?.toFloat(), 100f,
+            { "${it.roundToInt()}" }, Modifier.weight(1f),
+        ) { onOpenDetail(TrendMetric.SLEEP) }
     }
 }
 
 @Composable
-private fun ScoreCard(
+private fun ScoreRing(
     label: String,
     color: Color,
     number: Float?,
-    value: String,
-    unit: String,
-    fraction: Float,
-    caption: String,
+    max: Float,
+    format: (Float) -> String,
     modifier: Modifier,
+    goalArc: ClosedFloatingPointRange<Float>? = null,
     onClick: () -> Unit,
 ) {
-    val counted = number?.let { rememberSpringValue(it, "today-score-$label") }
-    val shown = if (counted == null) value else when (label) {
-        "Sforzo" -> "%.1f".format(counted)
-        else -> fmtMin(counted.toInt())
-    }
+    val counted = number?.let { rememberSpringValue(it, "today-ring-value-$label") }
+    val spoken = "$label ${number?.let(format) ?: "non disponibile"}"
     Column(
-        modifier
-            .pressScale(onClick)
-            .glass(RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier.pressScale(onClick).semantics(mergeDescendants = true) { contentDescription = spoken },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.size(8.dp))
-            Text(label, color = C.dim, fontSize = 13.sp)
+        Ring(
+            progress = (number ?: 0f) / max,
+            color = color,
+            diameter = 100.dp,
+            stroke = 10.dp,
+            animationId = "today-ring-$label",
+            goalArc = goalArc,
+        ) {
+            Text(counted?.let(format) ?: "--", color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Black)
         }
-        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 8.dp)) {
-            Text(shown, color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            if (unit.isNotEmpty()) Text(unit, color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
+        Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** La frase grande, il perché, e le avvertenze su quanto è affidabile il Recupero. */
+@Composable
+private fun Headline(vm: MainViewModel, m: DayMetrics, calibrating: Boolean, waiting: String?, phase: SickPhase?, isToday: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            TodayHeadline.compute(m.recovery, calibrating, isToday, m.strain, phase),
+            color = C.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold,
+        )
+        val hrv = delta(m.hrv, m.hrvBase)
+        val why = listOfNotNull(
+            hrv?.let { if (it >= 0) "HRV sopra la tua media" else "HRV sotto la tua media" },
+            m.sleep?.let { "${fmtMin(it.asleepMin)} di sonno" },
+        ).joinToString(" e ")
+        if (why.isNotEmpty()) Text("$why.", color = C.dim, fontSize = 13.sp, lineHeight = 18.sp)
+        val info = app.pulse.data.EstimateInfo.recovery(
+            m.recovery, m.recoveryCalibrationDays, vm.calibration.morningCount.toDouble(),
+            m.hrv != null, m.rhr != null, m.sleep != null,
+        )
+        val note = when {
+            waiting != null -> "$waiting. Il Recupero torna quando si può confrontare con il tuo stato normale."
+            m.recoveryCalibrationDays in 1..6 -> info.displayMessage
+            m.recovery != null && info.sufficiency == app.pulse.data.Sufficiency.STANDARD -> info.displayMessage
+            m.recovery == null -> "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo."
+            else -> null
         }
-        AnimatedBar(fraction, color, "today-bar-$label", Modifier.padding(top = 8.dp), height = 5.dp)
-        Text(caption, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        note?.let { Text(it, color = C.dim, fontSize = 12.sp) }
+        val hrvNote = when {
+            m.recovery != null && m.hrv == null -> app.pulse.data.HrvNights.MISSING_TEXT
+            waiting == null && m.hrv != null && m.hrvBase == null && m.hrvNights != null -> app.pulse.data.HrvBaseline.buildingText(m.hrvNights)
+            m.hrv != null && m.hrvBaselineStatus == app.pulse.data.HrvBaselineStatus.PRELIMINARY -> app.pulse.data.HrvBaseline.PRELIMINARY_TEXT
+            else -> null
+        }
+        hrvNote?.let { Text(it, color = C.dim, fontSize = 12.sp) }
+    }
+}
+
+private val clockFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun clock(i: Instant): String = clockFmt.format(i.atZone(ZoneId.systemDefault()))
+
+/** Sonno: durata grande, orari e la notte divisa in fasi. */
+@Composable
+private fun SleepBlock(sleep: SleepSummary?, targetMin: Int, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .pressScale(onClick)
+            .clip(RoundedCornerShape(24.dp))
+            .background(topicFill(C.sleep))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (sleep == null) Text("Nessun dato di sonno per questa notte.", color = C.dim, fontSize = 14.sp)
+        else SleepNight(sleep, targetMin)
+    }
+}
+
+@Composable
+private fun SleepNight(sleep: SleepSummary, targetMin: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(fmtMin(sleep.asleepMin), color = C.text, fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            Text("${clock(sleep.start)} – ${clock(sleep.end)}", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        if (sleep.hasStages) {
+            val phases = listOf(
+                Triple("Profondo", sleep.deepMin, C.deep),
+                Triple("REM", sleep.remMin, C.rem),
+                Triple("Leggero", sleep.lightMin, C.light),
+                Triple("Sveglio", sleep.awakeMin, C.awake),
+            ).filter { it.second > 0 }
+            if (phases.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    phases.forEach { (_, min, color) ->
+                        Box(Modifier.weight(min.toFloat()).height(22.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                    }
+                }
+                Text(legend(phases), color = C.dim, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        } else {
+            val target = targetMin.coerceAtLeast(1)
+            AnimatedBar(sleep.asleepMin.toFloat() / target, C.sleep, "today-sleep-bar", height = 10.dp)
+            Text("Obiettivo ${fmtMin(target)} · fasi non disponibili per questa notte", color = C.dim, fontSize = 12.sp)
+        }
+    }
+}
+
+/** Legenda della barra delle fasi: un quadratino del colore di ogni fase e la sua durata. */
+private fun legend(phases: List<Triple<String, Int, Color>>): AnnotatedString = buildAnnotatedString {
+    phases.forEachIndexed { i, (name, min, color) ->
+        if (i > 0) append("   ")
+        withStyle(SpanStyle(color = color)) { append("■ ") }
+        // Spazi non interrompibili: nome e durata restano sulla stessa riga.
+        append("$name ${fmtMin(min)}".replace(' ', '\u00A0'))
+    }
+}
+
+/** Allenamento: quelli del giorno con l'andamento del battito; se oggi non ce ne sono, cosa fare. */
+@Composable
+private fun WorkoutBlock(vm: MainViewModel, m: DayMetrics, date: LocalDate, isToday: Boolean, goal: StrainGoal?) {
+    val zone = ZoneId.systemDefault()
+    val workouts = vm.allWorkouts(m.workouts).filter { it.start.atZone(zone).toLocalDate() == date }.sortedBy { it.start }
+    var openId by remember { mutableStateOf<String?>(null) }
+    val goalText = goal?.let { "obiettivo ${it.low.toInt()}–${it.high.toInt()} (${it.label})" }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        workouts.forEach { w -> WorkoutTodayCard(vm, w) { openId = w.id } }
+        if (workouts.isEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.strain)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isToday) {
+                    val advice = vm.todayAdvice()
+                    Text("Cosa fare oggi", color = C.dim, fontSize = 12.sp)
+                    Text(advice?.title ?: "Nessun allenamento per ora", color = C.text, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+                    if (advice != null) {
+                        // Al mattino la proposta di recupero ha già la sua scheda qui sotto, col tasto Avvia.
+                        val tip = advice.tip
+                        val text = if (tip != null && LocalTime.now().hour < 12) advice.text.removeSuffix(" " + tip.text) else advice.text
+                        Text(text, color = C.text, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                    Text(
+                        goalText?.let { "Sforzo ${"%.1f".format(m.strain)} · $it" } ?: "Sforzo ${"%.1f".format(m.strain)} · oggi riposa",
+                        color = C.dim, fontSize = 12.sp,
+                    )
+                } else {
+                    Text("Nessun allenamento registrato in questo giorno.", color = C.dim, fontSize = 14.sp)
+                }
+            }
+        } else {
+            Text(
+                "Sforzo del giorno ${"%.1f".format(m.strain)}" + (goalText?.let { " · $it" } ?: ""),
+                color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        if (isToday) RecoveryTipCard(vm)
+    }
+    workouts.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailSheet(vm, w) { openId = null } }
+}
+
+@Composable
+private fun WorkoutTodayCard(vm: MainViewModel, w: WorkoutItem, onClick: () -> Unit) {
+    LaunchedEffect(w.id, w.end, vm.metrics) { vm.loadWorkoutHr(w) }
+    val samples = vm.workoutHr[w.id]
+    val points = remember(samples, w.start, w.end) { HrTrace.points(samples.orEmpty(), w.start, w.end) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .pressScale(onClick)
+            .clip(RoundedCornerShape(24.dp))
+            .background(topicFill(C.strain))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(w.title, color = C.text, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(
+                "${clock(w.start)} · ${Duration.between(w.start, w.end).toMinutes()} min",
+                color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
+            )
+        }
+        // Più di 3 minuti senza misure (o di un ventesimo, se l'allenamento è lungo) interrompono la linea.
+        val maxGap = (180_000f / Duration.between(w.start, w.end).toMillis().coerceAtLeast(1L)).coerceAtLeast(0.05f)
+        if (points.size >= 5) HrArea(points, maxGap, C.strain)
+        val sets = vm.hevyDetail(w.id)?.workingSets?.takeIf { it > 0 }
+        Text(
+            listOfNotNull(
+                "Sforzo ${"%.1f".format(w.strain)}",
+                w.avgHr?.let { "FC media $it" },
+                w.maxHr?.let { "massima $it" },
+                sets?.let { if (it == 1) "1 serie" else "$it serie" },
+            ).joinToString(" · "),
+            color = C.dim, fontSize = 12.sp,
+        )
+        app.pulse.data.MechanicalStrain.badge(w.strainSource, w.standardStrain, w.type == androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING)?.let {
+            Text(it, color = C.warn, fontSize = 12.sp)
+        }
+    }
+}
+
+/** Andamento del battito durante l'allenamento; dove mancano misure la linea si interrompe. */
+@Composable
+private fun HrArea(points: List<HrTrace.Point>, maxGap: Float, color: Color) {
+    val lo = points.minOf { it.bpm }
+    val hi = points.maxOf { it.bpm }
+    val spoken = "Battito durante l'allenamento, da ${lo.roundToInt()} a ${hi.roundToInt()} battiti al minuto"
+    Canvas(Modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = spoken }) {
+        val pad = 2.dp.toPx()
+        val span = (hi - lo).coerceAtLeast(10f)
+        fun at(p: HrTrace.Point) = Offset(p.x * size.width, pad + (1f - (p.bpm - lo) / span) * (size.height - 2 * pad))
+        // Un buco più largo di maxGap apre un tratto nuovo.
+        val runs = mutableListOf(mutableListOf(points.first()))
+        points.zipWithNext { a, b -> if (b.x - a.x > maxGap) runs.add(mutableListOf(b)) else runs.last().add(b) }
+        runs.filter { it.size > 1 }.forEach { run ->
+            val line = Path().apply {
+                moveTo(at(run.first()).x, at(run.first()).y)
+                run.drop(1).forEach { lineTo(at(it).x, at(it).y) }
+            }
+            val area = Path().apply {
+                addPath(line)
+                lineTo(at(run.last()).x, size.height)
+                lineTo(at(run.first()).x, size.height)
+                close()
+            }
+            drawPath(area, color.copy(alpha = 0.22f))
+            drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
     }
 }
 
