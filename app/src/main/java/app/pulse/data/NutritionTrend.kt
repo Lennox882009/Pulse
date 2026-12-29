@@ -17,9 +17,15 @@ enum class TdeeConfidence(val label: String) { HIGH("alta"), MEDIUM("media") }
 data class TdeeEstimate(
     val completeDays: Int, val weightTrend: WeightTrend, val observedKcal: Int?, val meanLoggedKcal: Int?,
     val confidence: TdeeConfidence? = null,
+    /** Nella finestra c'è stato un malessere: contano solo i giorni successivi. */
+    val afterSickness: Boolean = false,
 ) {
     val sufficient get() = observedKcal != null
-    fun message(setupKcal: Int?): String = when {
+    fun message(setupKcal: Int?): String = base(setupKcal) + if (afterSickness) {
+        (if (sufficient) "" else ".") + " Conto solo i giorni dopo il malessere."
+    } else ""
+
+    private fun base(setupKcal: Int?): String = when {
         completeDays < NutritionTrend.MIN_COMPLETE_DAYS ->
             "Dati diario non ancora sufficienti ($completeDays/${NutritionTrend.MIN_COMPLETE_DAYS} giorni completi) — obiettivo standard"
         !weightTrend.sufficient ->
@@ -97,19 +103,35 @@ object NutritionTrend {
         return byDay.filter { (d, v) -> isComplete(v, flags[d], bmr, zone) }.mapValues { (_, v) -> v.sumOf { it.kcal } }
     }
 
+    /**
+     * Primo giorno che conta: quello dopo l'ultimo giorno di malessere della finestra. Non basta togliere i giorni di
+     * malattia: il peso perso in quei giorni finirebbe attribuito a quanto mangi da sano.
+     */
+    fun firstDay(today: LocalDate, sick: SickDays): LocalDate {
+        val from = today.minusDays(WINDOW_DAYS - 1L)
+        var day = today
+        while (!day.isBefore(from)) {
+            if (day in sick) return day.plusDays(1)
+            day = day.minusDays(1)
+        }
+        return from
+    }
+
     /** TDEE osservato = introito medio dei giorni completi − 7700 × variazione di peso al giorno, arrotondato a 25 kcal. */
     fun estimate(
         food: List<FoodEntry>, weights: List<Pair<LocalDate, Double>>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(),
-        flags: Map<LocalDate, String> = emptyMap(), bmr: Int? = null,
+        flags: Map<LocalDate, String> = emptyMap(), bmr: Int? = null, sick: SickDays = SickDays(),
     ): TdeeEstimate {
-        val complete = completeDays(food, today, flags, bmr, zone)
-        val trend = weightTrend(weights, today)
-        if (complete.size < MIN_COMPLETE_DAYS) return TdeeEstimate(complete.size, trend, null, null)
+        val first = firstDay(today, sick)
+        val restarted = first.isAfter(today.minusDays(WINDOW_DAYS - 1L))
+        val complete = completeDays(food, today, flags, bmr, zone).filterKeys { !it.isBefore(first) }
+        val trend = weightTrend(weights.filter { !it.first.isBefore(first) }, today)
+        if (complete.size < MIN_COMPLETE_DAYS) return TdeeEstimate(complete.size, trend, null, null, afterSickness = restarted)
         val mean = complete.values.average()
-        val perWeek = trend.kgPerWeek ?: return TdeeEstimate(complete.size, trend, null, mean.roundToInt())
+        val perWeek = trend.kgPerWeek ?: return TdeeEstimate(complete.size, trend, null, mean.roundToInt(), afterSickness = restarted)
         val observed = ((mean - KCAL_PER_KG / 7.0 * perWeek) / 25).roundToInt() * 25
         val high = complete.size >= HIGH_COMPLETE_DAYS && trend.weighIns >= HIGH_WEIGH_INS
-        return TdeeEstimate(complete.size, trend, observed, mean.roundToInt(), if (high) TdeeConfidence.HIGH else TdeeConfidence.MEDIUM)
+        return TdeeEstimate(complete.size, trend, observed, mean.roundToInt(), if (high) TdeeConfidence.HIGH else TdeeConfidence.MEDIUM, restarted)
     }
 }
 

@@ -108,7 +108,7 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             } else if (metric.bars) {
                 BarChart(series, metric.color, "detail-${metric.name}-$days-$offset", fmt = metric.fmt)
             } else {
-                LineChart(series, metric.color, "detail-${metric.name}-$days-$offset", fmt = metric.fmt)
+                LineChart(series, metric.color, "detail-${metric.name}-$days-$offset", sick = vm.sickDays, fmt = metric.fmt)
             }
         }
         summary?.let {

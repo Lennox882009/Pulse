@@ -309,12 +309,13 @@ private fun GoalsPage(vm: MainViewModel, onOpen: (String?) -> Unit) {
             var adaptive by remember { mutableStateOf(p.adaptiveGoals) }
             NotifSwitchRow("Seguono l'allenamento", "Nei giorni in cui ti alleni calorie, carboidrati e proteine salgono (60 % delle calorie bruciate stimate dall'orologio, che con i pesi possono essere sottostimate; +15 g di proteine con i pesi)", adaptive) { adaptive = it; p.adaptiveGoals = it; saved() }
             CategoryDivider()
-            val t = remember(vm.food, vm.weights) { vm.tdeeEstimate() }
+            val t = remember(vm.food, vm.weights, vm.healthIssues) { vm.tdeeEstimate() }
+            val period = if (t.afterSickness) "dopo il malessere" else "in 28 giorni"
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Peso e diario", color = C.text, fontSize = 14.sp)
                 Text(
-                    (t.weightTrend.kgPerWeek?.let { "Tendenza del peso: ${"%+.2f".format(java.util.Locale.ITALY, it)} kg a settimana (${t.weightTrend.weighIns} pesate in 28 giorni" + (if (t.weightTrend.outliers > 0) ", ${t.weightTrend.outliers} pesate anomale escluse" else "") + "). "
-                    } ?: "Tendenza del peso: servono almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_INS} pesate in 28 giorni, su un arco di almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_SPAN_DAYS} giorni (ora ${t.weightTrend.weighIns}). ") + t.message(p.kcalGoal),
+                    (t.weightTrend.kgPerWeek?.let { "Tendenza del peso: ${"%+.2f".format(java.util.Locale.ITALY, it)} kg a settimana (${t.weightTrend.weighIns} pesate $period" + (if (t.weightTrend.outliers > 0) ", ${t.weightTrend.outliers} pesate anomale escluse" else "") + "). "
+                    } ?: "Tendenza del peso: servono almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_INS} pesate $period, su un arco di almeno ${app.pulse.data.NutritionTrend.MIN_WEIGH_SPAN_DAYS} giorni (ora ${t.weightTrend.weighIns}). ") + t.message(p.kcalGoal),
                     color = C.dim, fontSize = 12.sp,
                 )
                 Text("Un giorno di diario è completo se lo segni tu, oppure se ci sono almeno 0,65 volte il metabolismo a riposo in calorie e voci in due fasce orarie a quattro ore di distanza (o almeno tre alimenti). Se non scrivi, non conto zero calorie.", color = C.dim, fontSize = 11.sp)

@@ -30,6 +30,29 @@ class InsightsTest {
         assertNull(Insights.alerts(input((0..16).map { pt(it) })).firstOrNull { it.id == "strain-body" })
     }
 
+    private fun fever(from: Int, healed: Int) = SickDays(listOf(HealthIssue(
+        id = 1, type = IssueType.ILLNESS, title = "Febbre", severity = 3, startDate = today.minusDays(from.toLong()).toString(),
+        plannedDays = 3, closedDate = today.minusDays(healed.toLong()).toString(), createdAt = 0, updatedAt = 0,
+    )))
+
+    private fun fatigued(sick: SickDays, pts: List<DailyPoint>) =
+        Insights.alerts(input(pts).copy(sick = sick)).any { it.id == "strain-body" }
+
+    @Test fun fatigueWaitsForEnoughHealthyDays() {
+        val pts = (0..16).map { pt(it, rhr = if (it <= 2) 62.0 else 55.0, hrv = if (it <= 2) 45.0 else 60.0) }
+        // Malato dal giorno -16 al -9 (più 2): nella base restano solo 4 giorni sani.
+        assertTrue(!fatigued(fever(16, 9), pts))
+        // Guarito due giorni prima: i giorni sani nella base sono 5.
+        assertTrue(fatigued(fever(16, 10), pts))
+    }
+
+    @Test fun fatigueIgnoresTheValuesOfTheSickDays() {
+        // Valori alterati solo nei giorni di malessere, finiti ieri l'altro: oggi è normale, nessun avviso.
+        val pts = (0..16).map { pt(it, rhr = if (it in 1..2) 70.0 else 55.0, hrv = if (it in 1..2) 30.0 else 60.0) }
+        assertTrue(fatigued(SickDays(), pts))
+        assertTrue(!fatigued(fever(4, 3), pts))
+    }
+
     @Test fun healthyWeekGivesGoodNews() {
         val r = Insights.alerts(input((0..13).map { pt(it) }))
         assertEquals(Mood.GOOD, r.first { it.id == "all-good" }.mood)

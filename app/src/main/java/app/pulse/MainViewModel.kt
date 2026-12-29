@@ -1067,7 +1067,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun tdeeEstimate(): app.pulse.data.TdeeEstimate =
         app.pulse.data.NutritionTrend.estimate(
             food, weights.mapNotNull { runCatching { LocalDate.parse(it.date) to it.kg }.getOrNull() }, LocalDate.now(),
-            flags = diaryFlags, bmr = profileBmr(),
+            flags = diaryFlags, bmr = profileBmr(), sick = sickDays,
         )
 
     /** Segni «completo / incompleto» dell'utente sui giorni di diario. */

@@ -384,6 +384,29 @@ class NutritionTrendTest {
         org.junit.Assert.assertEquals(0, losing.observedKcal!! % 25)
     }
 
+    @org.junit.Test fun afterSicknessOnlyTheFollowingDaysCount() {
+        val food = (0 until 28).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) }
+        fun fever(healed: Long) = SickDays(listOf(HealthIssue(
+            id = 1, type = IssueType.ILLNESS, title = "Febbre", severity = 3, startDate = today.minusDays(healed + 3).toString(),
+            plannedDays = 3, closedDate = today.minusDays(healed).toString(), createdAt = 0, updatedAt = 0,
+        )))
+        // guarito 10 giorni fa, 2 di margine: contano solo gli ultimi 8
+        val recent = NutritionTrend.estimate(food, weights(20, 0.0), today, zone, sick = fever(10))
+        org.junit.Assert.assertEquals(8, recent.completeDays)
+        org.junit.Assert.assertNull(recent.observedKcal)
+        org.junit.Assert.assertEquals(
+            "Dati diario non ancora sufficienti (8/16 giorni completi) — obiettivo standard. Conto solo i giorni dopo il malessere.",
+            recent.message(2500),
+        )
+        // con 22 giorni di arco dopo il malessere la stima torna
+        val later = NutritionTrend.estimate(food, weights(28, 0.0), today, zone, sick = fever(24))
+        org.junit.Assert.assertEquals(22, later.completeDays)
+        org.junit.Assert.assertEquals(2100, later.observedKcal)
+        org.junit.Assert.assertTrue(later.message(2500).endsWith("conferma. Conto solo i giorni dopo il malessere."))
+        // malessere finito prima della finestra: non cambia niente
+        org.junit.Assert.assertFalse(NutritionTrend.estimate(food, weights(20, 0.0), today, zone, sick = fever(40)).afterSickness)
+    }
+
     @org.junit.Test fun confidenceNeedsManyCompleteDaysAndWeighIns() {
         val w = weights(20, 0.0)
         val food22 = (0 until 22).flatMap { day(today.minusDays(it.toLong()), it.toLong(), 700) }
