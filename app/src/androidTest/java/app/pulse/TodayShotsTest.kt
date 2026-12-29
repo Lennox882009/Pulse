@@ -3,13 +3,9 @@ package app.pulse
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,22 +41,18 @@ class TodayShotsTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
-    private fun scroll(px: Float) {
-        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))[0]
-            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, px) }
-        settle()
-    }
-
-    private fun show(scenario: ActivityScenario<MainActivity>, name: String, m: DayMetrics, pages: Int = 4) {
-        settle()
-        scenario.onActivity { ViewModelProvider(it)[MainViewModel::class.java].previewMetrics(m) }
-        settle()
-        scroll(-100000f)
-        var height = 0
-        scenario.onActivity { height = it.window.decorView.height }
-        for (i in 1..pages) {
-            shot("${name}_$i")
-            scroll(height * 0.6f)
+    /** Schermo finto molto alto: la pagina intera entra in una sola foto, senza scorrere. */
+    private fun show(name: String, m: DayMetrics, theme: String = "dark") {
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            settle()
+            s.onActivity {
+                val vm = ViewModelProvider(it)[MainViewModel::class.java]
+                vm.changeTheme(theme)
+                vm.previewMetrics(m)
+            }
+            settle()
+            settle()
+            shot(name)
         }
     }
 
@@ -81,22 +73,20 @@ class TodayShotsTest {
         val rest = base.copy(workouts = emptyList(), strain = 1.2)
         val empty = base.copy(sleep = null, recovery = null, standardRecovery = null, hrv = null, rhr = null, respiratoryRate = null, spo2 = null, skinTempDelta = null, workouts = emptyList(), strain = 0.0, steps = 0, activeKcal = 0)
 
-        ActivityScenario.launch(MainActivity::class.java).use { s ->
-            s.onActivity { ViewModelProvider(it)[MainViewModel::class.java].changeTheme("dark") }
-            show(s, "01_allenato", trained)
-            show(s, "02_riposo", rest, pages = 3)
-            show(s, "03_senza_dati", empty, pages = 3)
-            s.onActivity { ViewModelProvider(it)[MainViewModel::class.java].changeTheme("light") }
-            show(s, "04_chiaro", trained)
-            s.onActivity { ViewModelProvider(it)[MainViewModel::class.java].changeTheme("dark") }
-            try {
-                shell("wm density 480")
-                shell("settings put system font_scale 1.3")
-                show(s, "05_stretto_testo_grande", trained, pages = 6)
-            } finally {
-                shell("settings put system font_scale 1.0")
-                shell("wm density reset")
-            }
+        try {
+            shell("wm size 1080x6200")
+            show("01_allenato", trained)
+            show("02_riposo", rest)
+            show("03_senza_dati", empty)
+            show("04_chiaro", trained, "light")
+            shell("wm density 480")
+            shell("settings put system font_scale 1.3")
+            shell("wm size 1080x8000")
+            show("05_stretto_testo_grande", trained)
+        } finally {
+            shell("settings put system font_scale 1.0")
+            shell("wm density reset")
+            shell("wm size reset")
         }
     }
 }
