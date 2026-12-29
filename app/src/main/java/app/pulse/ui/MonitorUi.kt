@@ -3,6 +3,8 @@ package app.pulse.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.DayMetrics
 import app.pulse.data.HealthMonitor
-import app.pulse.data.MonitorState
 import app.pulse.data.MonitorTile
 import app.pulse.data.MonitorTone
 import java.time.LocalDate
@@ -55,20 +56,48 @@ private fun valueOf(tile: MonitorTile, m: DayMetrics): Double? = when (tile) {
     MonitorTile.SLEEP -> m.sleep?.asleepMin?.takeIf { it > 0 }?.toDouble()
 }
 
-/** Monitor della salute: ogni riquadro confronta il dato del giorno con la tua norma dei 28 giorni precedenti. */
+/** Un riquadro della sezione Corpo: nome, valore, una parola e, per i dati del Monitor, dove sei rispetto alla norma. */
+private class BodyTile(
+    val label: String,
+    val value: String?,
+    val unit: String,
+    val word: String,
+    val wordColor: Color,
+    val position: Float?,
+    val bar: Boolean,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Sezione Corpo di Oggi: i riquadri del Monitor (ogni dato del giorno contro la tua norma dei 28 giorni precedenti),
+ * più HRV e FC a riposo se non sono tra i riquadri scelti, passi e calorie attive.
+ */
 @Composable
-fun MonitorCard(vm: MainViewModel, m: DayMetrics, onOpenDetail: (TrendMetric) -> Unit) {
-    val tiles = vm.monitorTiles()
-    if (tiles.isEmpty()) return
+fun BodyTiles(
+    vm: MainViewModel,
+    m: DayMetrics,
+    onOpenDetail: (TrendMetric) -> Unit,
+    onOpenSteps: () -> Unit,
+    onOpenKcal: () -> Unit,
+) {
     val date = vm.selectedDate ?: LocalDate.now()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader("Monitor della salute", "rispetto alla tua norma")
+    val chosen = vm.monitorTiles()
+    // HRV e FC a riposo restano sempre in Oggi, anche se tolti dal Monitor.
+    val shown = chosen + listOf(MonitorTile.HRV, MonitorTile.RHR).filter { it !in chosen }
+    val tiles = shown.map { tile ->
+        val s = HealthMonitor.state(tile, valueOf(tile, m), date, vm.history, vm.sickDays)
+        val value = androidx.compose.runtime.key(tile) {
+            s.value?.let { s.tile.format(rememberSpringValue(it.toFloat(), "mon-${s.tile.name}").toDouble()) }
+        }
+        BodyTile(s.tile.label, value, s.tile.unit, s.word, toneColor(s.tone), s.position, bar = true) { onOpenDetail(TrendTarget(tile)) }
+    } + listOf(
+        BodyTile("Passi", "%,d".format(m.steps), "", "${(m.steps * 100 / 10_000).coerceAtMost(999)} % di 10.000", C.dim, null, bar = false, onOpenSteps),
+        BodyTile("Calorie attive", "${m.activeKcal}", "kcal", "bruciate col movimento", C.dim, null, bar = false, onOpenKcal),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { tile ->
-                    val s = HealthMonitor.state(tile, valueOf(tile, m), date, vm.history, vm.sickDays)
-                    MonitorTileView(s, Modifier.weight(1f)) { onOpenDetail(TrendTarget(tile)) }
-                }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { BodyTileView(it, Modifier.weight(1f).fillMaxHeight()) }
                 if (row.size == 1) Box(Modifier.weight(1f))
             }
         }
@@ -76,31 +105,27 @@ fun MonitorCard(vm: MainViewModel, m: DayMetrics, onOpenDetail: (TrendMetric) ->
 }
 
 @Composable
-private fun MonitorTileView(s: MonitorState, modifier: Modifier, onClick: () -> Unit) {
-    val color = toneColor(s.tone)
+private fun BodyTileView(t: BodyTile, modifier: Modifier) {
     Row(
         modifier
-            .pressScale(onClick)
-            .glass(RoundedCornerShape(20.dp))
+            .pressScale(t.onClick)
+            .clip(RoundedCornerShape(18.dp))
+            .background(topicFill(C.body))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(s.tile.label, color = C.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (s.value != null) {
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-                    val shown = rememberSpringValue(s.value.toFloat(), "mon-${s.tile.name}")
-                    Text(s.tile.format(shown.toDouble()), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    if (s.tile.unit.isNotEmpty()) Text(" " + s.tile.unit, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
-                }
+            Text(t.label, color = C.dim, fontSize = 13.sp)
+            if (t.value != null) {
+                Text(t.value, color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                if (t.unit.isNotEmpty()) Text(t.unit, color = C.dim, fontSize = 12.sp)
             }
             Text(
-                s.word, color = color, fontSize = if (s.value == null) 18.sp else 14.sp,
-                fontWeight = FontWeight.SemiBold, lineHeight = 18.sp,
-                modifier = Modifier.padding(top = if (s.value == null) 8.dp else 2.dp),
+                t.word, color = t.wordColor, fontSize = if (t.value == null) 16.sp else 12.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp),
             )
         }
-        PositionBar(s.position, color)
+        if (t.bar) PositionBar(t.position, t.wordColor)
     }
 }
 
@@ -136,7 +161,7 @@ fun MonitorSettings(vm: MainViewModel) {
     val hidden = HealthMonitor.DEFAULT_ORDER.filter { it !in shown }
     PCard {
         Text("Monitor della salute", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text("Riquadri in Oggi, nell'ordine scelto.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+        Text("Riquadri nella sezione Corpo di Oggi, nell'ordine scelto. HRV e FC a riposo restano comunque.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
         shown.forEachIndexed { i, t ->
             MonitorSettingsRow(
                 t, on = true,

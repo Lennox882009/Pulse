@@ -92,6 +92,12 @@ class HealthRepository(private val context: Context) {
         CardioStats.heartRecovery(samples, w.end)
     }.getOrNull()
 
+    /** Battiti registrati durante un allenamento, per disegnarne l'andamento; vuoto se non ce ne sono. */
+    suspend fun workoutHr(w: WorkoutItem): List<Pair<Instant, Int>> = runCatching {
+        readAll<HeartRateRecord>(w.start, w.end).flatMap { r -> r.samples.map { it.time to it.beatsPerMinute.toInt() } }
+            .filter { !it.first.isBefore(w.start) && !it.first.isAfter(w.end) }
+    }.getOrDefault(emptyList())
+
     /** Misure della notte (FC, HRV, respirazione, SpO2) con i permessi già chiesti; un segnale senza dato resta vuoto. */
     suspend fun nightSeries(sleep: SleepSummary): NightSeries {
         val s = sleep.start
