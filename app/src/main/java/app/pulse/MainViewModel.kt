@@ -1143,7 +1143,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val (report, _) = bodyData(live)
         val zone = java.time.ZoneId.systemDefault(); val today = LocalDate.now()
         val trained = allWorkouts(live).any { it.standardStrain >= 1.0 && it.start.atZone(zone).toLocalDate() == today }
-        return TodayAdvice.compute(m.recovery, m.sleep?.asleepMin, report, trained, recoveryFavourites(), today.dayOfYear)
+        return TodayAdvice.compute(m.recovery, m.sleep?.asleepMin, report, trained, recoveryFavourites(), today.dayOfYear, sickDays.phase(today))
     }
 
     fun restoreHiddenWorkouts() {
@@ -2614,6 +2614,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (LocalDate.now() in sickDays) appendLine("GIORNI DI MALESSERE: non chiedere come si sente né voti di sforzo o sonno; quelli dati adesso restano salvati ma non entrano nella calibrazione né nella norma personale (fino a ${SickDays.AFTER_HEALED} giorni dopo la chiusura del malanno).")
                 val openIssues = healthIssues.filter { it.status != app.pulse.data.IssueStatus.CLOSED }
                 val today = LocalDate.now()
+                when (sickDays.phase(today)) {
+                    app.pulse.data.SickPhase.ILL -> appendLine("MALESSERE IN CORSO: Recupero, sonno e gli altri numeri non dicono che l'utente sta bene, anche se sono alti. A qualsiasi livello di durezza non proporre allenamenti, obiettivi di sforzo né aumenti di carico: consiglia riposo e, se peggiora, un medico.")
+                    app.pulse.data.SickPhase.RECOVERING -> appendLine("GUARITO DA POCO da un malessere: a qualsiasi livello di durezza proponi solo sessioni leggere e una ripresa graduale, anche se il Recupero è alto.")
+                    null -> {}
+                }
+                app.pulse.data.HealthRules.recentIllness(healthIssues, today).takeIf { it.isNotEmpty() }?.let { old ->
+                    appendLine("MALESSERI CHIUSI negli ultimi 14 giorni (tienine conto quando proponi allenamenti e quando leggi i numeri di quei giorni): " + old.joinToString("; ") { it.title + " dal " + it.startDate + " al " + it.closedDate } + ".")
+                }
                 if (openIssues.isEmpty()) appendLine("MALANNI dell'utente (scheda Salute → Malanni): nessuno attivo.")
                 else {
                     appendLine("MALANNI dell'utente (scheda Salute → Malanni), attivi:")

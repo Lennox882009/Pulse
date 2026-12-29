@@ -302,6 +302,12 @@ object HealthRules {
     fun injuriesOn(issues: List<HealthIssue>, day: java.time.LocalDate): List<HealthIssue> =
         issues.filter { it.type == IssueType.INJURY && isActiveOn(it, day) }
 
+    /** I malesseri chiusi da non più di 14 giorni: il Coach li tiene presenti anche dopo la guarigione. */
+    fun recentIllness(issues: List<HealthIssue>, today: java.time.LocalDate): List<HealthIssue> {
+        val from = today.minusDays(14).toString()
+        return issues.filter { i -> i.type == IssueType.ILLNESS && i.status == IssueStatus.CLOSED && i.closedDate?.let { it >= from } == true }
+    }
+
     /** Testo per l'annotazione sul punteggio Recupero: i malanni aperti oggi che possono influenzarlo. */
     fun recoveryNote(issues: List<HealthIssue>, today: java.time.LocalDate): String? {
         val open = issues.filter { it.status != IssueStatus.CLOSED && isActiveOn(it, today) }

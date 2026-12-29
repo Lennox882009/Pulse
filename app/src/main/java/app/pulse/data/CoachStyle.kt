@@ -18,7 +18,7 @@ object CoachStyle {
         1 -> "Tono gentile e positivo. Se sei stanco propone alternative leggere, senza insistere."
         2 -> "Onesto e diretto. Segue i dati: spinge quando sei in forma, frena quando non lo sei."
         3 -> "Esigente, poche scuse. Con la fatica ti propone comunque una sessione ridotta invece del riposo."
-        else -> "Senza sconti. Ti spinge ad allenarti anche stanco e ti ricorda gli allenamenti saltati. Si ferma solo con dolore o infortunio."
+        else -> "Senza sconti. Ti spinge ad allenarti anche stanco e ti ricorda gli allenamenti saltati. Si ferma solo con dolore, infortunio o malessere."
     }
 
     /** Come il Coach deve parlare e quanto deve spingere, da aggiungere al prompt. */

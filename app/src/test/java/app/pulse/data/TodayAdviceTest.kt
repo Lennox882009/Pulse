@@ -15,6 +15,16 @@ class TodayAdviceTest {
         assertNull(TodayAdvice.compute(80, 420, null, true))
     }
 
+    @Test fun sicknessBeatsAHighRecovery() {
+        val ill = TodayAdvice.compute(90, 480, null, false, phase = SickPhase.ILL)!!
+        assertEquals("Oggi riposa", ill.title)
+        // anche senza Recupero calcolato
+        assertEquals("Oggi riposa", TodayAdvice.compute(null, null, null, false, phase = SickPhase.ILL)!!.title)
+        assertEquals("Riprendi con calma", TodayAdvice.compute(90, 480, null, false, phase = SickPhase.RECOVERING)!!.title)
+        assertNull(Scores.strainGoal(90, SickPhase.ILL))
+        assertEquals("leggera", Scores.strainGoal(90, SickPhase.RECOVERING)!!.label)
+    }
+
     @Test fun lowRecoveryAsksForRest() {
         val a = TodayAdvice.compute(20, 420, null, false)!!
         assertEquals("Oggi vai piano", a.title)

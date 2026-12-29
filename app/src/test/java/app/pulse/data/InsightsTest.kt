@@ -53,6 +53,11 @@ class InsightsTest {
         assertTrue(!fatigued(fever(4, 3), pts))
     }
 
+    @Test fun noPushWhileSick() {
+        val alerts = Insights.alerts(input((0..13).map { pt(it) }).copy(sick = fever(2, 0)))
+        assertNull(alerts.firstOrNull { it.id == "all-good" })
+    }
+
     @Test fun healthyWeekGivesGoodNews() {
         val r = Insights.alerts(input((0..13).map { pt(it) }))
         assertEquals(Mood.GOOD, r.first { it.id == "all-good" }.mood)

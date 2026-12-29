@@ -57,12 +57,13 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.enterStagger(0)) { Hero(m, waiting != null) { onOpenDetail(TrendMetric.RECOVERY) } }
+                val phase = vm.sickDays.phase(vm.selectedDate ?: java.time.LocalDate.now())
+                Box(Modifier.enterStagger(0)) { Hero(m, waiting != null, phase) { onOpenDetail(TrendMetric.RECOVERY) } }
                 Row(Modifier.enterStagger(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val g = Scores.strainGoal(m.recovery)
+                    val g = Scores.strainGoal(m.recovery, phase)
                     ScoreCard(
                         "Sforzo", C.strain, m.strain.toFloat(), "%.1f".format(m.strain), " / 21",
-                        (m.strain / 21.0).toFloat(), "Obiettivo ${g.low.toInt()}–${g.high.toInt()}",
+                        (m.strain / 21.0).toFloat(), g?.let { "Obiettivo ${it.low.toInt()}–${it.high.toInt()}" } ?: "Oggi riposa",
                         Modifier.weight(1f),
                     ) { onOpenDetail(TrendMetric.STRAIN) }
                     val sl = m.sleep
@@ -149,7 +150,7 @@ private fun arrow(pct: Int): String = when {
 }
 
 @Composable
-private fun Hero(m: DayMetrics, afterSickness: Boolean, onClick: () -> Unit) {
+private fun Hero(m: DayMetrics, afterSickness: Boolean, phase: app.pulse.data.SickPhase?, onClick: () -> Unit) {
     val rec = m.recovery
     val calibrating = afterSickness || m.recoveryCalibrationDays in 1..6
     val color = rec?.let { C.recoveryColor(it) } ?: C.dim
@@ -189,6 +190,8 @@ private fun Hero(m: DayMetrics, afterSickness: Boolean, onClick: () -> Unit) {
             )
             Text(
                 when {
+                    phase == app.pulse.data.SickPhase.ILL -> "Stai poco bene: riposa."
+                    phase == app.pulse.data.SickPhase.RECOVERING -> "Riprendi con calma."
                     calibrating || rec == null -> "Servono ancora dati."
                     app.pulse.data.PulseThresholds.band(rec) == app.pulse.data.RecoveryBand.GOOD -> "Puoi spingere oggi."
                     app.pulse.data.PulseThresholds.band(rec) == app.pulse.data.RecoveryBand.FAIR -> "Vai con equilibrio."

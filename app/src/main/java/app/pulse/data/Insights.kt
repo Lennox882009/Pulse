@@ -122,7 +122,7 @@ object Insights {
         val before = HevyStats.muscleSets(hevyIn(i, i.today.minusDays(55), i.today.minusDays(14)), i.templates, i.today.minusDays(55), i.today.minusDays(14))
         val now = HevyStats.muscleSets(recent, i.templates, i.today.minusDays(13), i.today)
         val skipped = before.filter { it.value >= 4.0 && (now[it.key] ?: 0.0) < 1.0 && it.key in MuscleRecovery.all }.keys
-        if (recent.isNotEmpty() && skipped.isNotEmpty()) out += Insight("hevy-skipped", InsightKind.TREND, "Muscoli lasciati indietro",
+        if (i.today !in i.sick && recent.isNotEmpty() && skipped.isNotEmpty()) out += Insight("hevy-skipped", InsightKind.TREND, "Muscoli lasciati indietro",
             skipped.take(3).joinToString(", ") { Hevy.muscleName(it) } + " non vengono allenati da 2 settimane, ma prima li lavoravi con regolarità.", Mood.NEUTRAL)
         return out
     }
@@ -174,7 +174,8 @@ object Insights {
 
         val wk = i.workouts.filter { it.date in i.today.minusDays(6)..i.today }
         val before = i.workouts.filter { it.date in i.today.minusDays(27)..i.today.minusDays(7) }
-        if (wk.isEmpty() && before.size >= 2) out += Insight("inactive", InsightKind.ALERT, "Nessun allenamento da 7 giorni",
+        // Dopo un malessere non si fa notare che non ti alleni.
+        if (wk.isEmpty() && before.size >= 2 && (0..7).none { i.today.minusDays(it.toLong()) in i.sick }) out += Insight("inactive", InsightKind.ALERT, "Nessun allenamento da 7 giorni",
             "Nelle 3 settimane prima ne avevi fatti ${before.size}.", Mood.NEUTRAL)
 
         val days = (0..6).map { i.today.minusDays(it.toLong()) }
@@ -182,7 +183,7 @@ object Insights {
         if (high >= 3) out += Insight("caffeine-high", InsightKind.ALERT, "Caffeina sopra il limite",
             "$high giorni su 7 oltre ${i.caffeineLimitMg} mg.", Mood.WARN)
 
-        if (out.none { it.mood == Mood.WARN } && last3.size >= 2) {
+        if (i.today !in i.sick && out.none { it.mood == Mood.WARN } && last3.size >= 2) {
             val r = rec.takeIf { it.isNotEmpty() }?.average()
             if (r != null && r >= 70) out += Insight("all-good", InsightKind.ALERT, "Recupero alto", "Recupero medio ${r.roundToInt()}% negli ultimi giorni: puoi spingere.", Mood.GOOD)
         }
