@@ -408,6 +408,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Solo per le schermate di prova (ramo anteprima-oggi, non va unito). */
+    fun previewMetrics(m: DayMetrics) {
+        metrics = m
+        status = HcStatus.DEMO
+        error = null
+        workoutHr = m.workouts.associate { w ->
+            val seconds = java.time.Duration.between(w.start, w.end).seconds
+            w.id to (0..seconds step 20).map { t ->
+                val wave = kotlin.math.sin(t / 140.0) * 22 + kotlin.math.sin(t / 47.0) * 9 + t / 150.0
+                w.start.plusSeconds(t) to (112 + wave).toInt()
+            }
+        }
+    }
+
     fun showDemoData() {
         metrics = DemoData.metrics()
         status = HcStatus.DEMO
@@ -1015,6 +1029,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun loadWorkoutHr(w: WorkoutItem) {
+        if (status == HcStatus.DEMO) return
         viewModelScope.launch {
             val samples = repo.workoutHr(w)
             workoutHr = workoutHr + (w.id to samples)
