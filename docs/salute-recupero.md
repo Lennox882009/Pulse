@@ -16,7 +16,7 @@ Le tre sezioni sono separate e si raggiungono solo dal selettore. Nessun widget.
 
 ## 1 bis. Decisioni di integrazione con il codice esistente
 
-- **Un solo modello dei muscoli.** Non si crea `MuscleLoad.kt`: si estende `MuscleRecovery` (sezione Corpo dello Sport). Un infortunio attivo su una zona blocca i muscoli corrispondenti; una sessione di recupero riduce le ore di recupero residue dei muscoli indicati. Il dettaglio del muscolo (Corpo) mostra da cosa dipende il valore.
+- **Un solo modello dei muscoli.** Non si crea `MuscleLoad.kt`: si estende `MuscleRecovery` (sezione Corpo dello Sport). Un infortunio attivo su una zona blocca i muscoli corrispondenti. Le sessioni di recupero **non** modificano le ore di recupero residue: sono solo informative (vedi sezione 3). Il dettaglio del muscolo (Corpo) mostra da cosa dipende il valore.
 - **Consigli.** I consigli del coach sul recupero entrano nel «Consiglio per oggi» (`TodayAdvice`, notifica del mattino e card Oggi), non in una card separata.
 - **Sagoma.** La zona di un malanno si sceglie con le sagome di `BodyUi.kt` (`BodyShapes`), le stesse di Corpo.
 - **Silenzio notturno.** Si usa l'orario di silenzio già presente nelle impostazioni delle notifiche (`quietStartMinute`, `quietEndMinute`), senza una seconda pausa.
@@ -40,8 +40,8 @@ Le tre sezioni sono separate e si raggiungono solo dal selettore. Nessun widget.
 
 - Le sessioni si registrano come gli allenamenti: inserimento manuale e lettura da Health Connect, con controllo dei doppioni.
 - Tutti i tipi di recupero sono disponibili. Il coach consiglia **solo quelli scelti dall'utente** come preferiti.
-- Stato dei muscoli: modello `MuscleRecovery` già usato in Corpo. Il carico sale con gli allenamenti recenti e l'affaticamento scende con il tempo e con le sessioni di recupero. Le zone con infortunio attivo risultano bloccate. Toccando un muscolo si vede da cosa dipende il valore.
-- Le sessioni di recupero non cambiano il punteggio Recupero: agiscono solo sull'affaticamento dei muscoli.
+- Stato dei muscoli: modello `MuscleRecovery` già usato in Corpo. Il carico sale con gli allenamenti recenti e l'affaticamento scende con il tempo. Le zone con infortunio attivo risultano bloccate. Toccando un muscolo si vede da cosa dipende il valore.
+- **Le sessioni di recupero sono solo informative.** Non cambiano il punteggio Recupero e non riducono l'affaticamento dei muscoli: gli studi non mostrano un effetto affidabile e misurabile. Compaiono nel dettaglio del muscolo come informazione, senza alcun valore numerico. Questo coincide con il comportamento di `MuscleRecovery` su `main` e con `docs/formule.md`.
 - Timer guidato: esercizi in sequenza con durata, generati dal coach; al termine la sessione si registra da sola.
 - Consigli del coach mirati agli ultimi allenamenti e allo stato dei muscoli, anche nella schermata «Oggi» al mattino.
 
@@ -155,7 +155,7 @@ Quadricipiti - 62 % affaticati
 Corsa 10 km, ieri          +55
 Bici 40 min, 3 giorni fa   +20
 Tempo trascorso            -10
-Foam roller, oggi           -3
+Recupero: foam roller, oggi   (solo informativo, nessun effetto sul valore)
 Stima da formula trasparente (MuscleRecovery).
 ```
 
@@ -196,5 +196,5 @@ Una PR per step, unita solo su autorizzazione dell'utente. Ogni PR include le az
 | 3 | Notifiche | Promemoria diario, verifica ogni 2 ore nel rispetto del silenzio notturno, apertura della schermata dalla notifica, chiusura solo con conferma |
 | 4 | Coach e salute | Contesto per il coach, stima su richiesta, scelta durata, etichetta sugli allenamenti, annotazione sul punteggio Recupero, informativa privacy |
 | 5 | Sessioni di recupero | Inserimento manuale, Health Connect con doppioni, preferiti |
-| 6 | Stato dei muscoli | Estensione di `MuscleRecovery`: zone bloccate dagli infortuni, effetto delle sessioni di recupero, dettaglio muscolo, test |
+| 6 | Stato dei muscoli | Estensione di `MuscleRecovery`: zone bloccate dagli infortuni, dettaglio muscolo, test. Le sessioni di recupero restano solo informative |
 | 7 | Timer e consigli | Timer guidato, consigli sui preferiti, card in «Oggi» |
