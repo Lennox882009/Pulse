@@ -58,7 +58,7 @@ class WakeShotsTest {
         settle()
     }
 
-    private fun withApp(m: DayMetrics, theme: String, block: (((MainViewModel) -> Unit) -> Unit)) {
+    private fun withApp(m: DayMetrics, theme: String, block: (((MainViewModel) -> Unit) -> Unit) -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             settle()
             val onVm: ((MainViewModel) -> Unit) -> Unit = { f ->
