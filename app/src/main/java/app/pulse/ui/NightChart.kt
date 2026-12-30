@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,14 +47,14 @@ private fun signalColor(s: NightSignal): Color = when (s) {
 
 /** Grafico della notte con le linguette FC / HRV / FR / SpO2; una linguetta senza misure lo dice. */
 @Composable
-fun NightChartCard(vm: MainViewModel, sleep: SleepSummary) {
+fun NightChartSection(vm: MainViewModel, sleep: SleepSummary) {
     LaunchedEffect(sleep.start) { vm.loadNightSeries(sleep) }
     var tab by rememberSaveable { mutableStateOf(NightSignal.HR.name) }
     val signal = NightSignal.entries.firstOrNull { it.name == tab } ?: NightSignal.HR
     val series = vm.nightSeries?.takeIf { it.first == sleep.start }?.second
-    PCard(Modifier) {
-        Text("Durante il sonno", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
+    Column {
+        TopicHeader("Durante il sonno", C.sleep)
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NightSignal.entries.forEach { s ->
                 val on = s == signal
@@ -62,7 +63,7 @@ fun NightChartCard(vm: MainViewModel, sleep: SleepSummary) {
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (on) c.copy(alpha = 0.22f) else C.dim.copy(alpha = 0.10f))
+                        .background(if (on) c.copy(alpha = 0.22f) else topicFill(C.sleep))
                         .clickable { tab = s.name }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
@@ -92,7 +93,7 @@ private fun NightSignalChart(signal: NightSignal, raw: List<NightPoint>, sleep: 
     val hi = raw.maxOf { it.value }
     val fmt = if (signal == NightSignal.HR || signal == NightSignal.HRV) "%.0f" else "%.1f"
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(fmt.format(mean), color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(fmt.format(mean), color = C.text, fontSize = 34.sp, fontWeight = FontWeight.Black)
         Text(" ${signal.unit} in media", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
     }
     Text(if (raw.size == 1) "un solo valore per la notte" else "da ${fmt.format(lo)} a ${fmt.format(hi)} · ${raw.size} misure", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))

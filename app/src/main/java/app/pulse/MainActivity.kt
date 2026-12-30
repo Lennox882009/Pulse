@@ -318,7 +318,7 @@ fun PulseApp(
     BackHandler(enabled = detail != null && !showSettings) { detailName = null }
 
     Box(Modifier.fillMaxSize()) {
-    AuroraBackground()
+    TopicBackground(vm, pagerState, plain = showSettings || showCalendar || detail != null)
     // La barra in basso resta sempre al suo posto: la tastiera la copre mentre sale e la scopre mentre scende,
     // senza che compaia o sparisca a scatti. Il contenuto si accorcia fino al bordo della tastiera.
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -449,6 +449,17 @@ fun PulseApp(
         }
     }
     }
+}
+
+/**
+ * Sfondo dell'app: in Salute prende una velatura del colore della scheda aperta. È a parte così il cambio di pagina
+ * ricompone solo lo sfondo e non tutta l'app.
+ */
+@Composable
+private fun TopicBackground(vm: MainViewModel, pagerState: androidx.compose.foundation.pager.PagerState, plain: Boolean) {
+    val target = if (!plain && pagerState.currentPage == 1) app.pulse.ui.pageTint(app.pulse.ui.healthColor(vm.healthSection)) else app.pulse.ui.C.bg
+    val color by androidx.compose.animation.animateColorAsState(target, label = "topic-bg")
+    AuroraBackground(color = color)
 }
 
 @Composable

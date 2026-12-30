@@ -60,8 +60,8 @@ import kotlinx.coroutines.delay
 
 /** Sfondo pieno, nero profondo nel tema scuro. */
 @Composable
-fun AuroraBackground(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(C.bg))
+fun AuroraBackground(modifier: Modifier = Modifier, color: Color = C.bg) {
+    Box(modifier.fillMaxSize().background(color))
 }
 
 /** Card piena e sobria: superficie opaca con bordo sottile. Il vetro resta solo su barra in basso e popup. */

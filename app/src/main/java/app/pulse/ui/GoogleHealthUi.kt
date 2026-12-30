@@ -100,11 +100,17 @@ fun GoogleHealthSettings(vm: MainViewModel) {
 @Composable
 fun ScoreNoteCard(vm: MainViewModel, sleep: SleepSummary) {
     if (!vm.googleScoreField) return
+    PCard(Modifier) { ScoreNoteContent(vm, sleep) }
+}
+
+/** Il campo del voto di Google senza la scheda intorno, per metterlo dentro un'altra. */
+@Composable
+fun ScoreNoteContent(vm: MainViewModel, sleep: SleepSummary) {
     val date = sleep.end.atZone(ZoneId.systemDefault()).toLocalDate()
     val note = vm.scoreNotes.firstOrNull { it.date == date }
     var editing by remember(date) { mutableStateOf(false) }
     var text by remember(date) { mutableStateOf("") }
-    PCard(Modifier) {
+    Column {
         Text("Punteggio di Google Health", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(FeedbackQueue.nightText(sleep.start, sleep.end, ZoneId.systemDefault()), color = C.dim, fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
@@ -133,10 +139,9 @@ fun ScoreNoteCard(vm: MainViewModel, sleep: SleepSummary) {
 
 /** I dati di Google Health per la notte mostrata. */
 @Composable
-fun GoogleSleepCard(vm: MainViewModel, sleep: SleepSummary) {
-    if (!vm.googleHealthConnected) return
+fun GoogleSleepContent(vm: MainViewModel, sleep: SleepSummary) {
     val g = GoogleSleep.forNight(vm.googleSleep, sleep.start, sleep.end)
-    PCard(Modifier) {
+    Column {
         Text("Da Google Health", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         if (g == null) {

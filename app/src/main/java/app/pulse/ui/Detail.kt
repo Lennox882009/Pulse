@@ -113,7 +113,15 @@ fun SectionHeader(title: String, hint: String? = null) {
 
 /** Selettore a pillole: l'indicatore con l'accento scivola da una voce all'altra. */
 @Composable
-fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun PillSelector(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = C.accent,
+    onColor: Color = C.onAccent,
+    itemHeight: Dp = 34.dp,
+) {
     val tick = rememberTick()
     val gap = 2.dp
     Box(modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(3.dp)) {
@@ -130,18 +138,18 @@ fun PillSelector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
                 Modifier
                     .offset { IntOffset((step * pos).roundToInt(), 0) }
                     .width(itemW)
-                    .height(34.dp)
+                    .height(itemHeight)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(C.accent),
+                    .background(color),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 options.forEachIndexed { i, label ->
                     val on = i == selected
-                    val fg by animateColorAsState(if (on) C.onAccent else C.dim, label = "pillText")
+                    val fg by animateColorAsState(if (on) onColor else C.dim, label = "pillText")
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(34.dp)
+                            .height(itemHeight)
                             .clip(RoundedCornerShape(13.dp))
                             .clickable { if (i != selected) tick(); onSelect(i) },
                         contentAlignment = Alignment.Center,

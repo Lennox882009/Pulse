@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,14 +29,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
 import app.pulse.data.Hevy
+import app.pulse.data.RecoveryRules
 import app.pulse.data.RecoverySession
 import app.pulse.data.RecoverySource
 import java.time.Instant
@@ -41,6 +48,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 private val dayFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
@@ -60,20 +68,20 @@ private fun whenText(ms: Long): String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TypeChips(types: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
+private fun TypeChips(types: List<String>, selected: Set<String>, color: Color = C.accent, onColor: Color = C.onAccent, onToggle: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         types.forEach { t ->
             val on = t in selected
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp))
-                    .background(if (on) C.accent else C.dim.copy(alpha = 0.14f))
-                    .clickable { onToggle(t) }.padding(horizontal = 12.dp, vertical = 8.dp),
-            ) { Text(t, color = if (on) C.onAccent else C.text, fontSize = 14.sp) }
+                    .background(if (on) color else C.dim.copy(alpha = 0.14f))
+                    .clickable { onToggle(t) }.padding(horizontal = 14.dp, vertical = 11.dp),
+            ) { Text(t, color = if (on) onColor else C.text, fontSize = 14.sp) }
         }
     }
 }
 
-/** Scheda Salute, sezione Recupero: preferiti e sessioni svolte. */
+/** Scheda Salute, sezione Recupero: quanto hai fatto, il timer, i preferiti e le sessioni. */
 @Composable
 fun RecoverySection(vm: MainViewModel) {
     var editing by remember { mutableStateOf<RecoverySession?>(null) }
@@ -83,58 +91,100 @@ fun RecoverySection(vm: MainViewModel) {
     val favs = vm.recoveryFavourites()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recuperi preferiti", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("Il Coach ti consiglia solo questi. Tutti gli altri restano disponibili per registrare una sessione.", color = C.dim, fontSize = 13.sp)
-            TypeChips(types, favs.toSet()) { vm.toggleRecoveryFavourite(it) }
-        }
-        if (vm.recoverySessions.isEmpty()) {
-            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Nessuna sessione registrata", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Registra stretching, yoga, massaggio o altro. Stretching, yoga e pilates letti da Health Connect arrivano qui da soli. Puoi anche chiedere al Coach di registrarle.",
-                    color = C.dim, fontSize = 14.sp,
-                )
-            }
-        } else {
-            SectionHeader("Sessioni", "tocca per modificare")
-            DataList {
-                vm.recoverySessions.take(40).forEachIndexed { n, r ->
-                    if (n > 0) RowDivider()
-                    DataRow(
-                        r.type + " · " + r.durationMin + " min", whenText(r.startMs),
-                        (sourceName(r.source) + (if (r.zones.isNotBlank()) " · " + r.zones.split(',').joinToString(", ") { Hevy.muscleName(it) } else "")),
-                        onClick = { editing = r },
-                    )
-                }
-            }
-        }
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Timer guidato", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        RecoveryWeek(vm.recoverySessions)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.recovery)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Timer guidato", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("Un passo alla volta con il conto alla rovescia. A fine timer la sessione si registra da sola.", color = C.dim, fontSize = 13.sp)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Button(
+                onClick = { timerSetup = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+            ) { Text("Avvia timer", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = { vm.askCoachGuidedSession() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) { Text("Fallo creare al coach", color = C.text) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Imposta anche il timer del telefono", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 PulseSwitch(checked = vm.phoneTimerOn, onCheckedChange = { vm.setPhoneTimer(it) })
             }
             Text("Il timer dell'Orologio suona alla fine di tutta la sessione, anche fuori da Pulse. Il cambio passo resta solo nell'app.", color = C.dim, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { timerSetup = true }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Avvia timer", color = C.text) }
-                OutlinedButton(onClick = { vm.askCoachGuidedSession() }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Fallo creare al coach", color = C.text) }
-            }
         }
-        Button(
-            onClick = { adding = true },
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
-        ) { Text("Nuova sessione", fontWeight = FontWeight.Bold) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TopicHeader("Preferiti", C.recovery)
+            Text("Il Coach ti consiglia solo questi. Tutti gli altri restano disponibili per registrare una sessione.", color = C.dim, fontSize = 13.sp)
+            TypeChips(types, favs.toSet(), C.recovery, onTopic()) { vm.toggleRecoveryFavourite(it) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TopicHeader("Sessioni", C.recovery, hint = if (vm.recoverySessions.isEmpty()) null else "tocca per modificare")
+            if (vm.recoverySessions.isEmpty()) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.recovery)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Nessuna sessione registrata", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Registra stretching, yoga, massaggio o altro. Stretching, yoga e pilates letti da Health Connect arrivano qui da soli. Puoi anche chiedere al Coach di registrarle.",
+                        color = C.dim, fontSize = 14.sp,
+                    )
+                }
+            } else {
+                Column {
+                    vm.recoverySessions.take(40).forEach { r -> SessionRow(r) { editing = r } }
+                }
+            }
+            DashedButton("Nuova sessione", C.recovery) { adding = true }
+        }
         Box(Modifier.height(24.dp))
     }
     if (timerSetup) TimerSetupSheet(vm) { timerSetup = false }
     if (adding) RecoveryFormSheet(vm, null) { adding = false }
     editing?.let { e -> RecoveryFormSheet(vm, e) { editing = null } }
+}
+
+/** Minuti degli ultimi 7 giorni, con una colonna per giorno. */
+@Composable
+private fun RecoveryWeek(sessions: List<RecoverySession>) {
+    val week = RecoveryRules.recentDays(sessions, LocalDate.now(), ZoneId.systemDefault())
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TopicHeader("Ultimi 7 giorni", C.recovery)
+        if (week.sessions == 0) {
+            Text("Nessuna sessione negli ultimi 7 giorni.", color = C.dim, fontSize = 14.sp)
+            return@Column
+        }
+        Column {
+            Text(if (week.totalMin < 60) "${week.totalMin} min" else fmtMin(week.totalMin), color = C.text, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Black)
+            Text(if (week.sessions == 1) "in 1 sessione" else "in ${week.sessions} sessioni", color = C.dim, fontSize = 15.sp)
+        }
+        val top = week.days.maxOf { it.second }.coerceAtLeast(1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            week.days.forEach { (day, min) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (min > 0) Text("$min", color = C.dim, fontSize = 12.sp)
+                    Box(
+                        Modifier.width(20.dp).height(if (min > 0) (60f * min / top).coerceAtLeast(8f).dp else 6.dp)
+                            .clip(RoundedCornerShape(6.dp)).background(if (min > 0) C.recovery else C.dim.copy(alpha = 0.22f)),
+                    )
+                    Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ITALIAN).uppercase(), color = C.dim, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionRow(r: RecoverySession, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("${r.durationMin}′", color = if (C.isLight) C.recovery else lerp(C.recovery, Color.White, 0.35f), fontSize = 18.sp, fontWeight = FontWeight.Black, modifier = Modifier.widthIn(min = 48.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${r.type} · ${r.durationMin} min", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    whenText(r.startMs) + " · " + sourceName(r.source) + (if (r.zones.isNotBlank()) " · " + r.zones.split(',').joinToString(", ") { Hevy.muscleName(it) } else ""),
+                    color = C.dim, fontSize = 12.sp,
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+    }
 }
 
 @Composable
