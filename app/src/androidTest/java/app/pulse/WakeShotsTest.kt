@@ -87,6 +87,9 @@ class WakeShotsTest {
         // le 21 di oggi: la carta in Oggi compare solo la sera
         val evening = LocalDate.now().atTime(21, 0).atZone(zone).toInstant().toEpochMilli()
         try {
+            // l'avviso "Pixel Launcher non risponde" dell'emulatore copriva i fogli
+            shell("settings put global hide_error_dialogs 1")
+            shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
             shell("settings put global auto_time 0")
             shell("cmd alarm set-time $evening")
             shell("wm size 1080x3200")
