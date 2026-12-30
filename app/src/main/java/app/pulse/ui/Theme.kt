@@ -52,6 +52,7 @@ data class Palette(
     val strain: Color,
     val sleep: Color,
     val body: Color,
+    val illness: Color,
     val warn: Color,
     val bad: Color,
     val deep: Color,
@@ -83,6 +84,7 @@ private val DarkBase = Palette(
     strain = Color(0xFFFB923C),
     sleep = Color(0xFFA78BFA),
     body = Color(0xFF2DD4BF),
+    illness = Color(0xFFFB7185),
     warn = Color(0xFFFBBF24),
     bad = Color(0xFFF87171),
     deep = Color(0xFF5B5FEF),
@@ -114,6 +116,7 @@ private val LightBase = Palette(
     strain = Color(0xFFEA580C),
     sleep = Color(0xFF7C3AED),
     body = Color(0xFF0F766E),
+    illness = Color(0xFFBE123C),
     warn = Color(0xFFB45309),
     bad = Color(0xFFDC2626),
     deep = Color(0xFF5B3FD0),
@@ -169,6 +172,7 @@ object C {
     val strain get() = palette.strain
     val sleep get() = palette.sleep
     val body get() = palette.body
+    val illness get() = palette.illness
     val warn get() = palette.warn
     val bad get() = palette.bad
     val deep get() = palette.deep

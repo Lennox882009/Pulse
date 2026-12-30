@@ -1,6 +1,9 @@
 package app.pulse.data
 
 import androidx.health.connect.client.records.ExerciseSessionRecord as E
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Tipi di recupero e regole pure sulle sessioni (testabili senza Android). */
 object RecoveryRules {
@@ -77,4 +80,20 @@ object RecoveryRules {
         existing.firstOrNull { it.id != candidate.id && isDuplicate(candidate, it) }
 
     fun validDuration(min: Int): Boolean = min in 1..600
+
+    /** Minuti e numero di sessioni degli ultimi [days] giorni, oggi compreso; i giorni senza sessioni valgono zero. */
+    fun recentDays(sessions: List<RecoverySession>, today: LocalDate, zone: ZoneId, days: Int = 7): RecentRecovery {
+        val from = today.minusDays(days - 1L)
+        val inWindow = sessions.mapNotNull { s ->
+            val d = Instant.ofEpochMilli(s.startMs).atZone(zone).toLocalDate()
+            if (d.isBefore(from) || d.isAfter(today)) null else d to s.durationMin
+        }
+        val byDay = (0 until days).map { i ->
+            val d = from.plusDays(i.toLong())
+            d to inWindow.filter { it.first == d }.sumOf { it.second }
+        }
+        return RecentRecovery(byDay, inWindow.sumOf { it.second }, inWindow.size)
+    }
 }
+
+class RecentRecovery(val days: List<Pair<LocalDate, Int>>, val totalMin: Int, val sessions: Int)

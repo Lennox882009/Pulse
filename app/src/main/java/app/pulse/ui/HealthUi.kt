@@ -1,14 +1,19 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,15 +35,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -52,26 +59,41 @@ import app.pulse.data.Hevy
 import app.pulse.data.IssueStatus
 import app.pulse.data.IssueType
 import app.pulse.data.PainLog
+import app.pulse.data.PainTrend
 
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
+private val dayMonthFmt = DateTimeFormatter.ofPattern("d MMMM", Locale.ITALIAN)
+private val shortMonthFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
+private val shortDayFmt = DateTimeFormatter.ofPattern("EEE d", Locale.ITALIAN)
 private fun dateText(iso: String) = runCatching { LocalDate.parse(iso).format(dateFmt) }.getOrDefault(iso)
 private fun typeName(t: String) = when (t) { IssueType.INJURY -> "Infortunio"; IssueType.ILLNESS -> "Malessere"; else -> "Altro" }
 private fun sideName(s: String) = when (s) { BodySide.LEFT -> "Sinistro"; BodySide.RIGHT -> "Destro"; else -> "Bilaterale" }
 private fun severityColor(i: HealthIssue) = if (i.status == IssueStatus.CLOSED) C.dim else if (i.severity >= 4) C.bad else C.warn
 
+/** Colore di ogni scheda di Salute: sonno, malanni, recupero. */
+fun healthColor(section: Int): Color = when (section) {
+    0 -> C.sleep
+    1 -> C.illness
+    else -> C.recovery
+}
+
 /** Scheda Salute: selettore Sonno | Malanni | Recupero. */
 @Composable
 fun HealthScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMetric) -> Unit) {
-    var section by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(vm.healthRequest) { vm.healthRequest?.let { section = it; vm.healthRequest = null } }
+    LaunchedEffect(vm.healthRequest) { vm.healthRequest?.let { vm.healthSection = it; vm.healthRequest = null } }
+    val section = vm.healthSection
     Column(Modifier.fillMaxSize()) {
-        PillSelector(listOf("Sonno", "Malanni", "Recupero"), section, { section = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        PillSelector(
+            listOf("Sonno", "Malanni", "Recupero"), section, { vm.healthSection = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = healthColor(section), onColor = onTopic(), itemHeight = 40.dp,
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (section) {
                 0 -> SleepScreen(vm, onRequest, onOpenDetail)
@@ -82,34 +104,42 @@ fun HealthScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendM
     }
 }
 
-/** Lista dei malanni: attivi in cima, poi i conclusi. */
+/** I malanni: quelli in corso in grande, poi i conclusi. */
 @Composable
 fun IssuesSection(vm: MainViewModel) {
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<HealthIssue?>(null) }
     var openId by remember { mutableStateOf<Long?>(null) }
+    var painId by remember { mutableStateOf<Long?>(null) }
+    var healingId by remember { mutableStateOf<Long?>(null) }
     val today = LocalDate.now()
     val open = vm.healthIssues.filter { it.status != IssueStatus.CLOSED }
     val closed = vm.healthIssues.filter { it.status == IssueStatus.CLOSED }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        if (vm.healthIssues.isEmpty()) {
-            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Nessun malanno registrato", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Registra un infortunio o un malessere con la zona, la gravità e per quanto tempo pensi di dover recuperare. Puoi anche chiedere al Coach di aggiungerlo, modificarlo o chiuderlo.",
-                    color = C.dim, fontSize = 14.sp,
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (vm.healthIssues.isEmpty()) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.illness)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Nessun malanno registrato", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Registra un infortunio o un malessere con la zona, la gravità e per quanto tempo pensi di dover recuperare. Puoi anche chiedere al Coach di aggiungerlo, modificarlo o chiuderlo.",
+                        color = C.dim, fontSize = 14.sp,
+                    )
+                }
+            }
+            if (open.isNotEmpty()) TopicHeader("In corso", C.illness)
+            open.forEach { i -> key(i.id) { OpenIssueCard(vm, i, today, onOpen = { openId = i.id }, onPain = { painId = i.id }, onHealed = { healingId = i.id }) } }
+            DashedButton("Nuovo malanno", C.illness) { adding = true }
+        }
+        if (closed.isNotEmpty()) {
+            Column {
+                TopicHeader("Conclusi", C.illness)
+                closed.forEach { i -> ClosedIssueRow(i, today) { openId = i.id } }
             }
         }
-        open.forEach { IssueRow(it, today) { openId = it.id } }
-        if (closed.isNotEmpty()) {
-            Text("Conclusi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            closed.forEach { IssueRow(it, today) { openId = it.id } }
-        }
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(topicFill(C.illness)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Il coach può vedere i malanni", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 PulseSwitch(checked = vm.coachSeesHealth, onCheckedChange = { vm.changeCoachSeesHealth(it) })
@@ -119,12 +149,6 @@ fun IssuesSection(vm: MainViewModel) {
                 color = C.dim, fontSize = 13.sp,
             )
         }
-        Button(
-            onClick = { adding = true },
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
-        ) { Text("Nuovo malanno", fontWeight = FontWeight.Bold) }
         Box(Modifier.height(24.dp))
     }
     if (adding) IssueFormSheet(vm, null) { adding = false }
@@ -132,29 +156,116 @@ fun IssuesSection(vm: MainViewModel) {
     openId?.let { id ->
         vm.healthIssues.firstOrNull { it.id == id }?.let { IssueDetailSheet(vm, it, onEdit = { openId = null; editing = it }) { openId = null } }
     }
+    painId?.let { id ->
+        vm.healthIssues.firstOrNull { it.id == id }?.let { PainSheet(vm, it) { painId = null } }
+    }
+    healingId?.let { id ->
+        vm.healthIssues.firstOrNull { it.id == id }?.let { i ->
+            val start = runCatching { LocalDate.parse(i.startDate) }.getOrDefault(today)
+            HealedDialog(start, { vm.closeIssue(i.id, it) }) { healingId = null }
+        }
+    }
+}
+
+/** Un malanno in corso: a che punto è, quanto è grave, come va il dolore e le due azioni più usate. */
+@Composable
+private fun OpenIssueCard(vm: MainViewModel, i: HealthIssue, today: LocalDate, onOpen: () -> Unit, onPain: () -> Unit, onHealed: () -> Unit) {
+    val due = HealthRules.isDue(i, today)
+    val flow = remember(i.id) { vm.painLogs(i.id) }
+    val logs by flow.collectAsState(initial = emptyList())
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.illness)).clickable(onClick = onOpen).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(i.title, color = C.text, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Black)
+                Text(
+                    (listOf(typeName(i.type)) + i.zoneList().map { Hevy.muscleName(it) }).joinToString(" · "),
+                    color = C.dim, fontSize = 13.sp,
+                )
+            }
+            Text("Dettagli ›", color = C.dim, fontSize = 13.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (due) "Periodo previsto finito" else "Giorno ${HealthRules.dayNumber(i, today)} di ${i.plannedDays}",
+                color = if (due) C.warn else C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            )
+            AnimatedBar(HealthRules.dayNumber(i, today).toFloat() / i.plannedDays.coerceAtLeast(1), C.illness, "open-${i.id}", height = 10.dp)
+            Text(
+                "Fine prevista " + runCatching { LocalDate.parse(i.expectedEnd()).format(dayMonthFmt) }.getOrDefault(i.expectedEnd()) +
+                    if (due) ": tocca per prolungare o segnare la guarigione" else "",
+                color = C.dim, fontSize = 12.sp,
+            )
+        }
+        i.coachEstimateDays?.takeIf { it != i.plannedDays }?.let { Text("Il coach stima $it giorni: tocca per decidere.", color = C.warn, fontSize = 13.sp) }
+        Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Gravità ${i.severity} su 5" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Gravità", color = C.dim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            repeat(5) { n -> Box(Modifier.size(14.dp).clip(CircleShape).background(if (n < i.severity) C.illness else C.dim.copy(alpha = 0.22f))) }
+        }
+        val trend = PainTrend.recent(logs)
+        if (trend.isEmpty()) {
+            Text("Nessuna voce nel diario del dolore.", color = C.dim, fontSize = 13.sp)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Dolore nelle ultime annotazioni (da 1 a 5)", color = C.dim, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    trend.forEach { (day, pain) ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("$pain", color = C.text, fontSize = 12.sp)
+                            Box(Modifier.width(22.dp).height((pain.coerceIn(1, 5) * 11).dp).clip(RoundedCornerShape(6.dp)).background(C.illness))
+                            Text(day.format(shortDayFmt), color = C.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        }
+        // Con il testo grande "Segna il dolore" va su due righe: i due tasti restano alti uguali.
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onPain, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+            ) { Text("Segna il dolore", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+            OutlinedButton(onClick = onHealed, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) { Text("Guarito", color = C.text) }
+        }
+    }
+}
+
+/** Voce veloce nel diario del dolore, direttamente dalla scheda del malanno. */
+@Composable
+private fun PainSheet(vm: MainViewModel, i: HealthIssue, onDismiss: () -> Unit) {
+    var pain by remember { mutableStateOf<Int?>(null) }
+    var note by remember { mutableStateOf("") }
+    DetailSheet(onDismiss) {
+        Text("Dolore di oggi", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(i.title, color = C.dim, fontSize = 13.sp)
+        Text("Com'è oggi? (1 poco, 5 molto)", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        RatingButtons(pain) { pain = it }
+        GlassField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("Nota (facoltativa)") })
+        Button(
+            onClick = { pain?.let { if (vm.logPain(i.id, it, note)) onDismiss() } },
+            enabled = pain != null,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp), shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        ) { Text("Aggiungi", fontWeight = FontWeight.Bold) }
+    }
 }
 
 @Composable
-private fun IssueRow(i: HealthIssue, today: LocalDate, onClick: () -> Unit) {
-    val closed = i.status == IssueStatus.CLOSED
-    val due = !closed && HealthRules.isDue(i, today)
-    Row(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(severityColor(i)))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(i.title, color = if (closed) C.dim else C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                typeName(i.type) + " · gravità ${i.severity}/5 · " + when {
-                    closed -> "concluso il ${i.closedDate?.let(::dateText) ?: "?"}"
-                    due -> "periodo previsto finito"
-                    else -> "giorno ${HealthRules.dayNumber(i, today)} di ${i.plannedDays}"
-                },
-                color = if (due) C.warn else C.dim, fontSize = 13.sp,
-            )
-            if (i.zoneList().isNotEmpty()) Text(i.zoneList().joinToString(", ") { Hevy.muscleName(it) }, color = C.dim, fontSize = 12.sp)
+private fun ClosedIssueRow(i: HealthIssue, today: LocalDate, onClick: () -> Unit) {
+    val end = i.closedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val days = end?.let { e -> runCatching { ChronoUnit.DAYS.between(LocalDate.parse(i.startDate), e).toInt() + 1 }.getOrNull() }
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(10.dp).border(2.dp, C.dim, CircleShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(i.title, color = C.text, fontSize = 15.sp)
+                Text(typeName(i.type) + (days?.let { if (it == 1) " · 1 giorno" else " · $it giorni" } ?: ""), color = C.dim, fontSize = 12.sp)
+            }
+            Text(end?.let { it.format(if (it.year == today.year) shortMonthFmt else dateFmt) } ?: "?", color = C.dim, fontSize = 12.sp)
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
     }
 }
 

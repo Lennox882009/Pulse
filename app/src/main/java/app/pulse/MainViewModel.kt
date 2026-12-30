@@ -493,6 +493,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Sezione della scheda Salute da mostrare (0 Sonno, 1 Malanni, 2 Recupero), chiesta dal Coach. */
     var healthRequest by mutableStateOf<Int?>(null)
 
+    /** Scheda aperta in Salute (0 Sonno, 1 Malanni, 2 Recupero): lo sfondo dell'app prende il suo colore. */
+    var healthSection by mutableStateOf(0)
+
     fun painLogs(issueId: Long) = healthRepo.observeLogs(issueId)
 
     /** Un malanno dal numero o dal titolo (anche parziale). */
