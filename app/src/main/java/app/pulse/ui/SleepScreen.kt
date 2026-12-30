@@ -78,7 +78,7 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
 
             if (sl != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TopicHeader("La notte", C.sleep, hint = "${clock.format(sl.start)} – ${clock.format(sl.end)}")
+                    TopicHeader("La notte", C.sleep)
                     if (sl.hasStages && sl.stages.isNotEmpty()) {
                         Hypnogram(sl.stages, sl.start, sl.end)
                     } else if (!sl.hasStages) {
@@ -187,7 +187,7 @@ private fun PhaseTiles(phases: List<Phase>, onOpen: (Phase) -> Unit) {
                         }
                         Text(fmtMin(p.min), color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Black)
                         AnimatedBar(share / 100f, p.color, "tile-${p.name}", height = 5.dp)
-                        Text("$share % · " + (if (p.typical.startsWith("fino")) p.typical else "tipico ${p.typical}"), color = C.dim, fontSize = 12.sp)
+                        Text("$share % · ".replace(" %", "\u00a0%") + (if (p.typical.startsWith("fino")) p.typical else "tipico ${p.typical}").replace(" %", "\u00a0%"), color = C.dim, fontSize = 12.sp)
                     }
                 }
             }
