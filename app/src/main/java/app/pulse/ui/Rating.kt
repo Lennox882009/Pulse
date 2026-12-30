@@ -26,8 +26,8 @@ fun RatingButtons(selected: Int?, modifier: Modifier = Modifier, range: IntRange
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         range.forEach { n ->
             val on = selected == n
-            // Nel tema chiaro cardHi è bianco come la scheda: serve un velo, o i tasti non si vedono.
-            val idle = if (C.isLight) C.text.copy(alpha = 0.06f) else C.cardHi
+            // Un velo invece di un colore pieno: cardHi è uguale al fondo dei fogli (e, nel chiaro, alle schede) e i tasti non si vedevano.
+            val idle = C.text.copy(alpha = if (C.isLight) 0.06f else 0.08f)
             val bg by animateColorAsState(if (on) C.accent else idle, label = "rate")
             val fg by animateColorAsState(if (on) C.onAccent else C.text, label = "rateText")
             Box(
