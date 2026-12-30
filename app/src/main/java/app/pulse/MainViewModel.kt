@@ -408,6 +408,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Solo per le schermate di prova (ramo anteprima, non va unito). */
+    fun previewMetrics(m: DayMetrics) {
+        metrics = m
+        status = HcStatus.DEMO
+        error = null
+    }
+
+    fun previewNight(start: java.time.Instant, series: app.pulse.data.NightSeries) { nightSeries = start to series }
+
     fun showDemoData() {
         metrics = DemoData.metrics()
         status = HcStatus.DEMO
