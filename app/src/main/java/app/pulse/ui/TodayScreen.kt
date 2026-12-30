@@ -85,7 +85,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 Column(Modifier.enterStagger(0), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    ScoreRings(m, calibrating, phase, onOpenDetail)
+                    ScoreRings(m, calibrating, onOpenDetail)
                     Headline(vm, m, calibrating, waiting?.text, phase, isToday)
                 }
                 if (isToday) {
@@ -114,6 +114,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                         LoadCard(vm, compact = true)
                     }
                 }
+                RecoveryFootnote(vm, m)
                 Spacer(Modifier.height(4.dp))
             }
         }
@@ -129,9 +130,8 @@ private fun delta(v: Double?, base: Double?): Int? =
 
 /** I tre punteggi del giorno alla pari, ognuno col colore del suo argomento. */
 @Composable
-private fun ScoreRings(m: DayMetrics, calibrating: Boolean, phase: SickPhase?, onOpenDetail: (TrendMetric) -> Unit) {
+private fun ScoreRings(m: DayMetrics, calibrating: Boolean, onOpenDetail: (TrendMetric) -> Unit) {
     val rec = m.recovery.takeUnless { calibrating }
-    val goal = Scores.strainGoal(m.recovery, phase)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         ScoreRing(
             "Recupero", rec?.let { C.recoveryColor(it) } ?: C.dim, rec?.toFloat(), 100f,
@@ -140,7 +140,6 @@ private fun ScoreRings(m: DayMetrics, calibrating: Boolean, phase: SickPhase?, o
         ScoreRing(
             "Sforzo", C.strain, m.strain.toFloat(), 21f,
             { "%.1f".format(it) }, Modifier.weight(1f),
-            goalArc = goal?.let { (it.low / 21f)..(it.high / 21f) },
         ) { onOpenDetail(TrendMetric.STRAIN) }
         ScoreRing(
             "Sonno", C.sleep, m.sleep?.score?.toFloat(), 100f,
@@ -157,7 +156,6 @@ private fun ScoreRing(
     max: Float,
     format: (Float) -> String,
     modifier: Modifier,
-    goalArc: ClosedFloatingPointRange<Float>? = null,
     onClick: () -> Unit,
 ) {
     val counted = number?.let { rememberSpringValue(it, "today-ring-value-$label") }
@@ -173,7 +171,6 @@ private fun ScoreRing(
             diameter = 100.dp,
             stroke = 10.dp,
             animationId = "today-ring-$label",
-            goalArc = goalArc,
         ) {
             Text(counted?.let(format) ?: "--", color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Black)
         }
@@ -195,14 +192,9 @@ private fun Headline(vm: MainViewModel, m: DayMetrics, calibrating: Boolean, wai
             m.sleep?.let { "${fmtMin(it.asleepMin)} di sonno" },
         ).joinToString(" e ")
         if (why.isNotEmpty()) Text("$why.", color = C.dim, fontSize = 13.sp, lineHeight = 18.sp)
-        val info = app.pulse.data.EstimateInfo.recovery(
-            m.recovery, m.recoveryCalibrationDays, vm.calibration.morningCount.toDouble(),
-            m.hrv != null, m.rhr != null, m.sleep != null,
-        )
         val note = when {
             waiting != null -> "$waiting. Il Recupero torna quando si può confrontare con il tuo stato normale."
-            m.recoveryCalibrationDays in 1..6 -> info.displayMessage
-            m.recovery != null && info.sufficiency == app.pulse.data.Sufficiency.STANDARD -> info.displayMessage
+            m.recoveryCalibrationDays in 1..6 -> recoveryInfo(vm, m).displayMessage
             m.recovery == null -> "Il recupero richiede HRV, FC a riposo o dati di sonno di stanotte. Indossa il dispositivo anche di notte per averlo."
             else -> null
         }
@@ -210,10 +202,27 @@ private fun Headline(vm: MainViewModel, m: DayMetrics, calibrating: Boolean, wai
         val hrvNote = when {
             m.recovery != null && m.hrv == null -> app.pulse.data.HrvNights.MISSING_TEXT
             waiting == null && m.hrv != null && m.hrvBase == null && m.hrvNights != null -> app.pulse.data.HrvBaseline.buildingText(m.hrvNights)
-            m.hrv != null && m.hrvBaselineStatus == app.pulse.data.HrvBaselineStatus.PRELIMINARY -> app.pulse.data.HrvBaseline.PRELIMINARY_TEXT
             else -> null
         }
         hrvNote?.let { Text(it, color = C.dim, fontSize = 12.sp) }
+    }
+}
+
+private fun recoveryInfo(vm: MainViewModel, m: DayMetrics) = app.pulse.data.EstimateInfo.recovery(
+    m.recovery, m.recoveryCalibrationDays, vm.calibration.morningCount.toDouble(),
+    m.hrv != null, m.rhr != null, m.sleep != null,
+)
+
+/** Quanto è personale il Recupero: utile da sapere, ma non da leggere ogni mattina in cima alla pagina. */
+@Composable
+private fun RecoveryFootnote(vm: MainViewModel, m: DayMetrics) {
+    val info = recoveryInfo(vm, m)
+    val standard = m.recovery != null && m.recoveryCalibrationDays !in 1..6 && info.sufficiency == app.pulse.data.Sufficiency.STANDARD
+    val preliminary = m.hrv != null && m.hrvBase != null && m.hrvBaselineStatus == app.pulse.data.HrvBaselineStatus.PRELIMINARY
+    if (!standard && !preliminary) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (standard) Text(info.displayMessage, color = C.dim, fontSize = 12.sp)
+        if (preliminary) Text(app.pulse.data.HrvBaseline.PRELIMINARY_TEXT, color = C.dim, fontSize = 12.sp)
     }
 }
 
@@ -272,7 +281,7 @@ private fun SleepNight(sleep: SleepSummary, targetMin: Int) {
 private fun legend(phases: List<Triple<String, Int, Color>>): AnnotatedString = buildAnnotatedString {
     phases.forEachIndexed { i, (name, min, color) ->
         if (i > 0) append("   ")
-        withStyle(SpanStyle(color = color)) { append("■ ") }
+        withStyle(SpanStyle(color = color)) { append("■\u00A0") }
         // Spazi non interrompibili: nome e durata restano sulla stessa riga.
         append("$name ${fmtMin(min)}".replace(' ', '\u00A0'))
     }
@@ -335,12 +344,9 @@ private fun WorkoutTodayCard(vm: MainViewModel, w: WorkoutItem, onClick: () -> U
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(w.title, color = C.text, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(
-                "${clock(w.start)} · ${Duration.between(w.start, w.end).toMinutes()} min",
-                color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(w.title, color = C.text, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+            Text("${clock(w.start)} · ${Duration.between(w.start, w.end).toMinutes()} min", color = C.dim, fontSize = 13.sp)
         }
         // Più di 3 minuti senza misure (o di un ventesimo, se l'allenamento è lungo) interrompono la linea.
         val maxGap = (180_000f / Duration.between(w.start, w.end).toMillis().coerceAtLeast(1L)).coerceAtLeast(0.05f)
