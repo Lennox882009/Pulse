@@ -261,6 +261,18 @@ class Prefs(context: Context) {
         get() = sp.getInt("wakeMinute", 7 * 60)
         set(v) = sp.edit().putInt("wakeMinute", v.coerceIn(0, 1439)).apply()
 
+    /** Sveglia per giorno della settimana; finché non la tocchi vale [wakeMinute] tutti i giorni. */
+    var wakeSchedule: WakeSchedule
+        get() = WakeSchedule.decode(sp.getString("wakeWeek", null), sp.getString("wakeOverride", null), wakeMinute)
+        set(v) = sp.edit().putString("wakeWeek", v.encodeWeek()).putString("wakeOverride", v.encodeOverride()).apply()
+
+    /** Cambiando la sveglia dalla configurazione guidata, i giorni programmati la seguono. */
+    fun changeUsualWake(min: Int) {
+        val old = wakeSchedule
+        if (min != wakeMinute && sp.contains("wakeWeek")) wakeSchedule = old.copy(week = old.week.map { it?.let { min } })
+        wakeMinute = min
+    }
+
     /** Cose stabili su di te che il Coach tiene sempre presenti (sport, attrezzatura, orari, impegni). */
     var who: List<WhoItem>
         get() = WhoCats.fromJson(sp.getString("whoJson", null))

@@ -445,10 +445,12 @@ object Notifier {
             }
         }.getOrNull()
         val wake = lastWake?.atZone(zone)?.toLocalTime()?.let { it.hour * 60 + it.minute }
-        val plan = app.pulse.data.SleepPlanner.plan(debt, nights, target, wake, first)
-        // Si avvisa un'ora prima, ma mai prima delle 17 e solo entro mezzanotte.
+        val set = prefs.wakeSchedule.wakeFor(today.plusDays(1))
+        val reason = if (prefs.wakeSchedule.isOverridden(today.plusDays(1))) "solo domani" else "programmata"
+        val plan = app.pulse.data.SleepPlanner.plan(debt, nights, target, wake, first, set, reason)
+        // Si avvisa un'ora prima, ma mai prima delle 17 e al più tardi alle 23 (con la sveglia tardi il letto passa la mezzanotte).
         val bed = if (plan.bedtimeMin < 12 * 60) plan.bedtimeMin + 1440 else plan.bedtimeMin
-        val at = (bed - 60).coerceAtLeast(17 * 60)
+        val at = (bed - 60).coerceIn(17 * 60, 23 * 60)
         if (minute < at || minute >= minOf(at + 120, 1439)) return
         sp.edit().putString("bedtime", today.toString()).apply()
         val title = "A letto entro le ${app.pulse.data.SleepPlanner.fmt(plan.bedtimeMin)}"

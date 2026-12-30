@@ -90,6 +90,7 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 }
                 if (isToday) {
                     Column(Modifier.enterStagger(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TonightTodayCard(vm)
                         MorningCard(vm)
                         SleepDoubtCards(vm)
                         FeedbackCard(vm)

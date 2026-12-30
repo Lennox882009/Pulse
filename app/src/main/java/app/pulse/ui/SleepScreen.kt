@@ -145,6 +145,7 @@ private fun SleepHero(sl: SleepSummary, targetMin: Int, onOpen: () -> Unit) {
 @Composable
 private fun TonightCard(vm: MainViewModel) {
     val p = vm.sleepPlan() ?: return
+    var changing by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(C.sleep.copy(alpha = if (C.isLight) 0.14f else 0.22f).compositeOver(C.card))
@@ -164,8 +165,10 @@ private fun TonightCard(vm: MainViewModel) {
             else "Debito di sonno: ${SleepPlanner.debtText(p.debtMin)} rispetto all'obiettivo negli ultimi ${p.nights} giorni con dati.",
             color = if (p.debtMin >= 120) C.warn else C.text.copy(alpha = 0.8f), fontSize = 13.sp,
         )
-        Text(SleepPlanner.PLAN_NOTE, color = C.text.copy(alpha = 0.7f), fontSize = 11.sp)
+        Text(if (p.wakeSet) SleepPlanner.SET_NOTE else SleepPlanner.PLAN_NOTE, color = C.text.copy(alpha = 0.7f), fontSize = 11.sp)
+        WakeButton(vm) { changing = true }
     }
+    if (changing) WakeSheet(vm) { changing = false }
 }
 
 /** Le quattro fasi in quadrati due per due; un tocco apre la spiegazione. */

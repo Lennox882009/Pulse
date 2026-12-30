@@ -138,6 +138,22 @@ object CoachActions {
             doneText = "Fatto ✓",
         ),
         ActionSpec(
+            "SVEGLIA", "Orario di sveglia", "Imposta",
+            listOf(ActionField("quando", "Quando (domani, lun,mar, feriali, weekend, tutti)", numeric = false), ActionField("ora", "Ora (HH:MM, salta o normale)", numeric = false)),
+            onlyPresent = false,
+            summary = { f ->
+                val whenText = f["quando"]?.lowercase().orEmpty()
+                val time = f["ora"]?.lowercase().orEmpty()
+                val day = when (whenText) { "domani", "oggi" -> "Solo ${whenText}"; "tutti" -> "Ogni giorno"; "feriali" -> "Da lunedì a venerdì"; "weekend" -> "Sabato e domenica"; else -> "Ogni $whenText" }
+                day + ": " + when {
+                    time.startsWith("salt") || time == "nessuna" -> "nessun orario"
+                    time.startsWith("norm") -> "torna la programmazione"
+                    else -> "sveglia alle $time"
+                } + "\nNon suona nulla: serve a calcolare quando andare a letto."
+            },
+            doneText = "Orario aggiornato ✓",
+        ),
+        ActionSpec(
             "PUNTEGGIO_GOOGLE", "Punteggio di Google", "Annota",
             listOf(ActionField("punti", "punti (0-100)", numeric = true)), onlyPresent = false,
             summary = { f -> "Google Health: ${f["punti"] ?: "?"} punti" },

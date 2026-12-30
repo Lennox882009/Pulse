@@ -11,6 +11,8 @@ data class SleepPlan(
     val needMin: Int,
     val bedtimeMin: Int,
     val extraMin: Int = 0,
+    /** L'orario di sveglia l'ha scelto l'utente (non è stato ricavato da Pulse). */
+    val wakeSet: Boolean = false,
 ) {
     /** Nessuna notte registrata negli ultimi giorni: l'orario è quello standard, senza compensazione del debito. */
     val standardOnly: Boolean get() = nights == 0
@@ -38,17 +40,22 @@ object SleepPlanner {
     /**
      * [usualWakeMin] = quando di solito ti svegli (ad esempio l'ultima sveglia); [firstEventMin] = primo evento di domani
      * (minuti dalla mezzanotte): la sveglia anticipa se serve [PREP_MIN] minuti per prepararti.
+     * Se l'utente ha scelto l'orario ([setWakeMin]) vale quello, qualunque cosa dica il calendario.
      */
-    fun plan(debtMin: Int, nights: Int, targetMin: Int, usualWakeMin: Int?, firstEventMin: Int?): SleepPlan {
+    fun plan(
+        debtMin: Int, nights: Int, targetMin: Int, usualWakeMin: Int?, firstEventMin: Int?,
+        setWakeMin: Int? = null, setReason: String = "programmata",
+    ): SleepPlan {
         val usual = (usualWakeMin ?: DEFAULT_WAKE).coerceIn(5 * 60, 10 * 60)
-        var wake = usual; var reason = if (usualWakeMin != null) "come ieri" else "orario standard"
-        if (firstEventMin != null && firstEventMin - PREP_MIN < usual) {
+        var wake = setWakeMin ?: usual
+        var reason = if (setWakeMin != null) setReason else if (usualWakeMin != null) "come ieri" else "orario standard"
+        if (setWakeMin == null && firstEventMin != null && firstEventMin - PREP_MIN < usual) {
             wake = (firstEventMin - PREP_MIN).coerceAtLeast(4 * 60 + 30)
             reason = "evento alle ${fmt(firstEventMin)}"
         }
         val extra = (debtMin / 4 / 5 * 5).coerceIn(0, MAX_EXTRA_MIN)
         val need = targetMin + extra
-        return SleepPlan(debtMin, nights, wake, reason, need, ((wake - need - FALL_ASLEEP_MIN) % 1440 + 1440) % 1440, extra)
+        return SleepPlan(debtMin, nights, wake, reason, need, ((wake - need - FALL_ASLEEP_MIN) % 1440 + 1440) % 1440, extra, wakeSet = setWakeMin != null)
     }
 
     /** Minuto del giorno del primo evento con orario (non "tutto il giorno"), nel fuso del telefono. */
@@ -58,6 +65,7 @@ object SleepPlanner {
         }
 
     const val PLAN_NOTE = "Stima basata su obiettivo, sonno registrato e primo evento; la compensazione è indicativa."
+    const val SET_NOTE = "Stima basata su obiettivo, sonno registrato e orario di sveglia che hai scelto; la compensazione è indicativa."
     const val STANDARD_NOTE = "Nessuna notte registrata negli ultimi 7 giorni: orario standard, senza compensazione."
 
     fun debtText(min: Int): String = if (min >= 60) "${min / 60} h ${"%02d".format(min % 60)} min" else "$min min"
