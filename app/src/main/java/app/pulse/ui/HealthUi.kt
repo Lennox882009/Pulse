@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -219,12 +221,13 @@ private fun OpenIssueCard(vm: MainViewModel, i: HealthIssue, today: LocalDate, o
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Con il testo grande "Segna il dolore" va su due righe: i due tasti restano alti uguali.
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = onPain, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
+                onClick = onPain, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
             ) { Text("Segna il dolore", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
-            OutlinedButton(onClick = onHealed, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) { Text("Guarito", color = C.text) }
+            OutlinedButton(onClick = onHealed, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) { Text("Guarito", color = C.text) }
         }
     }
 }

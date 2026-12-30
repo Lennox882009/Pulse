@@ -176,7 +176,7 @@ private fun SessionRow(r: RecoverySession, onClick: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("${r.durationMin}′", color = if (C.isLight) C.recovery else lerp(C.recovery, Color.White, 0.35f), fontSize = 18.sp, fontWeight = FontWeight.Black, modifier = Modifier.widthIn(min = 48.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${r.type} · ${r.durationMin} min", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("${r.type} · ${r.durationMin}\u00a0min", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(
                     whenText(r.startMs) + " · " + sourceName(r.source) + (if (r.zones.isNotBlank()) " · " + r.zones.split(',').joinToString(", ") { Hevy.muscleName(it) } else ""),
                     color = C.dim, fontSize = 12.sp,
