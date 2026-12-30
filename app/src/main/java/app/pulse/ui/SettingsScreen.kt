@@ -58,7 +58,7 @@ object SettingsPages {
         "profile" to "Profilo", "goals" to "Obiettivi", "training" to "Allenamento", "notifications" to "Notifiche",
         "coach" to "Coach AI", "links" to "Collegamenti e aspetto",
         "keys" to "Chiavi API", "usage" to "Utilizzo", "limits" to "Limiti", "calendar" to "Calendario del Coach",
-        "who" to "Chi sei", "setup" to "Calcola obiettivi",
+        "who" to "Chi sei", "setup" to "Calcola obiettivi", "wake" to "Sveglia",
     )
     private val parents = mapOf(
         "keys" to "coach", "usage" to "coach", "limits" to "usage", "calendar" to "coach",
@@ -98,6 +98,7 @@ fun SettingsScreen(
         "setup" -> Column(Modifier.verticalScroll(rememberScrollState())) { GoalSetupFlow(vm) { onOpen("goals") } }
         "profile" -> ProfilePage(vm, onOpen, onDone)
         "goals" -> GoalsPage(vm, onOpen)
+        "wake" -> WakePage(vm)
         "training" -> PageColumn { SectionTitle("Carico di allenamento"); LoadContent(vm); SectionTitle("Calibrazione"); CalibrationContent(vm) }
         "notifications" -> NotificationsPage(vm, onRequestNotificationPermission)
         "coach" -> CoachSettingsPage(vm, onOpen)
@@ -183,6 +184,8 @@ private fun SettingsHome(vm: MainViewModel, onOpen: (String?) -> Unit) {
             CategoryDivider()
             CategoryRow(Color(0xFF2BB673), "Obiettivi", "${p.kcalGoal} kcal · sonno ${"%.0f".format(p.sleepTargetH)} h · acqua ${"%.1f".format(p.waterGoalMl / 1000.0)} L") { onOpen("goals") }
             CategoryDivider()
+            CategoryRow(Color(0xFF7C6CF2), "Sveglia", vm.wakeSchedule.summary().replaceFirstChar { it.uppercase() }) { onOpen("wake") }
+            CategoryDivider()
             CategoryRow(
                 Color(0xFFFF7A45), "Allenamento",
                 (if (p.loadWarnPct == 0) "Avviso carico disattivato" else "Avviso carico oltre +${p.loadWarnPct} %") + " · ${cal.workoutCount} voti · sforzo ×${"%.2f".format(cal.strainFactor)}",
@@ -223,7 +226,6 @@ private fun ProfilePage(vm: MainViewModel, onOpen: (String?) -> Unit, onDone: ()
     var activity by remember { mutableStateOf(p.activityLevel) }
     var sessions by remember { mutableStateOf(p.sessionsPerWeek) }
     var bed by remember { mutableStateOf(p.bedtimeMinute) }
-    var wake by remember { mutableStateOf(p.wakeMinute) }
     var rev by remember { mutableStateOf(0) }
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
     fun saved() { vm.settingsChanged(); rev++ }
@@ -256,14 +258,10 @@ private fun ProfilePage(vm: MainViewModel, onOpen: (String?) -> Unit, onDone: ()
             Text("Allenamenti a settimana", color = C.dim, fontSize = 13.sp)
             ChipRow((0..7).map { it.toString() to it.toString() }, sessions.toString()) { sessions = it.toInt(); p.sessionsPerWeek = sessions; saved() }
             Text("Sonno", color = C.dim, fontSize = 13.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { android.app.TimePickerDialog(context, { _, h, m -> bed = h * 60 + m; p.bedtimeMinute = bed; saved() }, bed / 60, bed % 60, true).show() }, modifier = Modifier.weight(1f)) {
-                    Text("A letto ${app.pulse.data.QuietHours.format(bed)}", color = C.text)
-                }
-                OutlinedButton(onClick = { android.app.TimePickerDialog(context, { _, h, m -> wake = h * 60 + m; p.wakeMinute = wake; saved() }, wake / 60, wake % 60, true).show() }, modifier = Modifier.weight(1f)) {
-                    Text("Sveglia ${app.pulse.data.QuietHours.format(wake)}", color = C.text)
-                }
+            OutlinedButton(onClick = { android.app.TimePickerDialog(context, { _, h, m -> bed = h * 60 + m; p.bedtimeMinute = bed; saved() }, bed / 60, bed % 60, true).show() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Di solito a letto alle ${app.pulse.data.QuietHours.format(bed)}", color = C.text)
             }
+            Text("L'orario di sveglia, anche diverso da un giorno all'altro, è in Impostazioni → Sveglia.", color = C.dim, fontSize = 12.sp)
         }
         Spacer(Modifier.height(4.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))) {

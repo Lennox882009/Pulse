@@ -204,6 +204,7 @@ fun PulseApp(
     var detailName by detailState
     var showCalendar by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(vm.healthRequest) { if (vm.healthRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = 1 } }
+    androidx.compose.runtime.LaunchedEffect(vm.settingsRequest) { vm.settingsRequest?.let { settingsPageState.value = it; showSettings = true; vm.settingsRequest = null } }
     androidx.compose.runtime.LaunchedEffect(vm.calendarRequest) { if (vm.calendarRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = true } }
     BackHandler(enabled = showCalendar && !showSettings) { showCalendar = false }
     val backupCreate = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let { vm.exportBackup(it) } }

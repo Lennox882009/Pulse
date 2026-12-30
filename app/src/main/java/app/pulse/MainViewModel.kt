@@ -18,6 +18,7 @@ import app.pulse.data.Backup
 import app.pulse.data.DayGoals
 import app.pulse.data.GoalAdjust
 import app.pulse.data.SleepPlanner
+import app.pulse.data.WakeSchedule
 import app.pulse.data.SleepPlan
 import app.pulse.data.TodayAdvice
 import app.pulse.data.LimitsImportResult
@@ -1062,20 +1063,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             tomorrowFirstEventMin = runCatching {
                 if (!prefs.calendarEnabled || !calendarRepository.hasReadPermission()) null
-                else SleepPlanner.firstEventMinute(calendarRepository.events(startOfTomorrowMs(), startOfTomorrowMs() + 14L * 3_600_000, prefs.calendarReadIds, 20))
+                else {
+                    val from = nextWakeDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    SleepPlanner.firstEventMinute(calendarRepository.events(from, from + 14L * 3_600_000, prefs.calendarReadIds, 20))
+                }
             }.getOrNull()
         }
     }
-
-    private fun startOfTomorrowMs(): Long = LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     /** Debito di sonno e ora consigliata per andare a letto stanotte; null senza dati. */
     fun sleepPlan(): SleepPlan? {
         val target = (prefs.sleepTargetH * 60).toInt()
         val (debt, nights) = SleepPlanner.debt(sleepMinutes(), LocalDate.now(), target)
         val wake = metrics?.sleep?.end?.atZone(java.time.ZoneId.systemDefault())?.toLocalTime()?.let { it.hour * 60 + it.minute }
-        return SleepPlanner.plan(debt, nights, target, wake, tomorrowFirstEventMin)
+        val date = nextWakeDate()
+        val schedule = wakeSchedule
+        val reason = if (!schedule.isOverridden(date)) "programmata" else if (date == LocalDate.now()) "solo oggi" else "solo domani"
+        return SleepPlanner.plan(debt, nights, target, wake, tomorrowFirstEventMin, schedule.wakeFor(date), reason)
     }
+
+    /** La mattina a cui si riferisce "stanotte" (dopo mezzanotte è ancora quella di oggi). */
+    fun nextWakeDate(): LocalDate = WakeSchedule.nextWakeDate(java.time.LocalDateTime.now())
+
+    private var wakeRev by mutableStateOf(0)
+    val wakeSchedule: WakeSchedule
+        get() { wakeRev; return prefs.wakeSchedule }
+
+    fun changeWakeSchedule(schedule: WakeSchedule) { prefs.wakeSchedule = schedule; wakeRev++ }
+
+    /** Richiesta di aprire una pagina delle Impostazioni (la consuma l'attività). */
+    var settingsRequest by mutableStateOf<String?>(null)
 
     /** Giorni di diario completi, tendenza del peso e fabbisogno osservato (solo in prova). */
     fun tdeeEstimate(): app.pulse.data.TdeeEstimate =
@@ -2490,7 +2507,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.activityLevel = input.activity
         prefs.sessionsPerWeek = input.sessionsPerWeek
         prefs.bedtimeMinute = bedMin
-        prefs.wakeMinute = wakeMin
+        prefs.changeUsualWake(wakeMin)
+        wakeRev++
         prefs.kcalGoal = result.kcal
         prefs.baseSessionKcal = if (result.includesSessions) app.pulse.data.GoalCalc.sessionKcal(input).roundToInt() else 0
         prefs.proteinGoal = result.protein
@@ -2539,7 +2557,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             append(WhoCats.promptBlock(prefs.who))
             appendLine("L'utente può allegare foto o screenshot. Se è un pasto, stima kcal e macro e proponi la card PASTO; se è un'etichetta nutrizionale o un menù, leggi i valori e usa quelli; se è uno screenshot di dati (allenamento, sonno, peso), commentalo. Se la foto è poco chiara o non riesci a leggere qualcosa, dillo invece di inventare. Le foto vecchie non le vedi più: restano solo come nota.")
             appendLine("Quando l'utente dice qualcosa di stabile su di sé (uno sport e quanti allenamenti fa, attrezzatura o luoghi che ha, quando può allenarsi, cosa vuole migliorare, impegni fissi come lavoro o università) salvalo da solo, senza chiedere: aggiungi alla fine del messaggio [[CHI_SEI {\"azione\":\"aggiungi\",\"categoria\":\"sport\",\"testo\":\"Basket, 3 allenamenti a settimana (lun, mer, ven sera)\"}]] (categorie: sport, mezzi, quando, lavoro, impegni; per cambiare o togliere usa \"modifica\" o \"rimuovi\" con l'id della lista). Non salvare cose dette una volta sola o temporanee, né duplicati. L'app avvisa l'utente e gli lascia annullare.")
-            appendLine("Obiettivi di partenza: ${prefs.goalDirection.let { when (it) { "lose" -> "perdere peso"; "gain" -> "mettere massa"; else -> "mantenere il peso" } }}, ${prefs.sessionsPerWeek} allenamenti a settimana dichiarati, a letto di solito alle ${QuietHours.format(prefs.bedtimeMinute)} e sveglia alle ${QuietHours.format(prefs.wakeMinute)}. Gli allenamenti indicati qui e in Chi sei serviranno a organizzare la settimana.")
+            appendLine("Obiettivi di partenza: ${prefs.goalDirection.let { when (it) { "lose" -> "perdere peso"; "gain" -> "mettere massa"; else -> "mantenere il peso" } }}, ${prefs.sessionsPerWeek} allenamenti a settimana dichiarati, a letto di solito alle ${QuietHours.format(prefs.bedtimeMinute)} e sveglia: ${prefs.wakeSchedule.summary()}. Gli allenamenti indicati qui e in Chi sei serviranno a organizzare la settimana.")
             appendLine()
             appendLine("AZIONI NELL'APP:")
             appendLine("Puoi fare, inserire e modificare qualunque dato o impostazione che l'utente può toccare nell'app. Per farlo aggiungi alla fine del messaggio, su righe separate, un blocco per ogni azione nel formato [[TAG {json}]]. Ogni blocco diventa una card che l'utente conferma (o corregge) con un tocco: non chiedere conferme a parole e non ripetere i numeri nel testo, di' solo in breve cosa hai fatto o stimato. Valori numerici senza unità. Usa un blocco solo se l'utente ha parlato di quel dato o te lo chiede.")
@@ -2547,6 +2565,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""- Nuovo pasto o bevanda con calorie: [[PASTO {"nome":"Pasta al pomodoro (120 g)","kcal":420,"proteine":14,"carboidrati":86,"grassi":5}]] (stima tu porzione e macro, scegli la porzione più comune se è incerta e dillo)""")
             appendLine("""- Correggere un pasto di oggi: [[PASTO_MODIFICA {"id":123,"kcal":500}]] (solo i campi da cambiare; l'id è nell'elenco qui sotto)""")
             appendLine("""- Eliminare un pasto di oggi: [[PASTO_ELIMINA {"id":123,"nome":"Pasta al pomodoro"}]]""")
+            appendLine("""- Orario di sveglia (non suona nulla: serve a calcolare quando andare a letto, e vale anche se il calendario ha impegni prima): [[SVEGLIA {"quando":"domani","ora":"06:30"}]]. "quando": "domani" (solo la prossima mattina), giorni separati da virgola ("lun,mar"), "feriali", "weekend" o "tutti". "ora": "HH:MM", "salta" (con domani: quella mattina nessun orario; con i giorni: li toglie) oppure "normale" (con domani: torna la programmazione). Programmazione attuale: ${wakeSchedule.summary()}""" + wakeSchedule.overrideDate?.takeIf { it == nextWakeDate() }?.let { "; il $it: ${wakeSchedule.overrideMin?.let { m -> SleepPlanner.fmt(m) } ?: "saltata"}" }.orEmpty() + ".")
             appendLine("""- Acqua: [[ACQUA {"ml":500}]]""")
             appendLine("""- Caffeina: [[CAFFEINA {"nome":"Espresso","mg":80}]] (circa 80 mg un espresso, 40 un tè, 80 un energy drink)""")
             appendLine("""- Peso di oggi: [[PESO {"kg":72.4}]]""")
@@ -3284,6 +3303,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 !prefs.googleHealthOn -> { error = "Prima collega Google Health in Impostazioni → Collegamenti."; false }
                 text("azione")?.lowercase()?.startsWith("scolleg") == true -> { disconnectGoogleHealth(); true }
                 else -> { syncGoogleHealth(); true }
+            }
+            "SVEGLIA" -> {
+                val changed = wakeSchedule.apply(text("quando"), text("ora"), nextWakeDate())
+                if (changed == null) { error = "Mi servono il giorno e l'orario della sveglia."; false }
+                else { changeWakeSchedule(changed); true }
             }
             "PUNTEGGIO_GOOGLE" -> {
                 val score = text("punti")?.let { app.pulse.data.ScoreNote.parseScore(it.substringBefore('.')) }
