@@ -140,14 +140,20 @@ class HealthShotsTest {
             three("02_pieno", full)
 
             // Sonno è lungo: schermo più alto per vedere anche la settimana e il confronto con Google.
-            shell("wm size 1080x8000")
+            shell("wm density 320")
+            shell("wm size 1080x7200")
             withApp(full, "dark") { _, onVm -> onVm { it.healthSection = 0 }; shot("02_pieno_sonno_intero") }
+            shell("wm density reset")
             shell("wm size 1080x6200")
 
             withApp(full, "dark") { _, onVm ->
                 onVm { it.healthSection = 1 }
                 rule.onAllNodesWithText("Segna il dolore").onFirst().performClick()
                 settle()
+                if (rule.onAllNodesWithText("Ho capito").fetchSemanticsNodes().isNotEmpty()) {
+                    rule.onAllNodesWithText("Ho capito").onFirst().performClick()
+                    settle()
+                }
                 screen("03_foglio_dolore")
             }
 
