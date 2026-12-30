@@ -48,11 +48,11 @@ class HealthShotsTest {
         rule.waitForIdle()
     }
 
-    private fun shot(name: String) {
+    private fun shot(name: String, front: Boolean = false) {
         // con un foglio aperto le radici sono due: l'ultima è quella in primo piano
         val roots = rule.onAllNodes(isRoot())
         val n = roots.fetchSemanticsNodes().size
-        val bmp = roots[n - 1].captureToImage().asAndroidBitmap()
+        val bmp = roots[if (front) n - 1 else 0].captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
@@ -140,7 +140,7 @@ class HealthShotsTest {
                 onVm { it.healthSection = 1 }
                 rule.onAllNodesWithText("Segna il dolore").onFirst().performClick()
                 settle()
-                shot("03_foglio_dolore")
+                shot("03_foglio_dolore", front = true)
             }
 
             three("04_chiaro", full, "light")
