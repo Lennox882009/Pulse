@@ -48,11 +48,14 @@ class HealthShotsTest {
         rule.waitForIdle()
     }
 
-    private fun shot(name: String, front: Boolean = false) {
-        // con un foglio aperto le radici sono due: l'ultima è quella in primo piano
-        val roots = rule.onAllNodes(isRoot())
-        val n = roots.fetchSemanticsNodes().size
-        val bmp = roots[if (front) n - 1 else 0].captureToImage().asAndroidBitmap()
+    private fun shot(name: String) {
+        val bmp = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    /** Lo schermo intero com'è: serve per i fogli, che stanno in una finestra a parte. */
+    private fun screen(name: String) {
+        val bmp = instr.uiAutomation.takeScreenshot()
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
@@ -136,11 +139,16 @@ class HealthShotsTest {
 
             three("02_pieno", full)
 
+            // Sonno è lungo: schermo più alto per vedere anche la settimana e il confronto con Google.
+            shell("wm size 1080x8000")
+            withApp(full, "dark") { _, onVm -> onVm { it.healthSection = 0 }; shot("02_pieno_sonno_intero") }
+            shell("wm size 1080x6200")
+
             withApp(full, "dark") { _, onVm ->
                 onVm { it.healthSection = 1 }
                 rule.onAllNodesWithText("Segna il dolore").onFirst().performClick()
                 settle()
-                shot("03_foglio_dolore", front = true)
+                screen("03_foglio_dolore")
             }
 
             three("04_chiaro", full, "light")
