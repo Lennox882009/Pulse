@@ -587,6 +587,17 @@ object CoachActions {
             doneText = "Calendario aperto ✓",
         ),
         ActionSpec(
+            "APRI_STORICO", "Storico allenamenti", "Apri",
+            listOf(
+                ActionField("periodo", "Periodo (settimana, mese o anno)", numeric = false),
+                ActionField("data", "Quando (AAAA-MM-GG, AAAA-MM o AAAA)", numeric = false),
+                ActionField("filtro", "Filtro (tutti, palestra, altri sport)", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f -> "Apri lo storico degli allenamenti" + listOfNotNull(f["periodo"], f["data"], f["filtro"]).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" } },
+            doneText = "Storico aperto ✓",
+        ),
+        ActionSpec(
             "TIPO_ALLENAMENTO", "Tipo di allenamento", "Salva",
             listOf(
                 ActionField("azione", "Azione (salva o elimina)", numeric = false), ActionField("nome", "Nome (es. Dr2)", numeric = false),

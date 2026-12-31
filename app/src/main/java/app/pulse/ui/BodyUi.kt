@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,9 +33,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.text.font.FontWeight
@@ -159,130 +160,190 @@ private fun summaryLine(r: BodyReport): String {
 }
 
 /**
- * Sezione "Corpo" dello Sport: due sagome grandi (davanti e dietro) che scorrendo verso il basso
- * si rimpiccioliscono; sotto, legenda, dettaglio del muscolo toccato e consigli.
+ * Scheda «Muscoli» dello Sport: cosa allenare oggi, le due sagome (davanti e dietro) con il dettaglio del muscolo
+ * toccato, chi è in recupero, chi è pronto, le serie per muscolo e gli esercizi.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BodySection(vm: MainViewModel, live: List<WorkoutItem>) {
+fun MusclesTab(vm: MainViewModel, live: List<WorkoutItem>) {
     val (report, pending) = vm.bodyData(live)
     var sel by remember { mutableStateOf<String?>(null) }
+    var sheetMuscle by remember { mutableStateOf<String?>(null) }
     var openWorkout by remember { mutableStateOf<WorkoutItem?>(null) }
-    openWorkout?.let { w -> WorkoutDetailSheet(vm, w) { openWorkout = null } }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val maxH = (maxWidth - 32.dp - 12.dp).coerceIn(200.dp, 380.dp)
-        val minH = 96.dp
-        val maxPx = with(density) { maxH.toPx() }
-        val minPx = with(density) { minH.toPx() }
-        var hPx by remember(maxPx) { mutableStateOf(maxPx) }
-        val conn = remember(maxPx, minPx) {
-            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
-                    if (available.y < 0f && hPx > minPx) {
-                        val n = (hPx + available.y).coerceAtLeast(minPx)
-                        val used = n - hPx
-                        hPx = n
-                        return Offset(0f, used)
-                    }
-                    return Offset.Zero
-                }
-                override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
-                    if (available.y > 0f && hPx < maxPx) {
-                        val n = (hPx + available.y).coerceAtMost(maxPx)
-                        val used = n - hPx
-                        hPx = n
-                        return Offset(0f, used)
-                    }
-                    return Offset.Zero
+    var sets by remember { mutableStateOf(false) }
+    var exercises by remember { mutableStateOf(false) }
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        vm.todayAdvice()?.let { a ->
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(C.strain.copy(alpha = if (C.isLight) 0.16f else 0.22f).compositeOver(C.card)).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Cosa allenare oggi", color = C.text.copy(alpha = 0.75f), fontSize = 13.sp)
+                    Text(a.title, color = C.text, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                    Text(a.text, color = C.text, fontSize = 14.sp, lineHeight = 20.sp)
                 }
             }
         }
-        val figH = with(density) { hPx.toDp() }
-        Column(Modifier.fillMaxSize().nestedScroll(conn)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(figH),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BodyCanvas(false, report, sel, Modifier.height(figH)) { sel = it }
-                BodyCanvas(true, report, sel, Modifier.height(figH)) { sel = it }
-            }
-            androidx.compose.foundation.lazy.LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(blockedColor, "Bloccato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
-                    }
-                }
-                item {
-                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val s = sel?.let { report.states[it] }
-                        if (sel != null && s != null) {
-                            Text(Hevy.muscleName(sel!!), color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            DataList {
-                                DataRow("Stato", MuscleRecovery.statusText(s))
-                                RowDivider()
-                                app.pulse.data.DomsInfo.latest(vm.domsAnswers, sel!!, System.currentTimeMillis())?.let { d ->
-                                    val personal = vm.muscleFactors()[sel!!]
-                                    DataRow(
-                                        app.pulse.data.DomsInfo.label(d), "",
-                                        if (personal == null) "dopo ${app.pulse.data.DomsInfo.MIN_EPISODES} episodi su questo muscolo correggo i suoi tempi"
-                                        else "tempi di questo muscolo corretti x${"%.2f".format(personal)} dal tuo dolore",
-                                    )
-                                    RowDivider()
-                                }
-                                s.lastRecovery?.let { r ->
-                                    DataRow("Sessione di recupero", r.type + " · " + r.durationMin + " min", "solo informativa: non cambia lo stato del muscolo")
-                                    RowDivider()
-                                }
-                                val lastW = s.lastId?.let { id -> vm.allWorkouts(live).firstOrNull { it.id == id } }
-                                DataRow(
-                                    "Ultimo lavoro",
-                                    s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--",
-                                    onClick = lastW?.let { w -> { openWorkout = w } },
-                                )
-                                RowDivider()
-                                DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
-                            }
-                        } else {
-                            Text("Tocca un muscolo per vedere quando l'hai allenato e come sta.", color = C.dim, fontSize = 13.sp)
+        item { TopicHeader("Come stanno", C.strain) }
+        item {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val figH = (maxWidth - 24.dp).coerceIn(200.dp, 340.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
+                    listOf(false to "Davanti", true to "Dietro").forEach { (back, label) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BodyCanvas(back, report, sel, Modifier.height(figH)) { sel = it }
+                            Text(label, color = C.dim, fontSize = 12.sp)
                         }
                     }
                 }
-                item {
-                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Cosa allenare", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (!report.hasLoads && report.blocked.isEmpty()) MuscleRecovery.NO_LOAD_TEXT + " Registra un allenamento e comparirà qui."
-                            else (if (report.ready.isNotEmpty()) "Pronti e sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie settimanali: ${names(report.ready)}.\n" else "") +
-                                (if (report.resting.isNotEmpty()) "Ancora in recupero: " + report.resting.joinToString(", ") { Hevy.muscleName(it.muscle) } + ".\n" else "") +
-                                (if (report.blocked.isNotEmpty()) "Da non caricare (infortunio): " + report.blocked.joinToString(", ") { Hevy.muscleName(it.muscle) } + "." else ""),
-                            color = C.text, fontSize = 14.sp,
-                        )
-                        Text(
-                            "Stima: ${MuscleRecovery.BASE_HOURS.toInt()} ore di base, di più o di meno secondo quante serie hai fatto e quanto erano dure. Valori scelti a mano, non una misura.",
-                            color = C.dim, fontSize = 12.sp,
-                        )
-                    }
-                }
-                if (pending.isNotEmpty()) {
-                    item { Text("Quali muscoli hai affaticato?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)) }
-                    items(pending.size) { i -> PendingQuestion(vm, pending[i]) }
-                }
-                item {
-                    Text(
-                        "Pesi: i muscoli vengono dalle serie di Hevy (principale per intero, secondari per metà). Gli altri sport usano regole (basket e corsa → gambe, nuoto → spalle e schiena…) o la tua risposta. Il recupero del Fitbit allunga o accorcia i tempi.",
-                        color = C.dim, fontSize = 12.sp,
-                    )
-                }
-                // spazio finale: permette alle sagome di rimpicciolirsi anche con poco contenuto
-                item { androidx.compose.foundation.layout.Spacer(Modifier.height(260.dp)) }
             }
         }
+        item {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Legend(C.recovery, "Riposato"); Legend(C.warn, "In recupero"); Legend(C.bad, "Affaticato"); Legend(blockedColor, "Bloccato"); Legend(C.dim.copy(alpha = 0.4f), "Nessun dato")
+            }
+        }
+        item {
+            val m = sel
+            val s = m?.let { report.states[it] }
+            if (m != null && s != null) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.strain)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(Hevy.muscleName(m), color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    MuscleDetail(vm, live, m, s) { openWorkout = it }
+                }
+            } else {
+                Text(
+                    "Tocca un muscolo per vedere quando l'hai allenato.", color = C.dim, fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        if (pending.isNotEmpty()) {
+            item { Text("Quali muscoli hai affaticato?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)) }
+            items(pending.size) { i -> PendingQuestion(vm, pending[i]) }
+        }
+        if (!report.hasLoads && report.blocked.isEmpty()) item {
+            Text(MuscleRecovery.NO_LOAD_TEXT + " Registra un allenamento e comparirà qui.", color = C.dim, fontSize = 14.sp)
+        }
+        if (report.resting.isNotEmpty()) item {
+            Column {
+                TopicHeader("In recupero", C.strain)
+                report.resting.forEach { s ->
+                    MuscleRow(s, if (s.hoursLeft > 0) "ancora circa ${s.hoursLeft} h" else MuscleRecovery.statusText(s)) { sheetMuscle = s.muscle }
+                }
+            }
+        }
+        if (report.ready.isNotEmpty()) item {
+            Column {
+                TopicHeader("Pronti", C.strain, hint = "sotto le ${MuscleRecovery.WEEKLY_GOAL.toInt()} serie in 7 giorni")
+                report.ready.forEach { s -> MuscleRow(s, lastWorkText(s.lastMs)) { sheetMuscle = s.muscle } }
+            }
+        }
+        if (report.blocked.isNotEmpty()) item {
+            Column {
+                TopicHeader("Fermi per infortunio", C.strain)
+                report.blocked.forEach { s -> MuscleRow(s, s.injuries.joinToString(", ")) { sheetMuscle = s.muscle } }
+            }
+        }
+        if (vm.hevyWorkouts.isNotEmpty()) {
+            item { Box(Modifier.padding(top = 8.dp)) { OpenRow("Serie per muscolo", "Ultimi 7 giorni e 4 settimane, dalla palestra") { sets = true } } }
+            item { OpenRow("Esercizi", "Carichi, record e andamento") { exercises = true } }
+        } else item {
+            Text("Serie per muscolo ed esercizi compaiono quando colleghi Hevy nelle impostazioni.", color = C.dim, fontSize = 13.sp)
+        }
+        item {
+            Text(
+                "Stima: ${MuscleRecovery.BASE_HOURS.toInt()} ore di base, di più o di meno secondo quante serie hai fatto e quanto erano dure. Valori scelti a mano, non una misura.\n" +
+                    "Pesi: i muscoli vengono dalle serie di Hevy (principale per intero, secondari per metà). Gli altri sport usano regole (basket e corsa → gambe, nuoto → spalle e schiena…) o la tua risposta. Il recupero del Fitbit allunga o accorcia i tempi.",
+                color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+    val sm = sheetMuscle
+    val ss = sm?.let { report.states[it] }
+    if (sm != null && ss != null) DetailSheet({ sheetMuscle = null }) {
+        Text(Hevy.muscleName(sm), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        MuscleDetail(vm, live, sm, ss) { openWorkout = it }
+    }
+    if (sets) HevySetsSheet(vm) { sets = false }
+    if (exercises) HevyExerciseList(vm) { exercises = false }
+    openWorkout?.let { w -> WorkoutDetailSheet(vm, w) { openWorkout = null } }
+}
+
+/** Stato, dolore, ultimo lavoro e serie della settimana di un muscolo. */
+@Composable
+private fun MuscleDetail(vm: MainViewModel, live: List<WorkoutItem>, muscle: String, s: MuscleState, onWorkout: (WorkoutItem) -> Unit) {
+    DataList {
+        DataRow("Stato", MuscleRecovery.statusText(s))
+        RowDivider()
+        app.pulse.data.DomsInfo.latest(vm.domsAnswers, muscle, System.currentTimeMillis())?.let { d ->
+            val personal = vm.muscleFactors()[muscle]
+            DataRow(
+                app.pulse.data.DomsInfo.label(d), "",
+                if (personal == null) "dopo ${app.pulse.data.DomsInfo.MIN_EPISODES} episodi su questo muscolo correggo i suoi tempi"
+                else "tempi di questo muscolo corretti x${"%.2f".format(personal)} dal tuo dolore",
+            )
+            RowDivider()
+        }
+        s.lastRecovery?.let { r ->
+            DataRow("Sessione di recupero", r.type + " · " + r.durationMin + " min", "solo informativa: non cambia lo stato del muscolo")
+            RowDivider()
+        }
+        val lastW = s.lastId?.let { id -> vm.allWorkouts(live).firstOrNull { it.id == id } }
+        DataRow(
+            "Ultimo lavoro",
+            s.lastMs?.let { dayFmt.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) + (if (s.lastLabel.isNotBlank()) " · ${s.lastLabel}" else "") } ?: "--",
+            onClick = lastW?.let { w -> { onWorkout(w) } },
+        )
+        RowDivider()
+        DataRow("Serie negli ultimi 7 giorni", "${Hevy.fmtKg(Math.round(s.weeklySets * 2) / 2.0)} su ${MuscleRecovery.WEEKLY_GOAL.toInt()}")
+    }
+}
+
+private fun lastWorkText(lastMs: Long?): String {
+    if (lastMs == null) return "nessun lavoro recente"
+    val days = java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochMilli(lastMs).atZone(ZoneId.systemDefault()).toLocalDate(), java.time.LocalDate.now())
+    return when (days) {
+        0L -> "ultimo lavoro oggi"
+        1L -> "ultimo lavoro ieri"
+        else -> "ultimo lavoro $days giorni fa"
+    }
+}
+
+/** Riga di un muscolo: pallino del suo stato, nome e quanto manca (o da quanto è fermo). */
+@Composable
+private fun MuscleRow(s: MuscleState, value: String, onClick: () -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(stateColor(s)))
+            Text(Hevy.muscleName(s.muscle), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+            Text(value, color = C.dim, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).padding(start = 10.dp))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+    }
+}
+
+/** Riga che apre un approfondimento. */
+@Composable
+private fun OpenRow(title: String, caption: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(topicFill(C.strain)).clickable(onClick = onClick).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(caption, color = C.dim, fontSize = 12.sp)
+        }
+        Text("Apri", color = C.accent, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -312,17 +373,6 @@ private fun PendingQuestion(vm: MainViewModel, w: WorkoutItem) {
             }
         }
         TextButton(onClick = { vm.setWorkoutMuscles(w.id, chosen.toList()) }, enabled = chosen.isNotEmpty()) { Text("Conferma", color = C.accent) }
-    }
-}
-
-/** "Consiglio per oggi" nello Sport: stessa regola della notifica del mattino. */
-@Composable
-fun AdviceCard(vm: MainViewModel) {
-    val a = vm.todayAdvice() ?: return
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Oggi", color = C.dim, fontSize = 12.sp)
-        Text(a.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(a.text, color = C.dim, fontSize = 14.sp)
     }
 }
 

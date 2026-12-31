@@ -68,7 +68,7 @@ fun LoadCard(vm: MainViewModel, compact: Boolean = false, modifier: Modifier = M
 }
 
 @Composable
-private fun LoadSheet(vm: MainViewModel, l: LoadSummary, onDismiss: () -> Unit) {
+internal fun LoadSheet(vm: MainViewModel, l: LoadSummary, onDismiss: () -> Unit) {
     DetailSheet(onDismiss) {
         SheetHeader(
             "Carico di allenamento", "%.0f".format(l.current.load), if (l.warning) C.warn else C.strain,
