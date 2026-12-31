@@ -163,7 +163,7 @@ class SportShotsTest {
             screen("${p}07_sport_schermo")
             onVm { it.historyRequest = WorkoutHistory.request(null, null, null, LocalDate.now()) }
             screen("${p}08_storico_schermo")
-            tap("Palestra", last = true)
+            onVm { it.historyRequest = WorkoutHistory.request("mese", null, "palestra", LocalDate.now()) }
             screen("${p}09_filtro_palestra")
         }
         shell("wm size 1080x7000")
@@ -178,7 +178,7 @@ class SportShotsTest {
             tap("Esercizi", scroll = true)
             screen("${p}16_esercizi")
         }
-        shell("wm size 1080x4200")
+        shell("wm size 1080x5200")
         withApp(theme, "Sport") { _ ->
             tap("Allenamenti")
             tap("VO₂ max e recupero cardio", scroll = true)
