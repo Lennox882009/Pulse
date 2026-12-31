@@ -106,17 +106,15 @@ class HealthRepository(private val context: Context) {
         val hr = runCatching {
             readAll<HeartRateRecord>(s, e).flatMap { r -> r.samples.map { NightPoint(it.time, it.beatsPerMinute.toDouble()) } }
         }.getOrDefault(emptyList())
-        val hrv = runCatching {
-            readAll<HeartRateVariabilityRmssdRecord>(s, e).map { NightPoint(it.time, it.heartRateVariabilityMillis) }
-        }.getOrDefault(emptyList())
+        val hrv = hrvNight(s, e)
         val resp = respiration(s, e)
         val spo2 = runCatching { readAll<OxygenSaturationRecord>(s, e).map { NightPoint(it.time, it.percentage.value) } }.getOrDefault(emptyList())
             .ifEmpty { GoogleSpo2.load(context, s, e) }
         return NightSeries(
             mapOf(
                 NightSignal.HR to clean(NightSignal.HR, hr),
-                NightSignal.HRV to clean(NightSignal.HRV, hrv),
-                // Già filtrata: può stare poco dopo la fine della notte.
+                // HRV e respirazione sono già filtrate: possono stare poco dopo la fine della notte.
+                NightSignal.HRV to hrv,
                 NightSignal.RESP to resp,
                 NightSignal.SPO2 to clean(NightSignal.SPO2, spo2),
             ),
@@ -143,6 +141,16 @@ class HealthRepository(private val context: Context) {
             .ifEmpty { GoogleSpo2.load(context, start, end).map { it.value } }
             .filter { it in 80.0..100.0 }
         return Triple(resp.takeIf { it.isNotEmpty() }?.average(), temp.takeIf { it.isNotEmpty() }?.average(), spo2.takeIf { it.isNotEmpty() }?.average())
+    }
+
+    /** L'HRV di una notte, in ordine di tempo, con la stessa regola del valore del giorno (vedi [HrvNights.night]). */
+    private suspend fun hrvNight(start: Instant, end: Instant): List<NightPoint> {
+        val raw = runCatching {
+            // La fine dell'intervallo di lettura è esclusa: un secondo in più per non perdere la misura scritta lì.
+            readAll<HeartRateVariabilityRmssdRecord>(start, NightWindow.afterWake(end).plusSeconds(1))
+                .map { NightPoint(it.time, it.heartRateVariabilityMillis) }
+        }.getOrDefault(emptyList()).filter { it.value in NightSignal.HRV.min..NightSignal.HRV.max }
+        return NightWindow.nightOrWake(raw, { it.time }, start, end).sortedBy { it.time }
     }
 
     /** La respirazione di una notte, in ordine di tempo (vedi [NightWindow.nightOrWake]). */
@@ -533,6 +541,19 @@ class HealthRepository(private val context: Context) {
             )[StepsRecord.COUNT_TOTAL]
             lines += "Passi oggi: ${total ?: "nessun dato"}"
         }.onFailure { lines += "Passi oggi: errore ${it.javaClass.simpleName}" }
+        runCatching {
+            val from = end.minus(Duration.ofDays(7))
+            val hrv = readAll<HeartRateVariabilityRmssdRecord>(from, end)
+            val nights = readAll<SleepSessionRecord>(from, end)
+                .filter { Duration.between(it.startTime, it.endTime).toMinutes() >= HrvNights.MIN_SLEEP_MIN }
+                .sortedByDescending { it.endTime }.take(5)
+            lines += "HRV notte per notte (minuti dal risveglio, negativo = nel sonno):"
+            nights.forEach { n ->
+                val near = hrv.filter { it.time >= n.startTime && it.time <= NightWindow.afterWake(n.endTime) }
+                val last = near.maxByOrNull { it.time }?.let { Duration.between(n.endTime, it.time).toMinutes() }
+                lines += "  ${n.endTime.atZone(zone).toLocalDate()}: ${near.size} misure" + (last?.let { ", ultima a $it" } ?: "")
+            }
+        }.onFailure { lines += "HRV notte per notte: errore ${it.javaClass.simpleName}" }
         lines += "Dati in più (30 g):"
         suspend fun <T : Record> probe(name: String, perm: String, read: suspend () -> List<T>, at: (T) -> Instant) {
             if (perm !in granted) { lines += "  $name: permesso non concesso"; return }

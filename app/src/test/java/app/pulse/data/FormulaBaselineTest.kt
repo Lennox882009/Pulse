@@ -611,6 +611,18 @@ class FitbitAirTest {
         org.junit.Assert.assertNull(HrvNights.night(listOf(at(99_999) to 70.0), sleep(420)))
     }
 
+    @org.junit.Test fun hrvWrittenAtWakeBelongsToTheNight() {
+        val night = sleep(420)
+        val end = night.end
+        // La misura scritta nell'istante del risveglio, o poco dopo, è quella della notte.
+        org.junit.Assert.assertEquals(70.0, HrvNights.night(listOf(end to 70.0), night)!!, 1e-9)
+        org.junit.Assert.assertEquals(72.0, HrvNights.night(listOf(end.plusSeconds(600) to 72.0), night)!!, 1e-9)
+        // Se ce n'è una nel sonno, quelle successive non entrano.
+        org.junit.Assert.assertEquals(50.0, HrvNights.night(listOf(at(600) to 50.0, end.plusSeconds(600) to 90.0), night)!!, 1e-9)
+        // Oltre tre ore dal risveglio è una misura di giorno.
+        org.junit.Assert.assertNull(HrvNights.night(listOf(end.plusSeconds(3 * 3600 + 1) to 70.0), night))
+    }
+
     @org.junit.Test fun missingHrvKeepsBaselineAndRecoveryHonest() {
         val d = { n: Int -> today.minusDays(n.toLong()) }
         val nights = (1..10).associate { d(it) to 60.0 + it % 3 }

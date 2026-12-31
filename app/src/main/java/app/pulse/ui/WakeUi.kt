@@ -1,7 +1,5 @@
 package app.pulse.ui
 
-import android.app.TimePickerDialog
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,10 +37,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
-
-private fun pickTime(context: Context, initial: Int, onPick: (Int) -> Unit) {
-    TimePickerDialog(context, { _, h, m -> onPick(h * 60 + m) }, initial / 60, initial % 60, true).show()
-}
 
 private fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.ITALIAN)
 

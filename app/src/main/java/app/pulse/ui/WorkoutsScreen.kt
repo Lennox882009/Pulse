@@ -1,5 +1,6 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import kotlin.math.roundToInt
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +145,7 @@ fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit)
             Text(it, color = C.dim, fontSize = 12.sp)
         }
         AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "workout-${w.id}", height = 8.dp)
+        WorkoutHrChart(vm, w)
         androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
         DataList {
             DataRow("Durata", fmtMin(minutesOf(w)))
@@ -180,6 +184,26 @@ fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit)
     }
 }
 
+/** Il battito durante l'allenamento, come nella scheda di Oggi; senza abbastanza misure non compare. */
+@Composable
+private fun WorkoutHrChart(vm: MainViewModel, w: WorkoutItem) {
+    LaunchedEffect(w.id, w.end, vm.metrics) { vm.loadWorkoutHr(w) }
+    val samples = vm.workoutHr[w.id]
+    val points = remember(samples, w.start, w.end) { app.pulse.data.HrTrace.points(samples.orEmpty(), w.start, w.end) }
+    if (points.size < 5) return
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "Battito · da ${points.minOf { it.bpm }.roundToInt()} a ${points.maxOf { it.bpm }.roundToInt()} bpm",
+            color = C.dim, fontSize = 12.sp,
+        )
+        HrArea(points, hrGap(w), C.strain, height = 140.dp)
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(endFmt.format(w.start), color = C.dim, fontSize = 12.sp)
+            Text(endFmt.format(w.end), color = C.dim, fontSize = 12.sp)
+        }
+    }
+}
+
 @Composable
 private fun Big(label: String, value: String, color: androidx.compose.ui.graphics.Color = C.text) {
     Column {
@@ -187,6 +211,8 @@ private fun Big(label: String, value: String, color: androidx.compose.ui.graphic
         Text(value, color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+private val addDayFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
 
 private val endFmt: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
 
@@ -311,6 +337,7 @@ private fun AddWorkoutSheet(vm: MainViewModel, onRequestWrite: () -> Unit, onDis
     var time by remember { mutableStateOf(defaultStart.toLocalTime().toString().take(5)) }
     var minutes by remember { mutableStateOf("60") }
     var saving by remember { mutableStateOf(false) }
+    var pickDate by remember { mutableStateOf(false) }
     DetailSheet(onDismiss) {
         Text("Registra allenamento", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("Si scrive su Health Connect e puoi rinominarlo o eliminarlo.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
@@ -320,14 +347,19 @@ private fun AddWorkoutSheet(vm: MainViewModel, onRequestWrite: () -> Unit, onDis
             }
         }
         GlassField(title, { title = it }, Modifier.padding(top = 12.dp), label = { Text("Nome (facoltativo)") }, singleLine = true)
-        GlassField(date, { date = it }, Modifier.padding(top = 8.dp), label = { Text("Data (AAAA-MM-GG)") }, singleLine = true)
-        GlassField(time, { time = it }, Modifier.padding(top = 8.dp), label = { Text("Inizio (HH:MM)") }, singleLine = true)
+        Text("Inizio", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { pickDate = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
+            ) { Text(java.time.LocalDate.parse(date).format(addDayFmt), color = C.text) }
+            TimeButton(time, { time = it }, Modifier.weight(0.6f))
+        }
         GlassField(minutes, { minutes = it.filter(Char::isDigit) }, Modifier.padding(top = 8.dp), label = { Text("Durata (minuti)") }, singleLine = true)
         androidx.compose.foundation.layout.Row {
             androidx.compose.material3.TextButton(onClick = onRequestWrite) { Text("Consenti la scrittura", color = C.dim) }
             androidx.compose.material3.TextButton(enabled = !saving, onClick = {
                 val start = runCatching { java.time.LocalDate.parse(date).atTime(java.time.LocalTime.parse(time)).atZone(zone).toInstant() }.getOrNull()
-                if (start == null) { vm.reportError("Data o ora non valide: usa AAAA-MM-GG e HH:MM."); return@TextButton }
+                if (start == null) { vm.reportError("Scegli data e ora di inizio."); return@TextButton }
                 saving = true
                 vm.registerWorkout(title, app.pulse.data.HealthWriter.sportTypes[sport].first, start, minutes.toIntOrNull() ?: 0) { failure ->
                     saving = false
@@ -336,4 +368,5 @@ private fun AddWorkoutSheet(vm: MainViewModel, onRequestWrite: () -> Unit, onDis
             }) { Text("Registra", color = C.accent, fontWeight = FontWeight.SemiBold) }
         }
     }
+    if (pickDate) DateDialog(java.time.LocalDate.parse(date), { date = it.toString() }) { pickDate = false }
 }

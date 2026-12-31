@@ -613,7 +613,8 @@ private fun ActionEditSheet(action: CoachAction, spec: ActionSpec, onDismiss: ()
         Text("Sono proposte del coach: correggile se serve.", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.forEach { f ->
-                GlassField(
+                if (f.time) TimeChoice(f, values[f.key] ?: "") { values[f.key] = it }
+                else GlassField(
                     values[f.key] ?: "",
                     { v -> values[f.key] = if (f.numeric) v.filter { it.isDigit() || it == '.' || it == ',' } else v },
                     label = { Text(f.label) },
@@ -632,6 +633,24 @@ private fun ActionEditSheet(action: CoachAction, spec: ActionSpec, onDismiss: ()
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
         ) { Text(spec.button, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+    }
+}
+
+/** Campo orario di una card del Coach: selettore d'orario più le eventuali parole ammesse. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun TimeChoice(field: app.pulse.data.ActionField, value: String, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(field.label, color = C.dim, fontSize = 12.sp)
+        TimeButton(value, onPick, Modifier.fillMaxWidth())
+        if (field.choices.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            field.choices.forEach { c ->
+                androidx.compose.material3.FilterChip(
+                    selected = value.equals(c, ignoreCase = true), onClick = { onPick(c) },
+                    label = { Text(c.replaceFirstChar { it.uppercase() }) },
+                )
+            }
+        }
     }
 }
 

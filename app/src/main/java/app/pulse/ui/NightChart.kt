@@ -100,6 +100,8 @@ private fun NightSignalChart(signal: NightSignal, raw: List<NightPoint>, sleep: 
     val span = (hi - lo).coerceAtLeast(1.0)
     val t0 = sleep.start.toEpochMilli().toDouble()
     val dt = (sleep.end.toEpochMilli() - sleep.start.toEpochMilli()).coerceAtLeast(1L).toDouble()
+    // Con un solo valore non c'è un andamento da disegnare.
+    if (raw.size == 1) return
     Canvas(Modifier.fillMaxWidth().height(140.dp)) {
         val pad = 8.dp.toPx()
         val w = size.width - 2 * pad
