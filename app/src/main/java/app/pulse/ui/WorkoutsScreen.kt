@@ -162,7 +162,7 @@ private fun LastWorkoutCard(vm: MainViewModel, w: WorkoutItem, onClick: () -> Un
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("%.1f".format(w.strain), "sforzo", Modifier.weight(1f))
             Stat(w.avgHr?.toString() ?: "--", "FC media", Modifier.weight(1f))
-            Stat(w.maxHr?.toString() ?: "--", "FC massima", Modifier.weight(1f))
+            Stat(w.maxHr?.toString() ?: "--", "FC max", Modifier.weight(1f))
             when {
                 sets != null -> Stat(sets.toString(), "serie", Modifier.weight(1f))
                 w.distanceM != null -> Stat(app.pulse.data.WorkoutStats.distanceText(w.distanceM), "distanza", Modifier.weight(1f))
