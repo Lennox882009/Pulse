@@ -280,6 +280,7 @@ fun WorkoutHistoryScreen(vm: MainViewModel, onDismiss: () -> Unit) {
                     StackedBars(days, days.map { weekDay.format(it.start) }, "giorno")
                 }
                 item { SportLegend(filter) }
+                if (inside.isNotEmpty()) item { Box(Modifier.padding(top = 16.dp)) { TopicHeader("Tutta la settimana", C.strain) } }
                 items(inside, key = { it.id }) { w -> WorkoutRow(vm, w, RowDate.LONG) { openId = w.id } }
             }
             PeriodSpan.YEAR -> {

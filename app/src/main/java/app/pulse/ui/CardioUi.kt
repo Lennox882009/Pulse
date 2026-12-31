@@ -102,7 +102,7 @@ private fun MonthTile(title: String, value: String, previous: String, modifier: 
     Column(modifier.clip(RoundedCornerShape(20.dp)).background(topicFill(C.strain)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, color = C.dim, fontSize = 13.sp)
         Text(value, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("mese scorso a questo punto $previous", color = C.dim, fontSize = 12.sp)
+        Text("mese scorso a questo punto\n$previous", color = C.dim, fontSize = 12.sp, lineHeight = 17.sp)
     }
 }
 
