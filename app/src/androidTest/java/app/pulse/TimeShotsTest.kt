@@ -63,6 +63,13 @@ class TimeShotsTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
+    private fun dismissTip() {
+        if (rule.onAllNodesWithText("Ho capito").fetchSemanticsNodes().isNotEmpty()) {
+            rule.onAllNodesWithText("Ho capito").onFirst().performClick()
+            settle()
+        }
+    }
+
     private val anyTime = SemanticsMatcher("testo HH:MM") { n ->
         n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.matches(Regex("""\d\d:\d\d""")) }
     }
@@ -89,6 +96,7 @@ class TimeShotsTest {
                     vm.previewNight(sl.start, NightSeries(mapOf(NightSignal.HR to hr, NightSignal.HRV to listOf(NightPoint(sl.end, 101.0)))))
                 }
             }
+            dismissTip()
             if (tab != "Oggi") {
                 rule.onAllNodesWithText(tab).onLast().performClick()
                 settle()
@@ -98,14 +106,19 @@ class TimeShotsTest {
     }
 
     private fun flows(m: DayMetrics, theme: String, prefix: String) {
+        // Schermo alto: il grafico della notte sta in fondo alla pagina.
+        shell("wm size 1080x4200")
         withApp(m, theme, "Salute") { onVm ->
             onVm { it.healthSection = 0 }
             rule.onAllNodesWithText("HRV").onFirst().performScrollTo().performClick()
             settle()
             shot("${prefix}1_hrv")
         }
+        shell("wm size reset")
         withApp(m, theme, "Oggi") { _ ->
             rule.onAllNodesWithText(m.workouts.first().title).onFirst().performScrollTo().performClick()
+            settle()
+            dismissTip()
             screen("${prefix}2_dettaglio")
         }
         withApp(m, theme, "Salute") { onVm ->
@@ -115,10 +128,12 @@ class TimeShotsTest {
             rule.onAllNodes(anyTime).onLast().performClick()
             screen("${prefix}4_selettore")
         }
+        shell("wm size 1080x4200")
         withApp(m, theme, "Sport") { _ ->
-            rule.onAllNodesWithText("+ Registra allenamento").onFirst().performScrollTo().performClick()
+            rule.onAllNodesWithText("Registra allenamento", substring = true).onFirst().performClick()
             screen("${prefix}5_registra")
         }
+        shell("wm size reset")
         withApp(m, theme, "Coach") { onVm ->
             onVm { vm ->
                 vm.chat.clear()
@@ -142,6 +157,7 @@ class TimeShotsTest {
             flows(m, "light", "b")
         } finally {
             shell("settings put system font_scale 1.0")
+            shell("wm size reset")
         }
     }
 }
