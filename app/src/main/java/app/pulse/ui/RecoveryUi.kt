@@ -214,7 +214,7 @@ private fun RecoveryFormSheet(vm: MainViewModel, original: RecoverySession?, onD
         Text("Quando", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text(day.format(dayFmt), color = C.text) }
-            GlassField(time, { time = it.filter { c -> c.isDigit() || c == ':' }.take(5) }, Modifier.weight(0.6f), label = { Text("Ora") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            TimeButton(time, { time = it }, Modifier.weight(0.6f))
         }
         Text("Zone coinvolte (se non ne scegli, vale per tutto il corpo)", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         ZonePicker(zones, { z -> zones = if (z in zones) zones - z else zones + z })

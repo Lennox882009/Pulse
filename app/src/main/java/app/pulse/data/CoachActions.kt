@@ -19,6 +19,10 @@ class ActionField(
     val numeric: Boolean = true,
     /** Campo tecnico (per esempio l'id di un pasto): non si mostra né si modifica. */
     val hidden: Boolean = false,
+    /** Orario "HH:MM": si sceglie dal selettore invece di scriverlo. */
+    val time: Boolean = false,
+    /** Valori che un campo orario accetta al posto di un'ora, mostrati come scelte. */
+    val choices: List<String> = emptyList(),
 )
 
 class ActionSpec(
@@ -139,7 +143,7 @@ object CoachActions {
         ),
         ActionSpec(
             "SVEGLIA", "Orario di sveglia", "Imposta",
-            listOf(ActionField("quando", "Quando (domani, lun,mar, feriali, weekend, tutti)", numeric = false), ActionField("ora", "Ora (HH:MM, salta o normale)", numeric = false)),
+            listOf(ActionField("quando", "Quando (domani, lun,mar, feriali, weekend, tutti)", numeric = false), ActionField("ora", "Ora", numeric = false, time = true, choices = listOf("salta", "normale"))),
             onlyPresent = false,
             summary = { f ->
                 val whenText = f["quando"]?.lowercase().orEmpty()
@@ -163,7 +167,7 @@ object CoachActions {
             "REGISTRA_ALLENAMENTO", "Registra allenamento", "Registra",
             listOf(
                 ActionField("titolo", "Nome", numeric = false), ActionField("tipo", "Sport", numeric = false),
-                ActionField("data", "Data (AAAA-MM-GG)", numeric = false), ActionField("ora", "Inizio (HH:MM)", numeric = false),
+                ActionField("data", "Data (AAAA-MM-GG)", numeric = false), ActionField("ora", "Inizio", numeric = false, time = true),
                 ActionField("minuti", "Durata (minuti)"),
             ),
             onlyPresent = false,
@@ -252,18 +256,18 @@ object CoachActions {
             "NOTIFICHE", "Notifiche", "Applica",
             listOf(
                 ActionField("allenamenti", "Dopo l'allenamento (si/no)", numeric = false), ActionField("mattina", "Domanda del mattino (si/no)", numeric = false),
-                ActionField("ora_mattina", "Ora domanda mattino (HH:MM)", numeric = false),
-                ActionField("silenzio_da", "Silenzio da (HH:MM)", numeric = false), ActionField("silenzio_a", "Silenzio fino a (HH:MM)", numeric = false),
+                ActionField("ora_mattina", "Ora domanda mattino", numeric = false, time = true),
+                ActionField("silenzio_da", "Silenzio da", numeric = false, time = true), ActionField("silenzio_a", "Silenzio fino a", numeric = false, time = true),
                 ActionField("sprono", "Spinta ad allenarti (si/no)", numeric = false),
                 ActionField("dolore_muscolare", "Dolore muscolare mattina e sera (si/no)", numeric = false),
                 ActionField("riepilogo", "Riepilogo settimanale della domenica (si/no)", numeric = false),
                 ActionField("consiglio", "Consiglio per oggi al mattino (si/no)", numeric = false),
                 ActionField("letto", "Promemoria della sera per andare a letto (si/no)", numeric = false),
-                ActionField("ora_riepilogo", "Ora del riepilogo (HH:MM)", numeric = false), ActionField("malattia", "Avviso al mattino se più segnali escono dalla tua norma (si/no)", numeric = false),
-                ActionField("diario", "Promemoria del diario del dolore (si/no)", numeric = false), ActionField("ora_diario", "Ora del diario (HH:MM)", numeric = false),
+                ActionField("ora_riepilogo", "Ora del riepilogo", numeric = false, time = true), ActionField("malattia", "Avviso al mattino se più segnali escono dalla tua norma (si/no)", numeric = false),
+                ActionField("diario", "Promemoria del diario del dolore (si/no)", numeric = false), ActionField("ora_diario", "Ora del diario", numeric = false, time = true),
                 ActionField("verifica", "Verifica a fine periodo dei malanni (si/no)", numeric = false), ActionField("ore_verifica", "Ogni quante ore si ripete la verifica (1-12)"),
                 ActionField("recupero_dopo", "Consiglio di recupero subito dopo l'allenamento (si/no)", numeric = false),
-                ActionField("recupero_sera", "Consiglio di recupero la sera (si/no)", numeric = false), ActionField("ora_recupero", "Ora del consiglio serale (HH:MM)", numeric = false),
+                ActionField("recupero_sera", "Consiglio di recupero la sera (si/no)", numeric = false), ActionField("ora_recupero", "Ora del consiglio serale", numeric = false, time = true),
             ),
             onlyPresent = true,
             summary = { f ->
@@ -489,7 +493,7 @@ object CoachActions {
             "RECUPERO_AGGIUNGI", "Sessione di recupero", "Registra",
             listOf(
                 ActionField("tipo", "Tipo", numeric = false), ActionField("minuti", "Minuti"), ActionField("data", "Giorno (AAAA-MM-GG)", numeric = false),
-                ActionField("ora", "Ora (HH:MM)", numeric = false), ActionField("zone", "Zone", numeric = false), ActionField("note", "Note", numeric = false),
+                ActionField("ora", "Ora", numeric = false, time = true), ActionField("zone", "Zone", numeric = false), ActionField("note", "Note", numeric = false),
             ),
             onlyPresent = false,
             summary = { f -> "${f["tipo"] ?: "Recupero"}, ${f["minuti"] ?: "?"} min" + (f["data"]?.let { " il $it" } ?: "") },
@@ -499,7 +503,7 @@ object CoachActions {
             "RECUPERO_MODIFICA", "Correggi una sessione", "Correggi",
             listOf(
                 ActionField("id", "Numero sessione"), ActionField("tipo", "Tipo", numeric = false), ActionField("minuti", "Minuti"),
-                ActionField("data", "Giorno (AAAA-MM-GG)", numeric = false), ActionField("ora", "Ora (HH:MM)", numeric = false),
+                ActionField("data", "Giorno (AAAA-MM-GG)", numeric = false), ActionField("ora", "Ora", numeric = false, time = true),
                 ActionField("zone", "Zone", numeric = false), ActionField("note", "Note", numeric = false),
             ),
             onlyPresent = true,
@@ -631,7 +635,7 @@ object CoachActions {
             "EVENTO_MODIFICA", "Sposta allenamento", "Applica",
             listOf(
                 ActionField("id", "id", hidden = true), ActionField("titolo", "Titolo", numeric = false), ActionField("data", "Data (AAAA-MM-GG)", numeric = false),
-                ActionField("ora", "Ora (HH:MM)", numeric = false), ActionField("minuti", "Durata (minuti)"),
+                ActionField("ora", "Ora", numeric = false, time = true), ActionField("minuti", "Durata (minuti)"),
             ),
             onlyPresent = true,
             summary = { f -> listOfNotNull(f["titolo"], num(f["data"]), num(f["ora"]), num(f["minuti"])?.let { "$it min" }).joinToString(" · ") },

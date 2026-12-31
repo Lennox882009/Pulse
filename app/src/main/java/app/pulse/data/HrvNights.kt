@@ -12,10 +12,13 @@ object HrvNights {
     const val MIN_SLEEP_MIN = 180
     const val RETRO_SYNC_DAYS = 7L
 
-    /** Media delle misure dentro il sonno, solo se il sonno è di almeno 3 ore e c'è almeno una misura. */
+    /**
+     * Media delle misure dentro il sonno (istante del risveglio compreso), solo se il sonno è di almeno 3 ore. Se nel
+     * sonno non ce n'è nessuna valgono quelle scritte al risveglio, come per la respirazione ([NightWindow.nightOrWake]).
+     */
     fun night(records: List<Pair<Instant, Double>>, sleep: SleepSummary?): Double? {
         if (sleep == null || sleep.asleepMin < MIN_SLEEP_MIN) return null
-        val v = records.filter { !it.first.isBefore(sleep.start) && !it.first.isAfter(sleep.end) }.map { it.second }.filter { it > 0 }
+        val v = NightWindow.nightOrWake(records.filter { it.second > 0 }, { it.first }, sleep.start, sleep.end).map { it.second }
         return if (v.isEmpty()) null else v.average()
     }
 

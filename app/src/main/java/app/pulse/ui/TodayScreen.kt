@@ -36,6 +36,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
@@ -349,9 +350,7 @@ private fun WorkoutTodayCard(vm: MainViewModel, w: WorkoutItem, onClick: () -> U
             Text(w.title, color = C.text, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
             Text("${clock(w.start)} · ${Duration.between(w.start, w.end).toMinutes()} min", color = C.dim, fontSize = 13.sp)
         }
-        // Più di 3 minuti senza misure (o di un ventesimo, se l'allenamento è lungo) interrompono la linea.
-        val maxGap = (180_000f / Duration.between(w.start, w.end).toMillis().coerceAtLeast(1L)).coerceAtLeast(0.05f)
-        if (points.size >= 5) HrArea(points, maxGap, C.strain)
+        if (points.size >= 5) HrArea(points, hrGap(w), C.strain)
         val sets = vm.hevyDetail(w.id)?.workingSets?.takeIf { it > 0 }
         Text(
             listOfNotNull(
@@ -368,13 +367,17 @@ private fun WorkoutTodayCard(vm: MainViewModel, w: WorkoutItem, onClick: () -> U
     }
 }
 
+/** Più di 3 minuti senza misure (o di un ventesimo, se l'allenamento è lungo) interrompono la linea. */
+internal fun hrGap(w: WorkoutItem): Float =
+    (180_000f / Duration.between(w.start, w.end).toMillis().coerceAtLeast(1L)).coerceAtLeast(0.05f)
+
 /** Andamento del battito durante l'allenamento; dove mancano misure la linea si interrompe. */
 @Composable
-private fun HrArea(points: List<HrTrace.Point>, maxGap: Float, color: Color) {
+internal fun HrArea(points: List<HrTrace.Point>, maxGap: Float, color: Color, height: Dp = 56.dp) {
     val lo = points.minOf { it.bpm }
     val hi = points.maxOf { it.bpm }
     val spoken = "Battito durante l'allenamento, da ${lo.roundToInt()} a ${hi.roundToInt()} battiti al minuto"
-    Canvas(Modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = spoken }) {
+    Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }) {
         val pad = 2.dp.toPx()
         val span = (hi - lo).coerceAtLeast(10f)
         fun at(p: HrTrace.Point) = Offset(p.x * size.width, pad + (1f - (p.bpm - lo) / span) * (size.height - 2 * pad))
