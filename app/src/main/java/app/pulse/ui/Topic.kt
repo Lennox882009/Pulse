@@ -36,6 +36,9 @@ fun topicFill(color: Color): Color = color.copy(alpha = if (C.isLight) 0.09f els
 /** Fondo di una pagina che ha un suo argomento: appena una velatura del colore sopra lo sfondo. */
 fun pageTint(color: Color): Color = color.copy(alpha = if (C.isLight) 0.06f else 0.07f).compositeOver(C.bg)
 
+/** Il colore dell'argomento per le scritte: schiarito nel tema scuro. */
+fun topicText(color: Color): Color = if (C.isLight) color else lerp(color, Color.White, 0.35f)
+
 /** Testo scuro sui colori d'argomento nel tema scuro, bianco in quello chiaro. */
 fun onTopic(): Color = if (C.isLight) Color.White else Color(0xFF121214)
 
@@ -67,7 +70,7 @@ fun TopicHeader(title: String, color: Color, hint: String? = null, onOpen: (() -
         Box(Modifier.width(6.dp).height(24.dp).clip(RoundedCornerShape(3.dp)).background(color))
         Text(
             title,
-            color = if (C.isLight) color else lerp(color, Color.White, 0.35f),
+            color = topicText(color),
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f).semantics { heading() },

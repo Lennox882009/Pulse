@@ -127,7 +127,7 @@ private fun SleepHero(sl: SleepSummary, targetMin: Int, onOpen: () -> Unit) {
                 val shown = rememberSpringValue(sl.asleepMin.toFloat(), "sleep-dur")
                 Text(fmtMin(shown.toInt()), color = C.text, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Black)
                 val eff = if (sl.inBedMin > 0) sl.asleepMin * 100 / sl.inBedMin else 0
-                Text("${clock.format(sl.start)} – ${clock.format(sl.end)} · efficienza $eff %", color = C.dim, fontSize = 14.sp)
+                Text("${clock.format(sl.start)} – ${clock.format(sl.end)} · efficienza\u00A0$eff\u00A0%", color = C.dim, fontSize = 14.sp)
             }
             Ring(sl.score / 100f, C.sleep, 96.dp, stroke = 9.dp, animationId = "sleep-score-ring") {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

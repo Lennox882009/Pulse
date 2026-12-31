@@ -37,38 +37,34 @@ private val dayFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
 private fun kg(v: Double) = Hevy.fmtKg(Math.round(v * 2) / 2.0) + " kg"
 private fun vol(v: Double) = if (v >= 10_000) "%.1f t".format(v / 1000) else "%,.0f kg".format(v)
 
-/** Scheda nello Sport: serie per muscolo e accesso agli esercizi. */
+/** Serie per muscolo degli ultimi 7 giorni o 4 settimane; un muscolo apre il suo andamento. */
 @Composable
-fun HevyOverviewCard(vm: MainViewModel) {
+internal fun HevySetsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val workouts = vm.hevyWorkouts
-    if (workouts.isEmpty()) return
     var days by remember { mutableStateOf(7) }
-    var list by remember { mutableStateOf(false) }
     var muscle by remember { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
     val sets = remember(workouts, vm.hevyTemplates, days) { HevyStats.muscleSets(workouts, vm.hevyTemplates, today.minusDays(days - 1L), today) }
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Pesi · serie per muscolo", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = { list = true }) { Text("Esercizi", color = C.accent, fontSize = 13.sp) }
-        }
+    DetailSheet(onDismiss) {
+        Text("Serie per muscolo", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
         PillSelector(listOf("7 giorni", "4 settimane"), if (days == 7) 0 else 1, { days = if (it == 0) 7 else 28 })
-        if (sets.isEmpty()) Text("Nessuna serie in questo periodo.", color = C.dim, fontSize = 13.sp)
-        else {
-            val max = sets.values.max()
-            sets.entries.sortedByDescending { it.value }.forEach { (m, n) ->
-                Row(Modifier.fillMaxWidth().clickable { muscle = m }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Hevy.muscleName(m), color = C.text, fontSize = 13.sp, modifier = Modifier.width(120.dp))
-                    Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.dim.copy(alpha = 0.18f))) {
-                        Box(Modifier.fillMaxWidth((n / max).toFloat().coerceIn(0.04f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.strain))
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (sets.isEmpty()) Text("Nessuna serie in questo periodo.", color = C.dim, fontSize = 13.sp)
+            else {
+                val max = sets.values.max()
+                sets.entries.sortedByDescending { it.value }.forEach { (m, n) ->
+                    Row(Modifier.fillMaxWidth().clickable { muscle = m }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Hevy.muscleName(m), color = C.text, fontSize = 13.sp, modifier = Modifier.width(120.dp))
+                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.dim.copy(alpha = 0.18f))) {
+                            Box(Modifier.fillMaxWidth((n / max).toFloat().coerceIn(0.04f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.strain))
+                        }
+                        Text(if (n == Math.floor(n)) n.toInt().toString() else "%.1f".format(n), color = C.dim, fontSize = 12.sp, modifier = Modifier.width(40.dp).padding(start = 8.dp))
                     }
-                    Text(if (n == Math.floor(n)) n.toInt().toString() else "%.1f".format(n), color = C.dim, fontSize = 12.sp, modifier = Modifier.width(40.dp).padding(start = 8.dp))
                 }
+                Text("Il muscolo principale conta per intero, i secondari per metà. Tocca un muscolo per vedere l'andamento.", color = C.dim, fontSize = 11.sp)
             }
-            Text("Il muscolo principale conta per intero, i secondari per metà. Tocca un muscolo per vedere l'andamento.", color = C.dim, fontSize = 11.sp)
         }
     }
-    if (list) HevyExerciseList(vm) { list = false }
     muscle?.let { m ->
         val daily = remember(workouts, vm.hevyTemplates, m) { HevyStats.muscleDaily(workouts, vm.hevyTemplates, m) }
         HistoryExplorer(
@@ -81,7 +77,7 @@ fun HevyOverviewCard(vm: MainViewModel) {
 
 /** Elenco degli esercizi fatti con i pesi, con ricerca; ogni esercizio apre il suo dettaglio. */
 @Composable
-private fun HevyExerciseList(vm: MainViewModel, onDismiss: () -> Unit) {
+internal fun HevyExerciseList(vm: MainViewModel, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<String?>(null) }
     val all = remember(vm.hevyWorkouts) { HevyStats.histories(vm.hevyWorkouts) }

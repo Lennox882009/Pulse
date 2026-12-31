@@ -1188,8 +1188,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Carico degli ultimi 28 giorni con sforzi personalizzati. */
     fun trainingLoad(): app.pulse.data.LoadSummary? {
         @Suppress("UNUSED_VARIABLE") val rev = settingsRev
-        val m = metrics?.let { personalize(it) } ?: return null
-        return app.pulse.data.TrainingLoad.summarize(m.workouts, LocalDate.now(), prefs.loadWarnPct)
+        if (metrics == null) return null
+        // Non bastano gli allenamenti appena letti (sono al massimo 15): servono tutti quelli delle 4 settimane.
+        return app.pulse.data.TrainingLoad.summarize(calendarWorkouts(), LocalDate.now(), prefs.loadWarnPct)
     }
 
     fun setLoadWarn(pct: Int) {
@@ -1527,6 +1528,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Il Coach chiede di aprire la pagina Calendario (mese "AAAA-MM" o giorno "AAAA-MM-GG"). */
     var calendarRequest by mutableStateOf<String?>(null)
+
+    /** Il Coach chiede di aprire lo Storico degli allenamenti nello Sport. */
+    var historyRequest by mutableStateOf<app.pulse.data.HistoryRequest?>(null)
 
     var workoutDays by mutableStateOf<List<app.pulse.data.WorkoutDay>>(emptyList())
         private set
@@ -2691,6 +2695,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("""Recupero: registra una sessione con [[RECUPERO_AGGIUNGI {"tipo":"Stretching","minuti":15,"data":"2026-12-12","ora":"20:30","zone":"quadricipiti, polpacci","note":""}]] (data e ora facoltative; zone facoltative, vuote = tutto il corpo). RECUPERO_MODIFICA {"id":123,"minuti":20} (solo i campi da cambiare), RECUPERO_ELIMINA {"id":123}. Sessione guidata con timer: [[RECUPERO_GUIDATO {"tipo":"Foam roller","passi":"Polpaccio sinistro 60; Polpaccio destro 60; Quadricipiti 2 min"}]] (passi separati da ';', durata in secondi o "2 min", da 10 s a 30 min, al massimo 20; in alternativa "minuti" per un solo passo). Usa solo i preferiti e le zone che non sono bloccate; non promettere effetti sul recupero muscolare. Preferiti: [[RECUPERI_PREFERITI {"tipi":"Stretching, Yoga / Mobilità"}]] (sostituisce l'elenco). Stretching, yoga e pilates letti da Health Connect finiscono qui e non tra gli allenamenti.""")
             appendLine("""Malanni: aggiungi [[MALANNO_AGGIUNGI {"tipo":"infortunio","titolo":"Ginocchio dx","zone":"quadricipiti, polpacci","lato":"destro","gravita":3,"giorni":10,"inizio":"2026-12-10","note":""}]] (tipo: infortunio, malessere, altro; lato solo per infortuni; la durata la decide l'utente: chiedigliela, non stimarla se non te lo chiede). Altre azioni, con "malanno" = titolo: MALANNO_MODIFICA (solo i campi da cambiare), MALANNO_ELIMINA, MALANNO_CHIUDI {"malanno":"Influenza","data":"2026-12-20"} (solo se l'utente dice che è guarito; "data" è il giorno in cui è guarito, anche passato: omettila per oggi; su un malanno già concluso corregge la data), MALANNO_RIAPRI {"malanno":"Ginocchio dx","giorni":7}, MALANNO_ESTENDI {"malanno":"Ginocchio dx","giorni":3}. Diario del dolore: [[DOLORE_AGGIUNGI {"malanno":"Ginocchio dx","dolore":2,"nota":"meglio","data":"2026-12-12"}]], DOLORE_MODIFICA e DOLORE_ELIMINA (malanno + data). Zone ammesse: ${app.pulse.ui.BodyShapes.zoneIds.joinToString(", ") { app.pulse.data.Hevy.muscleName(it).lowercase() }}. Per aprire la scheda: [[APRI_SALUTE {"sezione":"malanni"}]] (sonno, malanni, recupero). Stima su richiesta: [[MALANNO_STIMA {"malanno":"Ginocchio dx","giorni":10}]] (salva solo la tua stima accanto alla durata dell'utente), poi l'utente sceglie con MALANNO_DURATA {"malanno":"Ginocchio dx","scelta":"stima"} oppure "scarta". Privacy: se l'utente vuole che tu non veda i dati di salute usa [[PRIVACY_SALUTE {"condividi":"no"}]] (o "si"). Un malanno non si chiude mai senza la conferma dell'utente.""")
             appendLine("""PAGINA CALENDARIO: dall'icona in alto a sinistra l'utente vede il mese con gli allenamenti (pallini per tipo, colore per sforzo, elenco del giorno, allenamenti pianificati) e quanti ne ha fatto per tipo in un periodo. Per aprirla tu: [[APRI_CALENDARIO {"mese":"2026-12"}]] oppure {"giorno":"2026-12-08"}.""")
+            appendLine("""STORICO ALLENAMENTI: nella pagina Sport, «Apri lo storico»: per settimana, mese o anno, con filtro palestra o altri sport. Per aprirlo tu: [[APRI_STORICO {"periodo":"mese","data":"2026-11","filtro":"palestra"}]] (tutti i campi sono facoltativi).""")
             appendLine("TIPI DI ALLENAMENTO dell'utente (per statistiche e calendario): " + (if (workoutKinds.isEmpty()) "nessuno ancora" else workoutKinds.joinToString("; ") { it.label }) + ". Crea o togli un tipo: [[TIPO_ALLENAMENTO {\"nome\":\"Dr2\",\"sport\":\"Basket\",\"parole\":\"dr2, serie d\",\"colore\":\"blu\"}]] (azione \"elimina\" per toglierlo). Assegna un tipo agli allenamenti di un giorno: [[ASSEGNA_TIPO {\"tipo\":\"Dr2\",\"data\":\"2026-12-08\",\"titolo\":\"basket\"}]] (titolo facoltativo).")
             appendLine("REPORT MENSILE: crea un PDF da condividere con trend, record e confronti col mese prima: [[REPORT_MESE {\"mese\":\"scorso\"}]] oppure \"corrente\".")
             appendLine("BACKUP: puoi esportare tutti i dati in un file o ripristinarli da uno con [[BACKUP {\"azione\":\"esporta\"}]] o [[BACKUP {\"azione\":\"ripristina\"}]] (la scelta del file e la conferma finale le fa l'utente; le chiavi API non sono incluse).")
@@ -3575,6 +3580,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             "APRI_CALENDARIO" -> {
                 calendarRequest = text("giorno") ?: text("mese") ?: LocalDate.now().toString()
+                true
+            }
+            "APRI_STORICO" -> {
+                historyRequest = app.pulse.data.WorkoutHistory.request(text("periodo"), text("data"), text("filtro"), LocalDate.now())
                 true
             }
             "TIPO_ALLENAMENTO" -> {

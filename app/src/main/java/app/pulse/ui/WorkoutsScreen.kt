@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import kotlin.math.roundToInt
@@ -23,10 +22,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse.MainViewModel
+import app.pulse.data.WorkoutFilter
+import app.pulse.data.WorkoutHistory
 import app.pulse.data.WorkoutItem
 import java.time.Duration
 import java.time.ZoneId
@@ -41,96 +46,199 @@ private fun minutesOf(w: WorkoutItem) = Duration.between(w.start, w.end).toMinut
 @Composable
 fun WorkoutsScreen(vm: MainViewModel, onRequest: () -> Unit, onRequestWrite: () -> Unit = {}) {
     HealthGate(vm, onRequest) { m ->
-        val all = vm.allWorkouts(m.workouts)
         var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-        val everything = if (section == 2) all else all.filter { (section == 1) == it.id.startsWith("hevy-") }
-        val cutoff = java.time.Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS)
-        val recent = if (vm.selectedDate == null) everything.filter { it.start >= cutoff } else everything
-        val older = if (vm.selectedDate == null) everything.filter { it.start < cutoff } else emptyList()
-        if (all.isEmpty() && section != 2) {
-            var addEmpty by remember { mutableStateOf(false) }
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    CenterMessage(
-                        "Nessun allenamento",
-                        "Non ci sono sessioni di allenamento su Health Connect. Puoi registrarne una a mano qui sotto.",
-                    )
-                }
-                androidx.compose.material3.TextButton(onClick = { addEmpty = true }, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) {
-                    Text("+ Registra allenamento", color = C.accent, fontSize = 14.sp)
-                }
+        LaunchedEffect(vm.hiddenWorkoutCount(), m.workouts.size) { vm.loadWorkoutDays() }
+        var history by remember { mutableStateOf(false) }
+        LaunchedEffect(vm.historyRequest) { if (vm.historyRequest != null) history = true }
+        if (history) WorkoutHistoryScreen(vm) { history = false }
+        Column(Modifier.fillMaxSize()) {
+            PillSelector(
+                listOf("Allenamenti", "Muscoli"), section.coerceIn(0, 1), { section = it },
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = C.strain, onColor = onTopic(), itemHeight = 40.dp,
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (section == 1) MusclesTab(vm, m.workouts) else SessionsTab(vm, onRequestWrite) { history = true }
             }
-            if (addEmpty) AddWorkoutSheet(vm, onRequestWrite) { addEmpty = false }
-        } else {
-            var open by remember { mutableStateOf<WorkoutItem?>(null) }
-            var explore by remember { mutableStateOf(false) }
-            var add by remember { mutableStateOf(false) }
-            var olderShown by remember { mutableStateOf(20) }
-            androidx.compose.runtime.LaunchedEffect(vm.hiddenWorkoutCount(), m.workouts.size) { vm.loadWorkoutDays() }
-            Column(Modifier.fillMaxSize()) {
-            PillSelector(listOf("Allenamenti", "Pesi", "Corpo"), section, { section = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            if (section == 2) BodySection(vm, m.workouts) else
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Big("Sessioni", recent.size.toString())
-                        Big("Tempo totale", fmtMin(recent.sumOf { minutesOf(it) }))
-                        Big("Sforzo medio", if (recent.isEmpty()) "—" else "%.1f".format(recent.map { it.strain }.average()), C.strain)
-                    }
-                }
-                if (section == 0) {
-                    item { CardioCards(vm, all) }
-                    item { KindQuestionCards(vm, all) }
-                    item { LoadCard(vm) }
-                    item { AdviceCard(vm) }
-                } else item { HevyOverviewCard(vm) }
-                if (everything.isEmpty()) item {
-                    Text(
-                        if (section == 1) "Nessun allenamento con i pesi ancora: collega Hevy nelle impostazioni e comparirà qui."
-                        else "Nessun allenamento di questo tipo ancora.",
-                        color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(8.dp),
-                    )
-                }
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        androidx.compose.material3.TextButton(onClick = { explore = true }) { Text("Storico ⤢", color = C.accent, fontSize = 13.sp) }
-                        androidx.compose.material3.TextButton(onClick = { add = true }) { Text("+ Registra allenamento", color = C.accent, fontSize = 13.sp) }
-                    }
-                }
-                val dupes = vm.duplicateCandidates()
-                items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
-                itemsIndexed(recent, key = { _, w -> w.id }) { _, w ->
-                    Box(Modifier.animateItem()) { WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w } }
-                }
-                if (older.isNotEmpty()) {
-                    item { Text("Più vecchi", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
-                    items(older.take(olderShown), key = { it.id }) { w -> Box(Modifier.animateItem()) { WorkoutCard(w, vm.kindOf(w), vm.injuriesDuring(w)) { open = w } } }
-                    if (older.size > olderShown) item {
-                        androidx.compose.material3.TextButton(onClick = { olderShown += 20 }) {
-                            Text("Mostra altri (${older.size - olderShown})", color = C.accent, fontSize = 13.sp)
-                        }
-                    }
-                }
-                if (vm.hiddenWorkoutCount() > 0) item {
-                    androidx.compose.material3.TextButton(onClick = { vm.restoreHiddenWorkouts() }) {
-                        Text("Ripristina i ${vm.hiddenWorkoutCount()} allenamenti nascosti", color = C.accent, fontSize = 13.sp)
-                    }
-                }
-            }
-            }
-            if (explore) WorkoutHistory(vm) { explore = false }
-            if (add) AddWorkoutSheet(vm, onRequestWrite) { add = false }
-            open?.let { w -> WorkoutDetailSheet(vm, w) { open = null } }
         }
     }
 }
+
+/** La scheda Allenamenti: l'ultimo, il carico della settimana, gli elenchi per categoria e il mese. */
+@Composable
+private fun SessionsTab(vm: MainViewModel, onRequestWrite: () -> Unit, onHistory: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val rev = vm.settingsRev
+    val zone = ZoneId.systemDefault()
+    val all = vm.calendarWorkouts()
+    var openId by remember { mutableStateOf<String?>(null) }
+    var list by remember { mutableStateOf<WorkoutFilter?>(null) }
+    var add by remember { mutableStateOf(false) }
+    var loadOpen by remember { mutableStateOf(false) }
+    val load = vm.trainingLoad()
+    val dupes = vm.duplicateCandidates()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (vm.kindQuestions(all).isNotEmpty()) item { KindQuestionCards(vm, all) }
+        items(dupes.size) { i -> DuplicateCard(vm, dupes[i].first, dupes[i].second) }
+        val last = all.firstOrNull()
+        if (last == null) {
+            item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.strain)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Nessun allenamento", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Quelli di Health Connect e di Hevy compaiono qui. Puoi anche registrarne uno a mano.", color = C.dim, fontSize = 14.sp)
+                }
+            }
+        } else {
+            item { TopicHeader("Ultimo allenamento", C.strain) { openId = last.id } }
+            item { LastWorkoutCard(vm, last) { openId = last.id } }
+            if (load != null) {
+                item { TopicHeader("Carico ultimi 7 giorni", C.strain) { loadOpen = true } }
+                item { WeekLoadCard(vm, load, all, onHistory) }
+            }
+            item { TopicHeader("Allenamenti", C.strain) }
+            listOf(WorkoutFilter.GYM to "Palestra", WorkoutFilter.OTHER to "Altri sport").forEach { (filter, name) ->
+                val group = WorkoutHistory.filter(all, filter)
+                item {
+                    Column {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(name, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            if (group.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { list = filter }) {
+                                Text("Tutti (${group.size})", color = C.accent, fontSize = 13.sp)
+                            }
+                        }
+                        if (group.isEmpty()) Text(
+                            if (filter == WorkoutFilter.GYM) "Nessuna seduta in palestra: collega Hevy nelle impostazioni e comparirà qui."
+                            else "Nessun altro sport registrato.",
+                            color = C.dim, fontSize = 13.sp,
+                        )
+                        group.take(3).forEach { w -> WorkoutRow(vm, w, RowDate.SHORT) { openId = w.id } }
+                    }
+                }
+            }
+        }
+        item { DashedButton("Registra allenamento", C.strain) { add = true } }
+        if (all.isNotEmpty()) item { MonthSection(vm, all, zone) }
+        if (vm.hiddenWorkoutCount() > 0) item {
+            androidx.compose.material3.TextButton(onClick = { vm.restoreHiddenWorkouts() }) {
+                Text("Ripristina i ${vm.hiddenWorkoutCount()} allenamenti nascosti", color = C.accent, fontSize = 13.sp)
+            }
+        }
+    }
+    list?.let { f -> WorkoutListScreen(vm, f) { list = null } }
+    if (add) AddWorkoutSheet(vm, onRequestWrite) { add = false }
+    if (loadOpen && load != null) LoadSheet(vm, load) { loadOpen = false }
+    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailSheet(vm, w) { openId = null } }
+}
+
+private fun whenText(w: WorkoutItem): String {
+    val zone = ZoneId.systemDefault()
+    val day = w.start.atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now()
+    return when (day) {
+        today -> "Oggi alle ${endFmt.format(w.start)}"
+        today.minusDays(1) -> "Ieri alle ${endFmt.format(w.start)}"
+        else -> fmt.format(w.start)
+    }
+}
+
+@Composable
+private fun LastWorkoutCard(vm: MainViewModel, w: WorkoutItem, onClick: () -> Unit) {
+    LaunchedEffect(w.id, w.end, vm.metrics) { vm.loadWorkoutHr(w) }
+    val samples = vm.workoutHr[w.id]
+    val points = remember(samples, w.start, w.end) { app.pulse.data.HrTrace.points(samples.orEmpty(), w.start, w.end) }
+    val kind = vm.kindOf(w)?.label ?: "Palestra".takeIf { WorkoutHistory.isGym(w) }
+    Column(
+        Modifier.fillMaxWidth().pressScale(onClick).clip(RoundedCornerShape(24.dp)).background(topicFill(C.strain)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(w.title, color = C.text, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+            Text(listOfNotNull(whenText(w), "${minutesOf(w)} min", kind).joinToString(" · "), color = C.dim, fontSize = 13.sp)
+        }
+        if (points.size >= 5) HrArea(points, hrGap(w), C.strain, height = 72.dp)
+        val sets = vm.hevyDetail(w.id)?.workingSets?.takeIf { it > 0 }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("%.1f".format(w.strain), "sforzo", Modifier.weight(1f))
+            Stat(w.avgHr?.toString() ?: "--", "FC media", Modifier.weight(1f))
+            Stat(w.maxHr?.toString() ?: "--", "FC max", Modifier.weight(1f))
+            when {
+                sets != null -> Stat(sets.toString(), "serie", Modifier.weight(1f))
+                w.distanceM != null -> Stat(app.pulse.data.WorkoutStats.distanceText(w.distanceM), "distanza", Modifier.weight(1f))
+                else -> Stat(w.kcal?.toString() ?: "--", "kcal", Modifier.weight(1f))
+            }
+        }
+        val during = vm.injuriesDuring(w)
+        if (during.isNotEmpty()) DuringTag(during)
+        app.pulse.data.MechanicalStrain.badge(w.strainSource, w.standardStrain, w.type == androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING)?.let {
+            Text(it, color = C.warn, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = C.dim, fontSize = 12.sp)
+    }
+}
+
+/** Il carico della settimana con lo sforzo di ogni giorno; da qui si apre lo storico. */
+@Composable
+private fun WeekLoadCard(vm: MainViewModel, l: app.pulse.data.LoadSummary, all: List<WorkoutItem>, onHistory: () -> Unit) {
+    val today = java.time.LocalDate.now()
+    val days = WorkoutHistory.lastSevenStrain(all, today, ZoneId.systemDefault())
+    val max = days.maxOf { it.second }.coerceAtLeast(1.0)
+    val color = if (l.warning) C.warn else C.strain
+    val versus = l.ratio?.let {
+        val pct = Math.round((it - 1) * 100).toInt()
+        when {
+            pct > 0 -> "$pct\u00A0% in più della tua media"
+            pct < 0 -> "${-pct}\u00A0% in meno della tua media"
+            else -> "In linea con la tua media"
+        }
+    } ?: "Nessuna settimana precedente con cui confrontare"
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.strain)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("%.0f".format(l.current.load), color = if (l.warning) C.warn else C.text, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Black)
+            Column(Modifier.padding(start = 14.dp)) {
+                val n = l.current.sessions
+                Text("sforzo totale, $n " + if (n == 1) "allenamento" else "allenamenti", color = C.dim, fontSize = 13.sp)
+                Text(versus, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (l.warning) Text("Stai aumentando il carico più in fretta del consueto: occhio al recupero.", color = C.warn, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+            days.forEach { (d, v) ->
+                val name = weekName.format(d)
+                val spoken = "$name: " + if (v > 0) "sforzo ${"%.1f".format(v)}" else "nessun allenamento"
+                Column(
+                    Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = spoken },
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (v > 0) Text("%.1f".format(v), color = C.dim, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                    Box(
+                        Modifier.fillMaxWidth(0.6f).height(if (v > 0) (60.0 * v / max).coerceAtLeast(8.0).dp else 6.dp)
+                            .clip(RoundedCornerShape(if (v > 0) 7.dp else 3.dp))
+                            .background(if (v > 0) color else C.dim.copy(alpha = 0.2f)),
+                    )
+                    Text(name, color = if (d == today) C.text else C.dim, fontSize = 12.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        androidx.compose.material3.OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+            Text("Apri lo storico", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private val weekName = DateTimeFormatter.ofPattern("EEE", Locale.ITALIAN)
 
 /** Dettaglio di un allenamento: sforzo, dati, tipo, voto. Usato da Sport e dalla sezione Corpo. */
 @Composable
@@ -204,57 +312,9 @@ private fun WorkoutHrChart(vm: MainViewModel, w: WorkoutItem) {
     }
 }
 
-@Composable
-private fun Big(label: String, value: String, color: androidx.compose.ui.graphics.Color = C.text) {
-    Column {
-        Text(label, color = C.dim, fontSize = 12.sp)
-        Text(value, color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
 private val addDayFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
 
 private val endFmt: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
-
-@Composable
-private fun WorkoutCard(w: WorkoutItem, kind: app.pulse.data.WorkoutKind?, during: List<app.pulse.data.HealthIssue>, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .pressScale(onClick)
-            .glass(RoundedCornerShape(24.dp))
-            .padding(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(w.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text("%.1f".format(w.strain), color = C.strain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-        Text(fmt.format(w.start) + " – " + endFmt.format(w.end), color = C.dim, fontSize = 13.sp)
-        if (kind != null) Box(Modifier.padding(top = 6.dp)) { KindTag(kind) }
-        if (during.isNotEmpty()) Box(Modifier.padding(top = 6.dp)) { DuringTag(during) }
-        androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-        AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "wk-bar-${w.id}", height = 5.dp)
-        androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Mini("Durata", fmtMin(minutesOf(w)))
-            Mini("FC media", w.avgHr?.let { "$it bpm" } ?: "--")
-            if (w.distanceM != null) Mini("Distanza", app.pulse.data.WorkoutStats.distanceText(w.distanceM)) else Mini("FC max", w.maxHr?.let { "$it bpm" } ?: "--")
-            Mini("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
-        }
-        w.zones?.takeIf { z -> z.sum() > 0 }?.let { z ->
-            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-            ZoneStrip(z)
-        }
-    }
-}
-
-@Composable
-private fun Mini(label: String, value: String) {
-    Column {
-        Text(label, color = C.dim, fontSize = 11.sp)
-        Text(value, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
-}
 
 /** Due sessioni che si sovrappongono: chiede quale tenere. Quella con più dati è consigliata. */
 @Composable
@@ -280,27 +340,6 @@ private fun DuplicateCard(vm: MainViewModel, a: WorkoutItem, b: WorkoutItem) {
         }
         androidx.compose.material3.TextButton(onClick = { vm.keepBothWorkouts(a.id, b.id) }) { Text("Sono due allenamenti diversi", color = C.dim) }
     }
-}
-
-
-/** Storico esteso degli allenamenti: minuti o sforzo totale per giorno, settimana o mese, dal primo allenamento. */
-@Composable
-private fun WorkoutHistory(vm: MainViewModel, onDismiss: () -> Unit) {
-    var byStrain by remember { mutableStateOf(false) }
-    val today = java.time.LocalDate.now()
-    val days = vm.workoutDays
-    val series = remember(days, byStrain) {
-        val m = HashMap<java.time.LocalDate, Double>()
-        days.forEach { d -> m[d.date] = (m[d.date] ?: 0.0) + if (byStrain) d.strain else d.minutes.toDouble() }
-        fullSeries(days.minOfOrNull { it.date } ?: vm.oldestDataDate(), today, m)
-    }
-    HistoryExplorer(
-        if (byStrain) "Sforzo degli allenamenti" else "Minuti di allenamento",
-        C.strain, series,
-        fmt = if (byStrain) { v -> "%.1f".format(v) } else { v -> fmtMin(v.toInt()) },
-        sum = true, initialScale = 1, onDismiss = onDismiss,
-        extra = { PillSelector(listOf("Minuti", "Sforzo"), if (byStrain) 1 else 0, { byStrain = it == 1 }) },
-    )
 }
 
 

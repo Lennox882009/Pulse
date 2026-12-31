@@ -206,6 +206,8 @@ fun PulseApp(
     androidx.compose.runtime.LaunchedEffect(vm.healthRequest) { if (vm.healthRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = 1 } }
     androidx.compose.runtime.LaunchedEffect(vm.settingsRequest) { vm.settingsRequest?.let { settingsPageState.value = it; showSettings = true; vm.settingsRequest = null } }
     androidx.compose.runtime.LaunchedEffect(vm.calendarRequest) { if (vm.calendarRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = true } }
+    // Lo Storico si apre sopra la pagina Sport, che lo mostra quando trova la richiesta.
+    androidx.compose.runtime.LaunchedEffect(vm.historyRequest) { if (vm.historyRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = 2 } }
     BackHandler(enabled = showCalendar && !showSettings) { showCalendar = false }
     val backupCreate = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let { vm.exportBackup(it) } }
     val backupOpen = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.pendingRestore = it } }
@@ -453,12 +455,16 @@ fun PulseApp(
 }
 
 /**
- * Sfondo dell'app: in Salute prende una velatura del colore della scheda aperta. È a parte così il cambio di pagina
+ * Sfondo dell'app: in Salute prende una velatura del colore della scheda aperta, in Sport quella dell'allenamento. È a parte così il cambio di pagina
  * ricompone solo lo sfondo e non tutta l'app.
  */
 @Composable
 private fun TopicBackground(vm: MainViewModel, pagerState: androidx.compose.foundation.pager.PagerState, plain: Boolean) {
-    val target = if (!plain && pagerState.currentPage == 1) app.pulse.ui.pageTint(app.pulse.ui.healthColor(vm.healthSection)) else app.pulse.ui.C.bg
+    val target = when {
+        !plain && pagerState.currentPage == 1 -> app.pulse.ui.pageTint(app.pulse.ui.healthColor(vm.healthSection))
+        !plain && pagerState.currentPage == 2 -> app.pulse.ui.pageTint(app.pulse.ui.C.strain)
+        else -> app.pulse.ui.C.bg
+    }
     val color by androidx.compose.animation.animateColorAsState(target, label = "topic-bg")
     AuroraBackground(color = color)
 }

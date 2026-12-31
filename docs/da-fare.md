@@ -36,6 +36,10 @@ Regole da rispettare, dai principi del progetto:
 - Respirazione e temperatura si misurano solo dentro la sessione di sonno (fatto).
 - Ogni novità visibile deve avere anche un'azione del Coach con conferma.
 
+## Nuovo Storico anche per le altre statistiche
+
+Chiesto dall'utente il 31 dicembre 2026. Lo Storico degli allenamenti (periodo settimana, mese o anno, calendario del mese, totali e confronto col periodo prima) è la prima prova: dopo che l'utente l'ha usato sul telefono, va portato anche agli storici di sonno, peso, passi, alimentazione e delle altre statistiche, che oggi usano ancora la vecchia vista a barre da scorrere di lato.
+
 ## Piano: schermate ispirate a Bevel (16 dicembre 2026)
 
 Idee prese da schermate di Bevel che piacciono. Layout e idee sì; mascotte e tessera «Pro» no. Ogni passo è una PR separata, con CI verde e unione solo su conferma.
