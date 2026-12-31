@@ -20,6 +20,7 @@ import app.pulse.data.HevySet
 import app.pulse.data.HevyTemplate
 import app.pulse.data.HevyWorkout
 import app.pulse.data.Prefs
+import app.pulse.data.WorkoutHistory
 import app.pulse.data.WorkoutItem
 import org.junit.Rule
 import org.junit.Test
@@ -141,6 +142,7 @@ class SportShotsTest {
     private fun flows(theme: String, p: String) {
         shell("wm size 1080x5200")
         withApp(theme, "Sport") { _ ->
+            tap("Allenamenti")
             screen("${p}01_allenamenti")
             tap("Muscoli")
             screen("${p}02_muscoli")
@@ -157,15 +159,34 @@ class SportShotsTest {
             screen("${p}06_settimana")
         }
         shell("wm size reset")
-        withApp(theme, "Sport") { _ ->
+        withApp(theme, "Sport") { onVm ->
             screen("${p}07_sport_schermo")
-            tap("Apri lo storico", scroll = false)
+            onVm { it.historyRequest = WorkoutHistory.request(null, null, null, LocalDate.now()) }
             screen("${p}08_storico_schermo")
             tap("Palestra", last = true)
             screen("${p}09_filtro_palestra")
         }
+        shell("wm size 1080x7000")
+        withApp(theme, "Sport") { _ ->
+            tap("Muscoli")
+            screen("${p}14_muscoli_intero")
+            tap("Serie per muscolo", scroll = true)
+            screen("${p}15_serie")
+        }
+        withApp(theme, "Sport") { _ ->
+            tap("Muscoli")
+            tap("Esercizi", scroll = true)
+            screen("${p}16_esercizi")
+        }
         shell("wm size 1080x4200")
         withApp(theme, "Sport") { _ ->
+            tap("Allenamenti")
+            tap("VO₂ max e recupero cardio", scroll = true)
+            screen("${p}17_vo2")
+        }
+        shell("wm size 1080x4200")
+        withApp(theme, "Sport") { _ ->
+            tap("Allenamenti")
             rule.onAllNodesWithText("Tutti (", substring = true).onFirst().performClick()
             screen("${p}10_tutti")
             rule.onAllNodesWithText("Petto, bicipiti e plyos").onLast().performClick()
