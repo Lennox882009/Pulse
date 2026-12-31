@@ -1018,7 +1018,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var workoutHr by mutableStateOf<Map<String, List<Pair<java.time.Instant, Int>>>>(emptyMap())
         private set
 
+    /** Solo per le schermate di prova (ramo anteprima, non va unito). */
+    private val previewHr = HashSet<String>()
+
+    fun previewWorkoutHr(id: String, samples: List<Pair<java.time.Instant, Int>>) {
+        previewHr.add(id)
+        workoutHr = workoutHr + (id to samples)
+    }
+
+    fun previewMetrics(m: DayMetrics) {
+        metrics = m
+        status = HcStatus.DEMO
+        error = null
+    }
+
+    fun previewNight(start: java.time.Instant, series: app.pulse.data.NightSeries) { nightSeries = start to series }
+
     fun loadWorkoutHr(w: WorkoutItem) {
+        if (w.id in previewHr) return
         viewModelScope.launch {
             val samples = repo.workoutHr(w)
             workoutHr = workoutHr + (w.id to samples)
