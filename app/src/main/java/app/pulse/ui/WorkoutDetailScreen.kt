@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.pulse.MainViewModel
 import app.pulse.data.HrTrace
@@ -62,14 +65,20 @@ private val clockFmt = DateTimeFormatter.ofPattern("HH:mm")
 fun WorkoutDetailScreen(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit) {
     // decorFitsSystemWindows = false: serve perché imePadding tenga la nota sopra la tastiera.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // Senza velo scuro dietro: le barre di sistema restano del colore dell'app, anche nel tema chiaro.
+        val view = LocalView.current
+        SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
         Column(Modifier.fillMaxSize().background(pageTint(C.strain)).systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Chiudi", onDismiss)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(w.title, color = topicText(C.strain), fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                    Text(w.title, color = topicText(C.strain), fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     val start = w.start.atZone(ZoneId.systemDefault())
                     val date = (if (start.year == LocalDate.now().year) dayFmt else dayYearFmt).format(start).replaceFirstChar { it.uppercase() }
-                    Text("$date · ${fmtMin(Duration.between(w.start, w.end).toMinutes().toInt())}", color = C.dim, fontSize = 13.sp)
+                    val minutes = Duration.between(w.start, w.end).toMinutes().toInt()
+                    // Spazi non separabili: la durata va a capo tutta intera.
+                    val length = if (minutes < 60) "$minutes\u00a0min" else "${minutes / 60}\u00a0h\u00a0${minutes % 60}\u00a0min"
+                    Text("$date · $length", color = C.dim, fontSize = 13.sp)
                 }
             }
             Column(
@@ -188,7 +197,9 @@ private fun WorkoutFigures(vm: MainViewModel, w: WorkoutItem) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (figures.isNotEmpty()) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
-            figures.chunked(3).forEach { row ->
+            // Quattro numeri stanno meglio in due righe pari che tre più uno.
+            val columns = if (figures.size == 4) 2 else 3
+            figures.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (value, label) ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -196,7 +207,7 @@ private fun WorkoutFigures(vm: MainViewModel, w: WorkoutItem) {
                             Text(label, color = C.dim, fontSize = 12.sp)
                         }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
