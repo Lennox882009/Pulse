@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.pulse.MainViewModel
 import app.pulse.data.HrTrace
@@ -67,7 +68,15 @@ fun WorkoutDetailScreen(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // Senza velo scuro dietro: le barre di sistema restano del colore dell'app, anche nel tema chiaro.
         val view = LocalView.current
-        SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.setDimAmount(0f)
+            // La finestra della pagina ha le sue icone di sistema: scure sul tema chiaro, chiare su quello scuro.
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = C.isLight
+                isAppearanceLightNavigationBars = C.isLight
+            }
+        }
         Column(Modifier.fillMaxSize().background(pageTint(C.strain)).systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Chiudi", onDismiss)
