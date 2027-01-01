@@ -200,6 +200,8 @@ class WorkoutPageShotsTest {
         prefs.setupDone = true
         try {
             shell("settings put global hide_error_dialogs 1")
+            // Chiude un eventuale avviso di sistema già aperto (capita col launcher dell'emulatore).
+            shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
             flows("dark", "a")
             shell("settings put system font_scale 1.3")
             flows("light", "b")
