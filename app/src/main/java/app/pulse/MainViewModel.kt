@@ -1018,7 +1018,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var workoutHr by mutableStateOf<Map<String, List<Pair<java.time.Instant, Int>>>>(emptyMap())
         private set
 
+    /** Solo per le schermate di prova (ramo anteprima, non va unito). */
+    private val previewHr = HashSet<String>()
+    private var previewData = false
+
+    fun previewWorkoutHr(id: String, samples: List<Pair<java.time.Instant, Int>>) {
+        previewHr.add(id)
+        workoutHr = workoutHr + (id to samples)
+    }
+
+    fun previewMetrics(m: DayMetrics) {
+        metrics = m
+        status = HcStatus.DEMO
+        error = null
+    }
+
+    fun previewArchive(items: List<WorkoutItem>, hevy: List<HevyWorkout>, templates: Map<String, app.pulse.data.HevyTemplate>) {
+        previewData = true
+        workoutArchive = items
+        hevyWorkouts = hevy
+        hevyTemplates = templates
+    }
+
     fun loadWorkoutHr(w: WorkoutItem) {
+        if (w.id in previewHr) return
         viewModelScope.launch {
             val samples = repo.workoutHr(w)
             workoutHr = workoutHr + (w.id to samples)
@@ -1608,6 +1631,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (entryId.startsWith(HevyRepository.PREFIX)) hevyWorkouts.firstOrNull { it.id == entryId.removePrefix(HevyRepository.PREFIX) } else null
 
     fun loadWorkoutDays() {
+        if (previewData) return
         if (hevyWorkouts.isEmpty() && prefs.hevyKey.isNotBlank()) loadHevy()
         viewModelScope.launch {
             val hidden = prefs.hiddenWorkouts
