@@ -96,8 +96,10 @@ fun KindQuestionCards(vm: MainViewModel, all: List<WorkoutItem>) {
 fun KindPicker(vm: MainViewModel, w: WorkoutItem) {
     if (vm.workoutKinds.isEmpty()) return
     val cur = vm.kindOf(w)
-    Text("Tipo", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-    KindChips(vm.workoutKinds, cur?.name) { vm.assignKind(w, it) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PartTitle("Tipo")
+        KindChips(vm.workoutKinds, cur?.name) { vm.assignKind(w, it) }
+    }
 }
 
 /** Impostazioni: i tipi di allenamento creati dall'utente. */

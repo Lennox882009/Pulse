@@ -147,7 +147,7 @@ fun WorkoutListScreen(vm: MainViewModel, filter: WorkoutFilter, onDismiss: () ->
             items(list, key = { it.id }) { w -> WorkoutRow(vm, w, RowDate.SHORT) { openId = w.id } }
         }
     }
-    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailSheet(vm, w) { openId = null } }
+    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailScreen(vm, w) { openId = null } }
 }
 
 /** Lo Storico: per settimana, mese o anno, con il calendario e i totali del periodo. */
@@ -301,7 +301,7 @@ fun WorkoutHistoryScreen(vm: MainViewModel, onDismiss: () -> Unit) {
             Text("Nessun allenamento in questo periodo.", color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
         }
     }
-    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailSheet(vm, w) { openId = null } }
+    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailScreen(vm, w) { openId = null } }
 }
 
 private fun hours(minutes: Int): String = if (minutes >= 100 * 60) "${minutes / 60}h" else fmtMin(minutes)

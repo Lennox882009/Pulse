@@ -273,7 +273,7 @@ fun MusclesTab(vm: MainViewModel, live: List<WorkoutItem>) {
     }
     if (sets) HevySetsSheet(vm) { sets = false }
     if (exercises) HevyExerciseList(vm) { exercises = false }
-    openWorkout?.let { w -> WorkoutDetailSheet(vm, w) { openWorkout = null } }
+    openWorkout?.let { w -> WorkoutDetailScreen(vm, w) { openWorkout = null } }
 }
 
 /** Stato, dolore, ultimo lavoro e serie della settimana di un muscolo. */
