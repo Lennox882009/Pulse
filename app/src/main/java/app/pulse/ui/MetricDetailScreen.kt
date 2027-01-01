@@ -123,7 +123,9 @@ fun MetricDetailScreen(metric: TrendMetric, vm: MainViewModel, onBack: () -> Uni
             }
         }
         if (m != null) Box(Modifier) { Explanation(metric, m, vm.recoveryNote(), vm.sickDays.phase(today)) }
-        if (explore) {
+        // Per lo sforzo "Tutto lo storico" è lo Storico degli allenamenti, come nello Sport.
+        if (explore && metric == TrendMetric.STRAIN) WorkoutHistoryScreen(vm) { explore = false }
+        if (explore && metric != TrendMetric.STRAIN) {
             val full = remember(vm.history, calibration, vm.showRawHistory, metric, allDays) { trendSeries(vm.personalHistory(), metric, allDays, today).map { it.date to it.value } }
             HistoryExplorer(metric.label, metric.color, full, metric.fmt, bars = metric.bars, sum = false, onDismiss = { explore = false })
         }
