@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -81,36 +82,9 @@ fun HevySettings(vm: MainViewModel) {
 
 private fun kgText(v: Double): String = if (v >= 10_000) "%.1f t".format(v / 1000) else "%,.0f kg".format(v)
 
-/** Esercizi, serie, volume e muscoli di un allenamento di Hevy. */
-@Composable
-fun HevyWorkoutDetail(vm: MainViewModel, w: WorkoutItem) {
-    val h = vm.hevyDetail(w.id) ?: return
-    val tpl = vm.hevyTemplates
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Stat("Volume", kgText(h.volumeKg))
-            Stat("Serie", h.workingSets.toString())
-            Stat("Ripetizioni", h.reps.toString())
-            Stat("Esercizi", h.exercises.size.toString())
-        }
-        if (h.description.isNotBlank()) Text(h.description, color = C.dim, fontSize = 13.sp)
-        MuscleBars(h, vm)
-        val records = HevyStats.recordsIn(h, vm.hevyWorkouts)
-        h.exercises.forEach { e -> ExerciseCard(e, HevyStats.key(e) in records, vm.hevyTemplates[e.templateId]?.let { t -> (listOf(t.primary) + t.secondary).filter { it.isNotBlank() }.joinToString(" · ") { Hevy.muscleName(it) } }.orEmpty()) }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String) {
-    Column {
-        Text(label, color = C.dim, fontSize = 12.sp)
-        Text(value, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
 /** Serie per muscolo in questo allenamento: il muscolo principale conta per intero, i secondari per metà. */
 @Composable
-private fun MuscleBars(h: HevyWorkout, vm: MainViewModel) {
+internal fun HevyMuscles(vm: MainViewModel, h: HevyWorkout) {
     val sets = HashMap<String, Double>()
     h.exercises.forEach { e ->
         val t = vm.hevyTemplates[e.templateId] ?: return@forEach
@@ -120,23 +94,35 @@ private fun MuscleBars(h: HevyWorkout, vm: MainViewModel) {
     }
     if (sets.isEmpty()) return
     val max = sets.values.max()
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Muscoli allenati (serie)", color = C.dim, fontSize = 13.sp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PartTitle("Muscoli allenati", "serie")
         sets.entries.sortedByDescending { it.value }.forEach { (m, n) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Hevy.muscleName(m), color = C.text, fontSize = 13.sp, modifier = Modifier.width(120.dp))
-                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.dim.copy(alpha = 0.18f))) {
-                    Box(Modifier.fillMaxWidth((n / max).toFloat().coerceIn(0.04f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.strain))
-                }
-                Text(if (n == Math.floor(n)) n.toInt().toString() else "%.1f".format(n), color = C.dim, fontSize = 12.sp, modifier = Modifier.width(36.dp).padding(start = 8.dp))
+                Text(Hevy.muscleName(m), color = C.text, fontSize = 14.sp, modifier = Modifier.width(110.dp))
+                AnimatedBar((n / max).toFloat().coerceIn(0.04f, 1f), C.strain, "muscle-${h.id}-$m", Modifier.weight(1f).padding(start = 8.dp), height = 10.dp)
+                Text(
+                    if (n == Math.floor(n)) n.toInt().toString() else "%.1f".format(n),
+                    color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(40.dp),
+                )
             }
         }
     }
 }
 
+/** Gli esercizi dell'allenamento, con serie, pesi e record. */
+@Composable
+internal fun HevyExercises(vm: MainViewModel, h: HevyWorkout) {
+    if (h.exercises.isEmpty()) return
+    val records = HevyStats.recordsIn(h, vm.hevyWorkouts)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PartTitle("Esercizi", h.exercises.size.toString())
+        h.exercises.forEach { e -> ExerciseCard(e, HevyStats.key(e) in records, vm.hevyTemplates[e.templateId]?.let { t -> (listOf(t.primary) + t.secondary).filter { it.isNotBlank() }.joinToString(" · ") { Hevy.muscleName(it) } }.orEmpty()) }
+    }
+}
+
 @Composable
 private fun ExerciseCard(e: HevyExercise, record: Boolean, muscles: String) {
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(topicFill(C.strain)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(e.title, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         if (record) Text("Nuovo record personale", color = C.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         if (muscles.isNotBlank()) Text(muscles, color = C.dim, fontSize = 12.sp)

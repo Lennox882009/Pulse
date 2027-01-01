@@ -36,57 +36,46 @@ import kotlin.math.cos
 
 private val zoneNames = listOf("Molto leggera (50–60 %)", "Leggera (60–70 %)", "Moderata (70–80 %)", "Intensa (80–90 %)", "Massima (oltre il 90 %)")
 
-/** Distanza, passo, dislivello, zone cardio e percorso di un allenamento: mostra solo ciò che Health Connect ha fornito. */
+/** Tempo nelle cinque zone cardio, se Health Connect lo ha fornito. */
 @Composable
-fun WorkoutExtras(vm: MainViewModel, w: WorkoutItem) {
-    val seconds = Duration.between(w.start, w.end).seconds
+fun WorkoutZones(w: WorkoutItem) {
+    val z = w.zones?.takeIf { it.sum() > 0 } ?: return
+    val top = (z.maxOrNull() ?: 1).coerceAtLeast(1)
+    val colors = listOf(C.dim, C.recovery, C.accent, C.strain, C.bad)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PartTitle("Zone cardio")
+        z.forEachIndexed { i, m ->
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Z${i + 1} · ${zoneNames[i]}", color = C.dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (m == 0) "0 min" else fmtMin(m), color = C.text, fontSize = 12.sp)
+                }
+                AnimatedBar(m.toFloat() / top, colors[i], "zone-${w.id}-$i", Modifier.padding(top = 3.dp), height = 6.dp)
+            }
+        }
+        Text("Sotto il 50 % della frequenza massima il tempo non conta nelle zone né nello sforzo.", color = C.dim, fontSize = 12.sp)
+    }
+}
+
+/** Il percorso, o il tasto per consentirne la lettura. */
+@Composable
+fun WorkoutRoute(vm: MainViewModel, w: WorkoutItem) {
     androidx.compose.runtime.LaunchedEffect(w.id) { if (w.route.isEmpty()) vm.loadSavedRoute(w.id) }
     val route = w.route.takeIf { it.isNotEmpty() } ?: vm.savedRoutes[w.id].orEmpty()
-    val pace = if (SportNames.hasPace(w.type)) WorkoutStats.paceSecPerKm(seconds, w.distanceM) else null
-    Column(Modifier.fillMaxWidth()) {
-        if (w.distanceM != null || w.elevGainM != null) {
-            Spacer(Modifier.height(12.dp))
-            val rows = listOfNotNull(
-                w.distanceM?.let { "Distanza" to WorkoutStats.distanceText(it) },
-                pace?.let { "Passo medio" to WorkoutStats.paceText(it) },
-                w.elevGainM?.let { "Dislivello positivo" to "%.0f m".format(it) },
-            )
-            DataList {
-                rows.forEachIndexed { i, (label, value) ->
-                    if (i > 0) RowDivider()
-                    DataRow(label, value)
-                }
-            }
-        }
-        w.zones?.takeIf { z -> z.sum() > 0 }?.let { z ->
-            Text("Zone cardio", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-            val top = (z.maxOrNull() ?: 1).coerceAtLeast(1)
-            val colors = listOf(C.dim, C.recovery, C.accent, C.strain, C.bad)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                z.forEachIndexed { i, m ->
-                    Column {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Z${i + 1} · ${zoneNames[i]}", color = C.dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            Text(if (m == 0) "0 min" else fmtMin(m), color = C.text, fontSize = 12.sp)
-                        }
-                        AnimatedBar(m.toFloat() / top, colors[i], "zone-${w.id}-$i", Modifier.padding(top = 3.dp), height = 6.dp)
-                    }
-                }
-                Text("Sotto il 50 % della frequenza massima il tempo non conta nelle zone né nello sforzo.", color = C.dim, fontSize = 12.sp)
-            }
-        }
+    if (route.size < 2 && !(w.routeNeedsConsent && route.isEmpty())) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (route.size >= 2) {
-            Text("Percorso", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+            PartTitle("Percorso")
             RouteCanvas(route)
-            Text("Il tracciato è disegnato senza mappa di sfondo: verde la partenza, rosso l'arrivo.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        } else if (w.routeNeedsConsent && route.isEmpty()) {
+            Text("Il tracciato è disegnato senza mappa di sfondo: verde la partenza, rosso l'arrivo.", color = C.dim, fontSize = 12.sp)
+        } else {
             val launcher = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route ->
                 if (route != null) vm.saveWorkoutRoute(w.id, route.route.map { it.latitude to it.longitude })
             }
-            OutlinedButton(onClick = { launcher.launch(w.id) }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            OutlinedButton(onClick = { launcher.launch(w.id) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Mostra il percorso", color = C.text)
             }
-            Text("Health Connect chiede il tuo consenso per condividere il tracciato di questo allenamento.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Health Connect chiede il tuo consenso per condividere il tracciato di questo allenamento.", color = C.dim, fontSize = 12.sp)
         }
     }
 }
