@@ -3,6 +3,7 @@ package app.pulse
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -156,9 +157,11 @@ class WorkoutPageShotsTest {
             tap("Full upper")
             screen("${p}03_pesi_schermo")
             onVm { it.rateWorkout(items[0], 3, "") }
-            rule.onAllNodes(hasSetTextAction()).onFirst().performScrollTo()
+            // Il campo della nota, non un altro campo di una pagina sotto.
+            val note = hasSetTextAction() and hasText("Nota (facoltativa)")
+            rule.onNode(note).performScrollTo()
             settle()
-            rule.onAllNodes(hasSetTextAction()).onFirst().performClick()
+            rule.onNode(note).performClick()
             Thread.sleep(2500)
             screen("${p}04_nota_con_tastiera")
             back()
