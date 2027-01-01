@@ -22,14 +22,21 @@ import androidx.compose.ui.unit.sp
 
 /** Cinque tasti da 1 a 5: quello scelto si colora con l'accento. */
 @Composable
-fun RatingButtons(selected: Int?, modifier: Modifier = Modifier, range: IntRange = 1..5, onSelect: (Int) -> Unit) {
+fun RatingButtons(
+    selected: Int?,
+    modifier: Modifier = Modifier,
+    range: IntRange = 1..5,
+    color: Color = C.accent,
+    onColor: Color = C.onAccent,
+    onSelect: (Int) -> Unit,
+) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         range.forEach { n ->
             val on = selected == n
             // Un velo invece di un colore pieno: cardHi è uguale al fondo dei fogli (e, nel chiaro, alle schede) e i tasti non si vedevano.
             val idle = C.text.copy(alpha = if (C.isLight) 0.06f else 0.08f)
-            val bg by animateColorAsState(if (on) C.accent else idle, label = "rate")
-            val fg by animateColorAsState(if (on) C.onAccent else C.text, label = "rateText")
+            val bg by animateColorAsState(if (on) color else idle, label = "rate")
+            val fg by animateColorAsState(if (on) onColor else C.text, label = "rateText")
             Box(
                 Modifier
                     .weight(1f)

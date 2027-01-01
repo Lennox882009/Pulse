@@ -129,7 +129,7 @@ private fun SessionsTab(vm: MainViewModel, onRequestWrite: () -> Unit, onHistory
     list?.let { f -> WorkoutListScreen(vm, f) { list = null } }
     if (add) AddWorkoutSheet(vm, onRequestWrite) { add = false }
     if (loadOpen && load != null) LoadSheet(vm, load) { loadOpen = false }
-    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailSheet(vm, w) { openId = null } }
+    all.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailScreen(vm, w) { openId = null } }
 }
 
 private fun whenText(w: WorkoutItem): String {
@@ -240,78 +240,6 @@ private fun WeekLoadCard(vm: MainViewModel, l: app.pulse.data.LoadSummary, all: 
 
 private val weekName = DateTimeFormatter.ofPattern("EEE", Locale.ITALIAN)
 
-/** Dettaglio di un allenamento: sforzo, dati, tipo, voto. Usato da Sport e dalla sezione Corpo. */
-@Composable
-fun WorkoutDetailSheet(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit) {
-    DetailSheet(onDismiss) {
-        SheetHeader(
-            w.title, "%.1f".format(w.strain), C.strain,
-            "sforzo su 21 · ${fmt.format(w.start)}" +
-                if (kotlin.math.abs(w.standardStrain - w.strain) >= 0.05) " · standard ${"%.1f".format(w.standardStrain)}" else "",
-        )
-        app.pulse.data.MechanicalStrain.badge(w.strainSource, w.standardStrain, w.type == androidx.health.connect.client.records.ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING)?.let {
-            Text(it, color = C.dim, fontSize = 12.sp)
-        }
-        AnimatedBar((w.strain / 21.0).toFloat(), C.strain, "workout-${w.id}", height = 8.dp)
-        WorkoutHrChart(vm, w)
-        androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-        DataList {
-            DataRow("Durata", fmtMin(minutesOf(w)))
-            RowDivider()
-            DataRow("FC media", w.avgHr?.let { "$it bpm" } ?: "--")
-            RowDivider()
-            DataRow("FC massima", w.maxHr?.let { "$it bpm" } ?: "--")
-            RowDivider()
-            DataRow("Calorie", w.kcal?.let { "$it kcal" } ?: "--")
-        }
-        if (w.id.startsWith("hevy-")) HevyWorkoutDetail(vm, w)
-        KindPicker(vm, w)
-        WorkoutExtras(vm, w)
-        if (vm.isOwnWorkout(w)) OwnWorkoutTools(vm, w) { onDismiss() }
-        var note by remember(w.id) { mutableStateOf(vm.workoutRating(w.id)?.note.orEmpty()) }
-        val given = vm.workoutRating(w.id)
-        Text("Com'è andata?", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-        RatingButtons(given?.rating) { vm.rateWorkout(w, it, note) }
-        if (vm.sickDays.contains(w.end.toEpochMilli(), java.time.ZoneId.systemDefault())) {
-            Text("Giorni di malessere: il voto resta salvato ma non entra nella calibrazione.", color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-        Text(EFFORT_LEGEND, color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        Text(
-            if (given != null) "Fatica: ${effortWord(given.rating)}. Il voto aiuta Pulse a tararsi su di te."
-            else "Facoltativo: serve a calibrare lo sforzo su di te.",
-            color = C.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
-        )
-        if (given != null) {
-            GlassField(note, { note = it }, Modifier.padding(top = 8.dp), label = { Text("Nota (facoltativa)") }, singleLine = true)
-            androidx.compose.foundation.layout.Row {
-                androidx.compose.material3.TextButton(onClick = { vm.rateWorkout(w, given.rating, note) }) { Text("Salva nota", color = C.accent) }
-                androidx.compose.material3.TextButton(onClick = { vm.removeWorkoutRating(w.id) }) { Text("Togli voto", color = C.dim) }
-            }
-        }
-        SheetNote("Lo sforzo della sessione somma il tempo passato nelle zone cardio, pesando di più le zone alte.")
-    }
-}
-
-/** Il battito durante l'allenamento, come nella scheda di Oggi; senza abbastanza misure non compare. */
-@Composable
-private fun WorkoutHrChart(vm: MainViewModel, w: WorkoutItem) {
-    LaunchedEffect(w.id, w.end, vm.metrics) { vm.loadWorkoutHr(w) }
-    val samples = vm.workoutHr[w.id]
-    val points = remember(samples, w.start, w.end) { app.pulse.data.HrTrace.points(samples.orEmpty(), w.start, w.end) }
-    if (points.size < 5) return
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            "Battito · da ${points.minOf { it.bpm }.roundToInt()} a ${points.maxOf { it.bpm }.roundToInt()} bpm",
-            color = C.dim, fontSize = 12.sp,
-        )
-        HrArea(points, hrGap(w), C.strain, height = 140.dp)
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(endFmt.format(w.start), color = C.dim, fontSize = 12.sp)
-            Text(endFmt.format(w.end), color = C.dim, fontSize = 12.sp)
-        }
-    }
-}
-
 private val addDayFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
 
 private val endFmt: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
@@ -345,14 +273,16 @@ private fun DuplicateCard(vm: MainViewModel, a: WorkoutItem, b: WorkoutItem) {
 
 /** Rinomina o elimina un allenamento scritto da Pulse (Health Connect lo permette solo per i propri dati). */
 @Composable
-private fun OwnWorkoutTools(vm: MainViewModel, w: WorkoutItem, onClose: () -> Unit) {
+internal fun OwnWorkoutTools(vm: MainViewModel, w: WorkoutItem, onClose: () -> Unit) {
     var name by remember(w.id) { mutableStateOf(w.title) }
     var confirm by remember(w.id) { mutableStateOf(false) }
-    Text("Registrato da Pulse", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-    GlassField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
-    Row {
-        androidx.compose.material3.TextButton(onClick = { vm.renameWorkout(w.id, name) }, enabled = name.isNotBlank() && name.trim() != w.title) { Text("Rinomina", color = C.accent) }
-        androidx.compose.material3.TextButton(onClick = { confirm = true }) { Text("Elimina", color = C.bad) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PartTitle("Registrato da Pulse")
+        GlassField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
+        Row {
+            androidx.compose.material3.TextButton(onClick = { vm.renameWorkout(w.id, name) }, enabled = name.isNotBlank() && name.trim() != w.title) { Text("Rinomina", color = C.accent) }
+            androidx.compose.material3.TextButton(onClick = { confirm = true }) { Text("Elimina", color = C.bad) }
+        }
     }
     if (confirm) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirm = false },

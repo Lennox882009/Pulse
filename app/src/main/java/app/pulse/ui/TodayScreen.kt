@@ -98,8 +98,8 @@ fun TodayScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                     }
                 }
                 Column(Modifier.enterStagger(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TopicHeader("Sonno", C.sleep) { onOpenDetail(TrendMetric.SLEEP) }
-                    SleepBlock(m.sleep, (vm.prefs.sleepTargetH * 60).toInt()) { onOpenDetail(TrendMetric.SLEEP) }
+                    TopicHeader("Sonno", C.sleep) { vm.healthRequest = 0 }
+                    SleepBlock(m.sleep, (vm.prefs.sleepTargetH * 60).toInt()) { vm.healthRequest = 0 }
                 }
                 Column(Modifier.enterStagger(3), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopicHeader("Allenamento", C.strain, onOpen = onOpenSport)
@@ -329,7 +329,7 @@ private fun WorkoutBlock(vm: MainViewModel, m: DayMetrics, date: LocalDate, isTo
         }
         if (isToday) RecoveryTipCard(vm)
     }
-    workouts.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailSheet(vm, w) { openId = null } }
+    workouts.firstOrNull { it.id == openId }?.let { w -> WorkoutDetailScreen(vm, w) { openId = null } }
 }
 
 @Composable
