@@ -1,5 +1,6 @@
 package app.pulse.ui
 
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,8 @@ fun WorkoutDetailScreen(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit
         val view = LocalView.current
         SideEffect {
             val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            window.setDimAmount(0f)
+            // Non basta azzerarlo: finché il velo è previsto, Android tiene le icone chiare.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             // La finestra della pagina ha le sue icone di sistema: scure sul tema chiaro, chiare su quello scuro.
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = C.isLight
