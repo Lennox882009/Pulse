@@ -880,7 +880,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Solo per le schermate di prova (ramo anteprima, non va unito). */
+    private var previewData = false
+
+    fun previewReady() {
+        previewData = true
+        status = HcStatus.READY
+        error = null
+        loading = false
+    }
+
     fun refresh(force: Boolean = false) {
+        if (previewData) return
         viewModelScope.launch {
             loading = true
             error = null
