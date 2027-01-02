@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -116,9 +115,10 @@ fun WorkoutRow(vm: MainViewModel, w: WorkoutItem, date: RowDate, onClick: () -> 
 }
 
 @Composable
-private fun FullScreen(title: String, onDismiss: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(pageTint(C.strain)).statusBarsPadding().navigationBarsPadding()) {
+internal fun TopicFullScreen(title: String, color: Color, onDismiss: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SystemBarsFollowTheme()
+        Column(Modifier.fillMaxSize().background(pageTint(color)).systemBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Chiudi", onDismiss)
                 Text(title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
@@ -140,7 +140,7 @@ fun WorkoutListScreen(vm: MainViewModel, filter: WorkoutFilter, onDismiss: () ->
     val all = vm.calendarWorkouts()
     val shown = WorkoutHistory.filter(all, filter)
     val byMonth = shown.groupBy { WorkoutHistory.day(it, zone).withDayOfMonth(1) }
-    FullScreen(if (filter == WorkoutFilter.GYM) "Palestra" else "Altri sport", onDismiss) {
+    TopicFullScreen(if (filter == WorkoutFilter.GYM) "Palestra" else "Altri sport", C.strain, onDismiss) {
         if (shown.isEmpty()) item { Text("Nessun allenamento di questo tipo.", color = C.dim, fontSize = 14.sp) }
         byMonth.forEach { (month, list) ->
             item(key = "m$month") { TopicHeader(monthYear.format(month).cap(), C.strain, hint = list.size.toString()) }
@@ -188,7 +188,7 @@ fun WorkoutHistoryScreen(vm: MainViewModel, onDismiss: () -> Unit) {
         wholeMonth = false
     }
 
-    FullScreen("Storico", onDismiss) {
+    TopicFullScreen("Storico", C.strain, onDismiss) {
         item {
             PillSelector(
                 listOf("Tutti", "Palestra", "Altri sport"), filter.ordinal,
@@ -208,12 +208,12 @@ fun WorkoutHistoryScreen(vm: MainViewModel, onDismiss: () -> Unit) {
         }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArrowButton("‹", "Periodo precedente", enabled = first != null && !previous.end.isBefore(first)) { show(previous) }
+                ArrowButton("‹", "Periodo precedente", first != null && !previous.end.isBefore(first), C.strain) { show(previous) }
                 Text(
                     WorkoutHistory.title(period), color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
-                ArrowButton("›", "Periodo successivo", enabled = period.end.isBefore(today)) { show(WorkoutHistory.shift(period, 1)) }
+                ArrowButton("›", "Periodo successivo", period.end.isBefore(today), C.strain) { show(WorkoutHistory.shift(period, 1)) }
             }
         }
         item {
@@ -307,12 +307,12 @@ fun WorkoutHistoryScreen(vm: MainViewModel, onDismiss: () -> Unit) {
 private fun hours(minutes: Int): String = if (minutes >= 100 * 60) "${minutes / 60}h" else fmtMin(minutes)
 
 @Composable
-private fun ArrowButton(glyph: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun ArrowButton(glyph: String, label: String, enabled: Boolean, color: Color, onClick: () -> Unit) {
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(topicFill(C.strain))
+            .background(topicFill(color))
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -320,7 +320,7 @@ private fun ArrowButton(glyph: String, label: String, enabled: Boolean, onClick:
 }
 
 @Composable
-private fun Figure(value: String, label: String, modifier: Modifier) {
+internal fun Figure(value: String, label: String, modifier: Modifier) {
     Column(modifier) {
         Text(value, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(label, color = C.dim, fontSize = 12.sp)

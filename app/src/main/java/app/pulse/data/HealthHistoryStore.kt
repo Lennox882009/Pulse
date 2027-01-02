@@ -23,6 +23,8 @@ data class DailyPoint(
     val skinTempDelta: Double? = null,
     val spo2: Double? = null,
     val napMin: Int = 0,
+    val sleepStartMs: Long? = null,
+    val sleepEndMs: Long? = null,
 ) {
     /** Totale descrittivo del giorno (notte più pisolini), solo se c'è una notte: un giorno di soli pisolini falserebbe le medie. */
     fun restMin(): Double? = asleepMin?.takeIf { it > 0 }?.let { (it + napMin).toDouble() }
@@ -194,6 +196,8 @@ class HealthHistoryStore(context: Context) {
                     skinTempDelta = r.skinTempDelta,
                     spo2 = r.spo2,
                     napMin = r.napMin,
+                    sleepStartMs = r.sleepStartMs,
+                    sleepEndMs = r.sleepEndMs,
                 )
             }
         }

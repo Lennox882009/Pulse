@@ -62,23 +62,30 @@ private val dayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM, HH:mm", Locale.IT
 private val dayYearFmt = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.ITALIAN)
 private val clockFmt = DateTimeFormatter.ofPattern("HH:mm")
 
+/**
+ * Per le pagine a tutto schermo aperte in un Dialog con decorFitsSystemWindows = false: toglie il velo scuro dietro,
+ * così le barre di sistema restano del colore dell'app, e dà loro icone scure sul tema chiaro.
+ */
+@Composable
+internal fun SystemBarsFollowTheme() {
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        // Non basta azzerare il velo: finché è previsto, Android tiene le icone chiare.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = C.isLight
+            isAppearanceLightNavigationBars = C.isLight
+        }
+    }
+}
+
 /** La pagina di un allenamento: sforzo in grande, battito, numeri, muscoli, voto e poi il resto. */
 @Composable
 fun WorkoutDetailScreen(vm: MainViewModel, w: WorkoutItem, onDismiss: () -> Unit) {
     // decorFitsSystemWindows = false: serve perché imePadding tenga la nota sopra la tastiera.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // Senza velo scuro dietro: le barre di sistema restano del colore dell'app, anche nel tema chiaro.
-        val view = LocalView.current
-        SideEffect {
-            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            // Non basta azzerarlo: finché il velo è previsto, Android tiene le icone chiare.
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            // La finestra della pagina ha le sue icone di sistema: scure sul tema chiaro, chiare su quello scuro.
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = C.isLight
-                isAppearanceLightNavigationBars = C.isLight
-            }
-        }
+        SystemBarsFollowTheme()
         Column(Modifier.fillMaxSize().background(pageTint(C.strain)).systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Chiudi", onDismiss)
