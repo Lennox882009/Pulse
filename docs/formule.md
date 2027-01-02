@@ -166,11 +166,11 @@ Carico per allenamento in «serie efficaci» per muscolo:
 - Altri sport: tabella sport → pesi per muscolo; serie efficaci = peso × min(10, minuti/10 × intensità), intensità = sforzo/10 limitata a 0,6–1,4. Sport non in tabella ≥ 10 min: si chiede all'utente.
 
 ```
-T = H × clamp(0,6 + serie/10, 0,6 … 1,6) × F_rec
+T = tempo dell'allenamento, vedi «Muscoli e DOMS» (48 h × quantità × abitudine, più l'accumulo)
 riposo = Π sui carichi di (1 − clamp(1 − ore_trascorse / T))      affaticamento = 1 − riposo
 ```
 
-H: 60 h (quadricipiti, femorali, glutei, petto, dorsali, alto e basso dorso), 36 h (bicipiti, tricipiti, avambracci, addominali, polpacci), 48 h (altri). F_rec: Recupero < 34 → 1,25; 34–66 → 1,0; ≥ 67 → 0,9. Tutti **[scelti]**. Stato: < 0,25 «Riposato», < 0,6 «In recupero», altrimenti «Affaticato». «Pronto» = non bloccato, affaticamento < 0,25 e meno di 10 serie in 7 giorni. Le ore rimanenti non si mostrano (principio 3). Infortuni in corso bloccano le zone. Le sessioni di recupero non cambiano il calcolo (principio 5).
+Stato: < 0,25 «Riposato», < 0,6 «In recupero», altrimenti «Affaticato». «Pronto» = non bloccato, affaticamento < 0,25 e meno di 10 serie in 7 giorni. Le ore rimanenti non si mostrano (principio 3). Infortuni in corso bloccano le zone. Le sessioni di recupero non cambiano il calcolo (principio 5).
 
 ## Carico settimanale (`TrainingLoad`)
 
