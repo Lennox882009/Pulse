@@ -206,6 +206,8 @@ fun PulseApp(
     androidx.compose.runtime.LaunchedEffect(vm.healthRequest) { if (vm.healthRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = 1 } }
     androidx.compose.runtime.LaunchedEffect(vm.settingsRequest) { vm.settingsRequest?.let { settingsPageState.value = it; showSettings = true; vm.settingsRequest = null } }
     androidx.compose.runtime.LaunchedEffect(vm.calendarRequest) { if (vm.calendarRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = true } }
+    // Lo storico del sonno si apre sopra Salute, scheda Sonno.
+    androidx.compose.runtime.LaunchedEffect(vm.sleepHistoryRequest) { if (vm.sleepHistoryRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; vm.healthSection = 0; tab = 1 } }
     // Lo Storico si apre sopra la pagina Sport, che lo mostra quando trova la richiesta.
     androidx.compose.runtime.LaunchedEffect(vm.historyRequest) { if (vm.historyRequest != null) { showSettings = false; settingsPageState.value = null; detailName = null; showCalendar = false; tab = 2 } }
     BackHandler(enabled = showCalendar && !showSettings) { showCalendar = false }

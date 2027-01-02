@@ -598,6 +598,16 @@ object CoachActions {
             doneText = "Storico aperto ✓",
         ),
         ActionSpec(
+            "APRI_STORICO_SONNO", "Storico del sonno", "Apri",
+            listOf(
+                ActionField("periodo", "Periodo (settimana, mese o anno)", numeric = false),
+                ActionField("data", "Quando (AAAA-MM-GG, AAAA-MM o AAAA)", numeric = false),
+            ),
+            onlyPresent = true,
+            summary = { f -> "Apri lo storico del sonno" + listOfNotNull(f["periodo"], f["data"]).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" } },
+            doneText = "Storico aperto ✓",
+        ),
+        ActionSpec(
             "TIPO_ALLENAMENTO", "Tipo di allenamento", "Salva",
             listOf(
                 ActionField("azione", "Azione (salva o elimina)", numeric = false), ActionField("nome", "Nome (es. Dr2)", numeric = false),

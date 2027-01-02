@@ -58,6 +58,10 @@ fun SleepScreen(vm: MainViewModel, onRequest: () -> Unit, onOpenDetail: (TrendMe
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
+            // Una notte aperta dallo storico si vede dall'inizio della pagina.
+            LaunchedEffect(vm.sleepNightRequest) {
+                if (vm.sleepNightRequest) { scroll.scrollTo(0); vm.sleepNightRequest = false }
+            }
             SleepDoubtCards(vm)
             if (sl == null) {
                 PCard(Modifier) {
@@ -272,10 +276,9 @@ private fun SleepWeek(vm: MainViewModel) {
             color = C.dim, fontSize = 11.sp,
         )
     }
-    if (explore) HistoryExplorer(
-        if (naps.isEmpty()) "Sonno" else "Sonno, riposi inclusi", C.sleep, fullSeries(oldest, today, minutes.mapValues { it.value.toDouble() }),
-        fmt = { fmtMin(it.toInt()) }, goal = target.toDouble(), initialScale = 1, onDismiss = { explore = false },
-    )
+    // Il Coach può chiedere di aprire lo storico su un periodo preciso.
+    LaunchedEffect(vm.sleepHistoryRequest) { if (vm.sleepHistoryRequest != null) explore = true }
+    if (explore) SleepHistoryScreen(vm) { explore = false }
 }
 
 private val clock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault())
