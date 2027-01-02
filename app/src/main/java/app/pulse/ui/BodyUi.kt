@@ -282,12 +282,24 @@ private fun MuscleDetail(vm: MainViewModel, live: List<WorkoutItem>, muscle: Str
     DataList {
         DataRow("Stato", MuscleRecovery.statusText(s))
         RowDivider()
+        // Perché il tempo stimato per questo muscolo è più lungo o più corto del solito.
+        val why = listOfNotNull(
+            "più lunghi perché l'hai allenato prima che recuperasse".takeIf { s.carriedHours > 0 && s.fatigue > 0.0 },
+            "un po' più lunghi: questo sport non lo alleni spesso".takeIf { s.habit > 1.01 },
+            "un po' più corti: ci sei abituato".takeIf { s.habit < 0.99 },
+        )
+        if (why.isNotEmpty()) {
+            DataRow("Tempi di recupero", "", why.joinToString("; "))
+            RowDivider()
+        }
         app.pulse.data.DomsInfo.latest(vm.domsAnswers, muscle, System.currentTimeMillis())?.let { d ->
-            val personal = vm.muscleFactors()[muscle]
+            val personal = vm.muscleFactors().filterKeys { it.substringBefore('|') == muscle }
             DataRow(
                 app.pulse.data.DomsInfo.label(d), "",
-                if (personal == null) "dopo ${app.pulse.data.DomsInfo.MIN_EPISODES} episodi su questo muscolo correggo i suoi tempi"
-                else "tempi di questo muscolo corretti x${"%.2f".format(personal)} dal tuo dolore",
+                if (personal.isEmpty()) "dopo ${app.pulse.data.DomsInfo.MIN_EPISODES} episodi dello stesso sport su questo muscolo correggo i suoi tempi"
+                else "tempi corretti dal tuo dolore: " + personal.entries.joinToString(", ") {
+                    MuscleRecovery.sportName(it.key.substringAfter('|')) + " x" + "%.2f".format(it.value)
+                },
             )
             RowDivider()
         }

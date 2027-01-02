@@ -70,31 +70,44 @@ object FeedbackQueue {
     }
 
     /**
-     * Dolore muscolare, sul muscolo più lavorato di ogni allenamento: una domanda la mattina e una la sera, dal giorno dopo,
-     * finché rispondi 0 o 1 o passano [DOMS_DAYS] giorni. Non si chiede se il muscolo è fermo per un infortunio
-     * (per quello c'è la sezione Salute).
+     * Dolore muscolare: una sola domanda per muscolo, per i muscoli più lavorati di ogni allenamento, mattina e sera
+     * dal giorno dopo, finché rispondi 0 o 1 o passano [DOMS_DAYS] giorni. La domanda vale per tutti gli allenamenti
+     * fatti prima che il muscolo recuperasse. Non si chiede se il muscolo è fermo per un infortunio (per quello c'è la
+     * sezione Salute).
      */
     fun planDoms(
         loads: List<MuscleLoad>, blockedMuscles: Set<String>, answers: List<DomsAnswer>, nowMs: Long,
         morningMin: Int, eveningMin: Int, zone: ZoneId,
     ): List<FeedbackItemEntity> {
         val slot = domsSlot(nowMs, morningMin, eveningMin, zone)
-        return loads.mapNotNull { l ->
-            val id = l.workoutId ?: return@mapNotNull null
-            val day = Instant.ofEpochMilli(l.endMs).atZone(zone).toLocalDate()
-            if (!slot.date.isAfter(day) || slot.date.isAfter(day.plusDays(DOMS_DAYS))) return@mapNotNull null
-            if (answers.any { it.workoutId == id && it.soreness <= DomsInfo.GONE }) return@mapNotNull null
-            val top = l.sets.filterKeys { it !in blockedMuscles }.maxByOrNull { it.value } ?: return@mapNotNull null
-            if (top.value < DOMS_MIN_SETS) return@mapNotNull null
-            val needed = MuscleRecovery.neededHours(l.effort?.get(top.key) ?: top.value)
-            val key = domsKey(id) + ":${slot.date}:" + if (slot.evening) "sera" else "mattina"
+        val known = loads.filter { it.workoutId != null }
+        fun dayOf(l: MuscleLoad) = Instant.ofEpochMilli(l.endMs).atZone(zone).toLocalDate()
+        fun eligible(l: MuscleLoad) = dayOf(l).let { slot.date.isAfter(it) && !slot.date.isAfter(it.plusDays(DOMS_DAYS)) }
+        val muscles = known.filter(::eligible).mapNotNull { l ->
+            l.sets.filterKeys { it !in blockedMuscles }.maxByOrNull { it.value }?.takeIf { it.value >= DOMS_MIN_SETS }?.key
+        }.distinct()
+        val when_ = java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.ITALIAN)
+        return muscles.mapNotNull { muscle ->
+            // La stima senza fattore personale: è quella contro cui il fattore impara.
+            val windows = MuscleRecovery.timeline(known, muscle)
+            val anchor = windows.filter { eligible(it.load) }.maxByOrNull { it.load.endMs } ?: return@mapNotNull null
+            val block = windows.filter { it.block == anchor.block }
+            val end = block.maxOf { it.load.endMs }
+            if (answers.any { it.muscle == muscle && it.soreness <= DomsInfo.GONE && it.timeMs >= end }) return@mapNotNull null
+            val id = block.first().load.workoutId ?: return@mapNotNull null
+            val needed = (block.maxOf { it.readyAtMs } - end) / 3_600_000.0
+            val total = block.sumOf { it.load.sets.getValue(muscle) }
+            val sports = block.groupBy { it.load.sport }
+                .map { (k, v) -> jsonString(k) + ":" + "%.3f".format(java.util.Locale.US, v.sumOf { it.load.sets.getValue(muscle) } / total) }
+            val titles = block.joinToString(", ") { it.load.label + " (" + when_.format(dayOf(it.load)) + ")" }
+            val key = "doms:$muscle:${slot.date}:" + if (slot.evening) "sera" else "mattina"
             FeedbackItemEntity(
-                id = "fb-$key", kind = FeedbackKind.DOMS, category = "MUSCOLO:" + top.key, sourceId = id,
+                id = "fb-$key", kind = FeedbackKind.DOMS, category = "MUSCOLO:$muscle", sourceId = id,
                 createdAt = nowMs, dueAt = slot.startMs, expiresAt = slot.nextMs, status = FeedbackStatus.OPEN,
                 priority = PRIORITY_DOMS, estimatedSeconds = ESTIMATED_SECONDS_RATING, dedupeKey = key,
                 formulaVersion = FORMULA_VERSION, calibrationVersion = CALIBRATION_VERSION,
-                contextJson = "{\"workoutId\":${jsonString(id)},\"title\":${jsonString(l.label)},\"muscle\":\"${top.key}\",\"sets\":${"%.1f".format(java.util.Locale.US, top.value)}," +
-                    "\"endMs\":${l.endMs},\"needH\":${"%.2f".format(java.util.Locale.US, needed)}}",
+                contextJson = "{\"workoutId\":${jsonString(id)},\"title\":${jsonString(titles)},\"muscle\":\"$muscle\",\"sets\":${"%.1f".format(java.util.Locale.US, total)}," +
+                    "\"endMs\":$end,\"needH\":${"%.2f".format(java.util.Locale.US, needed)},\"sports\":{${sports.joinToString(",")}}}",
                 answeredAt = null, answerJson = null, skipReason = null, coachProposalId = null, snoozedUntil = 0L,
             )
         }
