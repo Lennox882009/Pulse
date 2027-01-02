@@ -89,7 +89,7 @@ object SleepHistory {
 
     /** Etichetta corta di un periodo per le barre del confronto. */
     fun shortName(p: Period): String = when (p.span) {
-        PeriodSpan.WEEK -> "${dayMonth.format(p.start)} – ${dayMonth.format(WorkoutHistory.period(PeriodSpan.WEEK, p.start).end)}"
+        PeriodSpan.WEEK -> "dal ${dayMonth.format(p.start)}"
         PeriodSpan.MONTH -> monthName.format(p.start).replaceFirstChar { it.uppercase() }
         PeriodSpan.YEAR -> p.start.year.toString()
     }
