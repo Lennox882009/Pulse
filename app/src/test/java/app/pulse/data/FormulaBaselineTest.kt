@@ -79,7 +79,7 @@ class FormulaBaselineTest {
         assertEquals(0.6094, normal.fatigue, 0.0001)
         assertEquals(47, normal.hoursLeft)
         assertEquals("Affaticato", MuscleRecovery.statusText(normal))
-        val slower = MuscleRecovery.compute(listOf(load), now, personal = mapOf("chest" to 1.2)).states.getValue("chest")
+        val slower = MuscleRecovery.compute(listOf(load), now, personal = mapOf("chest|" to 1.2)).states.getValue("chest")
         assertEquals(0.6745, slower.fatigue, 0.0001)
         assertEquals(63, slower.hoursLeft)
     }
@@ -234,11 +234,11 @@ class DomsTest {
         org.junit.Assert.assertTrue(plan(at(0, 21), l).isEmpty()) // lo stesso giorno
         org.junit.Assert.assertTrue(plan(at(1, 7), l).isEmpty()) // ancora la sera dell'allenamento
         val morning = plan(at(1, 9), l).single()
-        org.junit.Assert.assertEquals("doms:a:2026-12-21:mattina", morning.dedupeKey)
+        org.junit.Assert.assertEquals("doms:quadriceps:2026-12-21:mattina", morning.dedupeKey)
         org.junit.Assert.assertEquals("MUSCOLO:quadriceps", morning.category)
         org.junit.Assert.assertEquals(at(1, 8), morning.dueAt)
         org.junit.Assert.assertEquals(at(1, 20), morning.expiresAt)
-        org.junit.Assert.assertEquals("doms:a:2026-12-21:sera", plan(at(1, 22), l).single().dedupeKey)
+        org.junit.Assert.assertEquals("doms:quadriceps:2026-12-21:sera", plan(at(1, 22), l).single().dedupeKey)
         org.junit.Assert.assertEquals(1, plan(at(4, 21), l).size)
         org.junit.Assert.assertTrue(plan(at(5, 9), l).isEmpty())
     }
@@ -259,6 +259,31 @@ class DomsTest {
     private fun episode(id: String, vararg answers: Pair<Int, Int>) =
         answers.map { (afterH, soreness) -> DomsAnswer("chest", id, soreness, now + afterH * h, now, 48.0) }
 
+    @org.junit.Test fun oneQuestionPerMuscleForAllRecentWorkouts() {
+        fun session(id: String, day: Long, sport: String, sets: Double) =
+            MuscleLoad(at(day, 17), at(day, 18), id, mapOf("quadriceps" to sets), id, sport = sport)
+        val loads = listOf(session("basket1", 0, "sport:8", 6.0), session("gambe", 1, "palestra", 6.0), session("basket2", 1, "sport:8", 6.0))
+        val item = plan(at(2, 9), loads).single()
+        org.junit.Assert.assertEquals("doms:quadriceps:2026-12-22:mattina", item.dedupeKey)
+        org.junit.Assert.assertEquals("basket1", item.sourceId)
+        org.junit.Assert.assertTrue(item.contextJson.contains("basket1 (") && item.contextJson.contains("gambe (") && item.contextJson.contains("basket2 ("))
+        org.junit.Assert.assertTrue(item.contextJson.contains("\"sport:8\":0.667") && item.contextJson.contains("\"palestra\":0.333"))
+        // Una risposta «passato» data prima dell'ultimo lavoro non chiude la domanda; una data dopo sì.
+        org.junit.Assert.assertEquals(1, plan(at(2, 9), loads, answers = listOf(DomsAnswer("quadriceps", "basket1", 0, at(1, 9)))).size)
+        org.junit.Assert.assertTrue(plan(at(2, 22), loads, answers = listOf(DomsAnswer("quadriceps", "basket1", 1, at(2, 9)))).isEmpty())
+    }
+
+    @org.junit.Test fun eachSportLearnsOnItsOwn() {
+        fun sore(n: Int, sports: Map<String, Double>, from: Int = 1) =
+            (from until from + n).flatMap { episode("w$it", 50 to 4).map { a -> a.copy(sports = sports) } }
+        val basket = DomsInfo.factors(sore(5, mapOf("sport:8" to 1.0)), now + 60 * h)
+        org.junit.Assert.assertEquals(setOf("chest|sport:8"), basket.keys)
+        // Episodi misti contano a metà: cinque non bastano, dieci sì, per tutti e due gli sport.
+        val half = mapOf("sport:8" to 0.5, "palestra" to 0.5)
+        org.junit.Assert.assertTrue(DomsInfo.factors(sore(5, half), now + 60 * h).isEmpty())
+        org.junit.Assert.assertEquals(setOf("chest|sport:8", "chest|palestra"), DomsInfo.factors(sore(10, half), now + 60 * h).keys)
+    }
+
     @org.junit.Test fun episodeSaysIfTheEstimateWasShortOrLong() {
         org.junit.Assert.assertEquals(1, DomsInfo.signal(episode("w", 14 to 4, 50 to 3, 62 to 0))) // fa male oltre le 48 h
         org.junit.Assert.assertEquals(-1, DomsInfo.signal(episode("w", 14 to 3, 26 to 1))) // passato ben prima
@@ -268,13 +293,13 @@ class DomsTest {
     }
 
     @org.junit.Test fun factorOnlyAfterFiveEpisodesAndStaysSmall() {
-        fun sore(n: Int) = (1..n).flatMap { episode("w$it", 50 to 4) }
+        fun sore(n: Int) = (1..n).flatMap { episode("hevy-w$it", 50 to 4) }
         org.junit.Assert.assertTrue(DomsInfo.factors(sore(4), now + 60 * h).isEmpty())
-        val five = DomsInfo.factors(sore(5), now + 60 * h).getValue("chest")
+        val five = DomsInfo.factors(sore(5), now + 60 * h).getValue("chest|palestra")
         org.junit.Assert.assertEquals(1.023, five, 0.001)
-        org.junit.Assert.assertEquals(1.2, DomsInfo.factors(sore(20), now + 60 * h).getValue("chest"), 0.001)
-        val early = (1..20).flatMap { episode("w$it", 14 to 0) }
-        org.junit.Assert.assertEquals(1 / 1.2, DomsInfo.factors(early, now + 60 * h).getValue("chest"), 0.001)
+        org.junit.Assert.assertEquals(1.2, DomsInfo.factors(sore(20), now + 60 * h).getValue("chest|palestra"), 0.001)
+        val early = (1..20).flatMap { episode("hevy-w$it", 14 to 0) }
+        org.junit.Assert.assertEquals(1 / 1.2, DomsInfo.factors(early, now + 60 * h).getValue("chest|palestra"), 0.001)
     }
 
     @org.junit.Test fun atMostTwoDomsVisible() {

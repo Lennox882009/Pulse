@@ -998,14 +998,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Recupero dei muscoli e allenamenti senza muscoli noti (a cui chiedere). */
     fun bodyData(live: List<WorkoutItem>, now: Long = System.currentTimeMillis(), withHealth: Boolean = true): Pair<BodyReport, List<WorkoutItem>> =
         MuscleRecovery.build(
-            hevyWorkouts, hevyTemplates, allWorkouts(live), muscleOverrides, prefs.hiddenWorkouts, now,
+            // Tutto lo storico anche guardando un giorno passato: il recupero è quello di adesso e l'abitudine chiede settimane.
+            hevyWorkouts, hevyTemplates, (live + calendarWorkouts()).distinctBy { it.id }, muscleOverrides, prefs.hiddenWorkouts, now,
             if (withHealth) MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()) else emptyMap(), if (withHealth) recoverySessions else emptyList(),
             workoutVotes(), muscleFactors(now),
         )
 
     private fun workoutVotes(): Map<String, Int> = workoutRatings.associate { it.workoutId to it.rating }
 
-    /** Correzione dei tempi per muscolo dal dolore segnalato; spenta insieme alla calibrazione per categoria. */
+    /** Correzione dei tempi per muscolo e sport dal dolore segnalato; spenta insieme alla calibrazione per categoria. */
     fun muscleFactors(now: Long = System.currentTimeMillis()): Map<String, Double> =
         if (prefs.calibrationV2Active) app.pulse.data.DomsInfo.factors(sickDays.healthyDoms(domsAnswers), now) else emptyMap()
 
@@ -1255,7 +1256,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 feedbackRepo.sync(
                     metrics?.workouts.orEmpty(), workoutRatings.map { it.workoutId }.toSet(), morningRatings.map { it.date }.toSet(),
                     sleepEnd = metrics?.sleep?.end, sleepAsleepMin = metrics?.sleep?.asleepMin, sleepScore = metrics?.sleep?.score,
-                    domsLoads = MuscleRecovery.loadsFor(hevyWorkouts, hevyTemplates, allWorkouts(metrics?.workouts.orEmpty()), muscleOverrides, prefs.hiddenWorkouts, System.currentTimeMillis(), workoutVotes()).first,
+                    domsLoads = MuscleRecovery.loadsFor(hevyWorkouts, hevyTemplates, calendarWorkouts(), muscleOverrides, prefs.hiddenWorkouts, System.currentTimeMillis(), workoutVotes()).first,
                     blockedMuscles = MuscleRecovery.blockedFrom(healthIssues, LocalDate.now()).keys,
                     morningMin = prefs.morningMinute, eveningMin = prefs.diaryMinute,
                 )
@@ -2711,7 +2712,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (coachSeesHealth) {
                 app.pulse.data.DomsInfo.recent(domsAnswers, System.currentTimeMillis()).takeIf { it.isNotEmpty() }?.let { r ->
-                    appendLine("DOLORE MUSCOLARE segnalato dall'utente negli ultimi 7 giorni (0-5; dopo 5 episodi su un muscolo corregge di poco i suoi tempi di recupero stimati): " + r.joinToString(", ") { Hevy.muscleName(it.muscle) + " " + it.soreness + "/5" } + ". Tienine conto prima di consigliare una seduta, senza diagnosi.")
+                    appendLine("DOLORE MUSCOLARE segnalato dall'utente negli ultimi 7 giorni (0-5; dopo 5 episodi dello stesso sport su un muscolo corregge di poco i suoi tempi di recupero stimati): " + r.joinToString(", ") { Hevy.muscleName(it.muscle) + " " + it.soreness + "/5" } + ". Tienine conto prima di consigliare una seduta, senza diagnosi.")
                 }
                 val favs = recoveryFavourites()
                 appendLine("RECUPERO: tipi disponibili: " + recoveryTypes().joinToString(", ") + ". Preferiti dell'utente: " + (if (favs.isEmpty()) "nessuno" else favs.joinToString(", ")) + ". Consiglia solo i preferiti; se non ce ne sono, chiedi quali preferisce prima di proporne.")

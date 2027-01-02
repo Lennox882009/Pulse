@@ -3,12 +3,28 @@ package app.pulse.data
 import androidx.health.connect.client.records.ExerciseSessionRecord as E
 import org.json.JSONObject
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** Un allenamento visto dai muscoli: quante "serie efficaci" ha dato a ciascun gruppo (principale 1, secondari 0,5). */
 data class MuscleLoad(
     val startMs: Long, val endMs: Long, val label: String, val sets: Map<String, Double>, val workoutId: String? = null,
     /** Serie pesate per quanto erano dure: contano solo per i tempi di recupero, non per le serie settimanali. Nullo = [sets]. */
     val effort: Map<String, Double>? = null,
+    /** Lo sport ([MuscleRecovery.sportKey]): ognuno impara dal dolore per conto suo. */
+    val sport: String = "",
+    /** Quanto eri abituato a questo sport, per muscolo ([MuscleRecovery.habitFactor]); vuoto se lo storico è troppo corto. */
+    val habit: Map<String, Double> = emptyMap(),
+)
+
+/** Il tempo di recupero che un allenamento lascia a un muscolo, tenendo conto di quelli prima. */
+data class MuscleWindow(
+    val load: MuscleLoad,
+    val carriedHours: Double,
+    val neededHours: Double,
+    /** Allenamenti fatti mentre il muscolo non aveva ancora recuperato hanno lo stesso numero. */
+    val block: Int,
+    /** Quando il muscolo è stimato recuperato dopo questo allenamento e quelli prima. */
+    val readyAtMs: Long,
 )
 
 data class MuscleState(
@@ -30,6 +46,10 @@ data class MuscleState(
      * perché gli studi non mostrano un effetto affidabile sul tempo di recupero muscolare.
      */
     val lastRecovery: RecoverySession? = null,
+    /** Ore aggiunte all'ultimo lavoro perché il muscolo non aveva ancora recuperato da quello prima. */
+    val carriedHours: Int = 0,
+    /** Correzione per l'abitudine sull'ultimo lavoro (1 = nella norma). */
+    val habit: Double = 1.0,
 )
 
 /** Cosa ha già fatto e cosa conviene fare, calcolato dai carichi e dalla prontezza del giorno. */
@@ -69,6 +89,62 @@ object MuscleRecovery {
 
     /** Ore stimate per [effortSets] serie pesate; [personal] è la correzione dal dolore segnalato ([DomsInfo.factors]). */
     fun neededHours(effortSets: Double, personal: Double = 1.0): Double = BASE_HOURS * (0.6 + effortSets / 10.0).coerceIn(0.6, 1.6) * personal
+
+    /** Quanta parte di ciò che mancava si aggiunge se alleni un muscolo che non ha recuperato. **[scelto]** */
+    const val CARRY = 0.5
+    /** Tetto alle ore di recupero di un allenamento, qualunque sia l'accumulo. **[scelto]** */
+    const val MAX_HOURS = 120.0
+    /** Settimane guardate per capire a cosa sei abituato. */
+    private const val HABIT_MS = 28 * 24 * 3_600_000L
+
+    /** I pesi (Hevy e allenamenti di forza) contano come un solo sport; gli altri ciascuno per sé. */
+    fun sportKey(type: Int): String =
+        if (type == E.EXERCISE_TYPE_STRENGTH_TRAINING || type == E.EXERCISE_TYPE_WEIGHTLIFTING) GYM else "sport:$type"
+
+    const val GYM = "palestra"
+
+    fun sportName(key: String): String =
+        if (key == GYM) "Palestra" else SportNames.name(key.removePrefix("sport:").toIntOrNull() ?: -1)
+
+    /** Chiave della correzione personale: muscolo e sport. */
+    fun personalKey(muscle: String, sport: String): String = "$muscle|$sport"
+
+    /**
+     * Correzione per l'abitudine, dal numero di volte in cui quello sport ha lavorato il muscolo nelle 4 settimane prima:
+     * mai x1,15, una volta a settimana x1, due o più x0,85. Che l'abitudine riduca il danno muscolare ha base negli studi
+     * (effetto della seduta ripetuta); i numeri sono **[scelti]**.
+     */
+    fun habitFactor(previousSessions: Int): Double = (1.15 - 0.0375 * previousSessions).coerceIn(0.85, 1.15)
+
+    /**
+     * Aggiunge l'abitudine a ogni carico. [gymStartMs] e [otherStartMs] sono il primo allenamento che conosciamo per i
+     * pesi e per gli altri sport (Hevy può avere uno storico molto più lungo di quello dell'orologio).
+     */
+    fun withHabit(loads: List<MuscleLoad>, gymStartMs: Long, otherStartMs: Long = gymStartMs): List<MuscleLoad> = loads.map { l ->
+        // Senza 4 settimane di storico prima dell'allenamento non si sa a cosa eri abituato: nessuna correzione.
+        if ((if (l.sport == GYM) gymStartMs else otherStartMs) > l.startMs - HABIT_MS) return@map l
+        val before = loads.filter { it.sport == l.sport && it.startMs < l.startMs && it.startMs >= l.startMs - HABIT_MS }
+        l.copy(habit = l.sets.keys.associateWith { m -> habitFactor(before.count { (it.sets[m] ?: 0.0) >= 1.0 }) })
+    }
+
+    /**
+     * I tempi di recupero di un muscolo, un allenamento dopo l'altro: se ne arriva uno mentre il muscolo non ha
+     * ancora recuperato, una parte ([CARRY]) di ciò che mancava si aggiunge.
+     */
+    fun timeline(loads: List<MuscleLoad>, muscle: String, personal: Map<String, Double> = emptyMap()): List<MuscleWindow> {
+        var readyAt = Long.MIN_VALUE
+        var block = -1
+        return loads.sortedWith(compareBy<MuscleLoad> { it.startMs }.thenBy { it.endMs }).mapNotNull { l ->
+            val s = l.sets[muscle] ?: return@mapNotNull null
+            if (s <= 0.0) return@mapNotNull null
+            val own = neededHours(l.effort?.get(muscle) ?: s, personal[personalKey(muscle, l.sport)] ?: 1.0) * (l.habit[muscle] ?: 1.0)
+            val missing = if (readyAt > l.startMs) (readyAt - l.startMs) / 3_600_000.0 else 0.0
+            if (missing <= 0.0) block++
+            val needed = minOf(MAX_HOURS, own + CARRY * missing)
+            readyAt = maxOf(readyAt, l.endMs + (needed * 3_600_000).toLong())
+            MuscleWindow(l, needed - minOf(own, needed), needed, block, readyAt)
+        }
+    }
 
     /**
      * Quanto pesa una serie sui tempi di recupero. La direzione (cedimento e volume allungano) viene da studi piccoli,
@@ -139,7 +215,7 @@ object MuscleRecovery {
             else -> sportMuscles(type) ?: return null
         }
         val eff = (minutes / 10.0 * intensity).coerceAtMost(10.0)
-        return MuscleLoad(startMs, endMs, label, weights.mapValues { it.value * eff })
+        return MuscleLoad(startMs, endMs, label, weights.mapValues { it.value * eff }, sport = sportKey(type))
     }
 
     /** Unisce pesi di Hevy e altri sport negli ultimi 8 giorni; restituisce anche gli allenamenti a cui chiedere i muscoli. */
@@ -159,18 +235,22 @@ object MuscleRecovery {
         overrides: Map<String, List<String>>, hidden: Set<String>, now: Long, votes: Map<String, Int> = emptyMap(),
     ): Pair<List<MuscleLoad>, List<WorkoutItem>> {
         val from = now - 8 * 24 * 3_600_000L
+        // Le 4 settimane prima servono solo a capire a cosa sei abituato.
+        val habitFrom = from - HABIT_MS
         val loads = ArrayList<MuscleLoad>()
-        hevy.filter { it.startMs >= from }.forEach { w ->
+        hevy.filter { it.startMs >= habitFrom }.forEach { w ->
             val id = HevyRepository.PREFIX + w.id
-            loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates), id, effortSets(w, templates, votes[id]))
+            loads += MuscleLoad(w.startMs, w.endMs, w.title, HevyStats.workoutMuscles(w, templates), id, effortSets(w, templates, votes[id]), GYM)
         }
         val pending = ArrayList<WorkoutItem>()
-        others.filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in hidden && it.start.toEpochMilli() >= from }.forEach { w ->
+        others.filter { !it.id.startsWith(HevyRepository.PREFIX) && it.id !in hidden && it.start.toEpochMilli() >= habitFrom }.forEach { w ->
             val l = loadFor(w.type, w.title, w.start.toEpochMilli(), w.end.toEpochMilli(), w.strain, overrides[w.id])?.copy(workoutId = w.id)
             if (l != null) loads += l
             else if (w.end.toEpochMilli() - w.start.toEpochMilli() >= 10 * 60_000L && w.start.toEpochMilli() >= now - 4 * 24 * 3_600_000L) pending += w
         }
-        return loads to pending
+        val otherStart = others.minOfOrNull { it.start.toEpochMilli() } ?: now
+        val gymStart = minOf(hevy.minOfOrNull { it.startMs } ?: now, otherStart)
+        return withHabit(loads, gymStart, otherStart).filter { it.startMs >= from } to pending
     }
 
     /** Muscoli a cui vale una sessione (zone vuote = tutto il corpo). */
@@ -190,22 +270,22 @@ object MuscleRecovery {
     ): BodyReport {
         val weekAgo = nowMs - 7 * 24 * 3_600_000L
         val states = all.associateWith { m ->
-            var rest = 1.0; var left = 0.0; var last: MuscleLoad? = null; var weekly = 0.0
-            loads.forEach { l ->
-                val s = l.sets[m] ?: return@forEach
-                if (s <= 0.0) return@forEach
-                if (l.endMs >= weekAgo) weekly += s
-                if (last == null || l.endMs > last!!.endMs) last = l
+            var rest = 1.0; var left = 0.0; var last: MuscleWindow? = null; var weekly = 0.0
+            timeline(loads, m, personal).forEach { w ->
+                val l = w.load
+                if (l.endMs >= weekAgo) weekly += l.sets.getValue(m)
+                if (last == null || l.endMs > last!!.load.endMs) last = w
                 val hours = ((nowMs - l.endMs) / 3_600_000.0).coerceAtLeast(0.0)
-                val needed = neededHours(l.effort?.get(m) ?: s, personal[m] ?: 1.0)
-                rest *= 1.0 - (1.0 - hours / needed).coerceIn(0.0, 1.0)
-                left = maxOf(left, needed - hours)
+                rest *= 1.0 - (1.0 - hours / w.neededHours).coerceIn(0.0, 1.0)
+                left = maxOf(left, w.neededHours - hours)
             }
-            val lastEnd = last?.endMs
+            val lastLoad = last?.load
+            val lastEnd = lastLoad?.endMs
             val rec = if (lastEnd == null) null else sessions.filter { r -> r.startMs >= lastEnd && r.startMs <= nowMs && m in sessionMuscles(r) }.maxByOrNull { it.startMs }
             MuscleState(
-                m, 1.0 - rest, ceil(left.coerceAtLeast(0.0)).toInt(), lastEnd, last?.label.orEmpty(), weekly, last?.workoutId,
+                m, 1.0 - rest, ceil(left.coerceAtLeast(0.0)).toInt(), lastEnd, lastLoad?.label.orEmpty(), weekly, lastLoad?.workoutId,
                 blocked = m in blocked, injuries = blocked[m].orEmpty(), lastRecovery = rec,
+                carriedHours = (last?.carriedHours ?: 0.0).roundToInt(), habit = lastLoad?.habit?.get(m) ?: 1.0,
             )
         }
         val list = states.values

@@ -27,7 +27,7 @@ class MuscleRecoveryTest {
     @Test fun fatigueFallsWithTimeAndPersonalFactorExtendsIt() {
         val load = MuscleLoad(now - 30 * h, now - 29 * h, "Gambe", mapOf("quadriceps" to 6.0))
         val normal = MuscleRecovery.compute(listOf(load), now).states.getValue("quadriceps")
-        val slower = MuscleRecovery.compute(listOf(load), now, personal = mapOf("quadriceps" to 1.2)).states.getValue("quadriceps")
+        val slower = MuscleRecovery.compute(listOf(load), now, personal = mapOf("quadriceps|" to 1.2)).states.getValue("quadriceps")
         val later = MuscleRecovery.compute(listOf(load), now + 60 * h).states.getValue("quadriceps")
         assertTrue(slower.fatigue > normal.fatigue)
         assertTrue(normal.fatigue > 0.0)
@@ -41,6 +41,34 @@ class MuscleRecoveryTest {
         val hard = MuscleRecovery.compute(listOf(load.copy(effort = mapOf("quadriceps" to 7.5))), now).states.getValue("quadriceps")
         assertTrue(hard.hoursLeft > plain.hoursLeft)
         assertEquals(plain.weeklySets, hard.weeklySets, 0.0)
+    }
+
+    @Test fun trainingATiredMuscleAddsPartOfWhatWasMissing() {
+        val first = MuscleLoad(0, h, "Basket", mapOf("quadriceps" to 4.0)) // 48 h
+        val second = MuscleLoad(24 * h, 25 * h, "Gambe", mapOf("quadriceps" to 4.0))
+        val w = MuscleRecovery.timeline(listOf(second, first), "quadriceps")
+        assertEquals(48.0, w[0].neededHours, 0.001)
+        // Alla seconda seduta mancavano 25 ore: se ne aggiungono la metà.
+        assertEquals(60.5, w[1].neededHours, 0.001)
+        assertEquals(12.5, w[1].carriedHours, 0.001)
+        assertEquals(0, w[1].block)
+        val rested = MuscleRecovery.timeline(listOf(first, second.copy(startMs = 100 * h, endMs = 101 * h)), "quadriceps")
+        assertEquals(1, rested[1].block)
+        assertEquals(0.0, rested[1].carriedHours, 0.001)
+        assertEquals(13, MuscleRecovery.compute(listOf(first, second), 26 * h).states.getValue("quadriceps").carriedHours)
+    }
+
+    @Test fun habitDependsOnHowOftenThatSportWorkedTheMuscle() {
+        val day = 24 * h
+        fun basket(d: Long) = MuscleLoad(d * day, d * day + h, "Basket", mapOf("quadriceps" to 6.0), sport = "sport:8")
+        val weekly = (0L..4L).map { basket(it * 7) }
+        assertEquals(1.0, MuscleRecovery.withHabit(weekly, 0).last().habit.getValue("quadriceps"), 0.0001)
+        val often = (0L..10L).map { basket(it * 3) }
+        assertEquals(0.85, MuscleRecovery.withHabit(often, 0).last().habit.getValue("quadriceps"), 0.0001)
+        val gym = MuscleLoad(40 * day, 40 * day + h, "Gambe", mapOf("quadriceps" to 6.0), sport = "palestra")
+        assertEquals(1.15, MuscleRecovery.withHabit(often + gym, 0).last().habit.getValue("quadriceps"), 0.0001)
+        // Storico troppo corto: non si sa.
+        assertTrue(MuscleRecovery.withHabit(listOf(basket(30)), 25 * day).single().habit.isEmpty())
     }
 
     private fun set(type: String = "normal", reps: Int? = 8, rpe: Double? = null, kg: Double? = 50.0) = HevySet(0, type, kg, reps, null, null, rpe)

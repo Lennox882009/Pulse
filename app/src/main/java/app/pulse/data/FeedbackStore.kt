@@ -81,6 +81,10 @@ interface FeedbackDao {
     @Query("UPDATE feedback_items SET snoozedUntil = :until WHERE id = :id AND status = 'OPEN'")
     suspend fun snooze(id: String, until: Long): Int
 
+    /** Una domanda ancora aperta che ora riguarda anche un allenamento in più. */
+    @Query("UPDATE feedback_items SET contextJson = :context, sourceId = :source WHERE id = :id AND status = 'OPEN'")
+    suspend fun updateContext(id: String, context: String, source: String?)
+
     /** Toglie una domanda ancora aperta: se serve ancora, la prossima sincronizzazione la ricrea. */
     @Query("DELETE FROM feedback_items WHERE id = :id AND status = 'OPEN'")
     suspend fun deleteOpen(id: String)
@@ -144,8 +148,8 @@ class FeedbackRepository(context: Context) {
             val doneElsewhere = when (item.kind) {
                 FeedbackKind.WORKOUT -> item.sourceId in ratedWorkoutIds
                 FeedbackKind.MORNING -> item.sourceId in morningRatedDates
-                // Domande sul dolore create con la vecchia regola (una sola, 72 ore): le sostituiscono quelle mattina e sera.
-                FeedbackKind.DOMS -> "\"endMs\"" !in item.contextJson
+                // Domande sul dolore create con le vecchie regole (una per allenamento): le sostituisce quella unica per muscolo.
+                FeedbackKind.DOMS -> "\"sports\"" !in item.contextJson
                 else -> false
             }
             if (doneElsewhere) dao.close(item.id, FeedbackStatus.DONE_ELSEWHERE, nowMs, null, null)
@@ -159,7 +163,11 @@ class FeedbackRepository(context: Context) {
         val planned = morningAndSleep +
             FeedbackQueue.planWorkouts(workouts.filter { !sick.contains(it.end.toEpochMilli(), zone) }, ratedWorkoutIds, nowMs) +
             planDoms(sick, today, domsLoads, blockedMuscles, nowMs, morningMin, eveningMin, zone)
-        planned.forEach { dao.insert(it) }
+        planned.forEach { insert(it) }
+    }
+
+    private suspend fun insert(item: FeedbackItemEntity) {
+        if (dao.insert(item) == -1L && item.kind == FeedbackKind.DOMS) dao.updateContext(item.id, item.contextJson, item.sourceId)
     }
 
     /** Per il controllo in background: crea le domande sul dolore di questa fascia e restituisce quelle da fare adesso. */
@@ -170,8 +178,8 @@ class FeedbackRepository(context: Context) {
         dao.expire(nowMs)
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val sick = removeSickItems(today, zone)
-        planDoms(sick, today, loads, blockedMuscles, nowMs, morningMin, eveningMin, zone).forEach { dao.insert(it) }
-        dao.open().filter { it.kind == FeedbackKind.DOMS && "\"endMs\"" in it.contextJson && it.dueAt <= nowMs && it.snoozedUntil <= nowMs }
+        planDoms(sick, today, loads, blockedMuscles, nowMs, morningMin, eveningMin, zone).forEach { insert(it) }
+        dao.open().filter { it.kind == FeedbackKind.DOMS && "\"sports\"" in it.contextJson && it.dueAt <= nowMs && it.snoozedUntil <= nowMs }
     }
 
     /** Toglie le domande aperte che riguardano giorni di malessere e restituisce quei giorni. */
@@ -195,6 +203,7 @@ class FeedbackRepository(context: Context) {
             DomsAnswer(
                 ctx.getString("muscle"), ctx.getString("workoutId"), org.json.JSONObject(i.answerJson ?: return@mapNotNull null).getInt("rating"), i.answeredAt ?: i.createdAt,
                 if (ctx.has("endMs")) ctx.getLong("endMs") else null, if (ctx.has("needH")) ctx.getDouble("needH") else null,
+                ctx.optJSONObject("sports")?.let { o -> o.keys().asSequence().associateWith { o.getDouble(it) } }.orEmpty(),
             )
         }.getOrNull()
     }

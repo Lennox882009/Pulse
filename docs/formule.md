@@ -31,6 +31,7 @@ Ultimo aggiornamento: 13 dicembre 2026 (stato dopo la release v1.0.20, prima dei
 | 25 dic 2026 | 18 | Giorni di malessere (dal malanno «malessere» fino a 2 giorni dopo la chiusura) fuori da norme personali, calibrazione, correlazioni e domande sui voti | con un malessere registrato: baseline HRV e FC a riposo, Monitor, correzioni da voti e da dolore muscolare possono cambiare; nessun cambiamento senza malesseri registrati |
 | 28 dic 2026 | 18b | Dopo un malessere il Recupero aspetta 5 notti sane (HRV) e 3 giorni sani (FC a riposo) invece di calcolarsi col solo sonno | con pochi dati sani: «in calibrazione» al posto di un numero; nessun cambiamento senza malesseri registrati |
 | 28 dic 2026 | 18c | La regola dei giorni sani vale anche per «Segnali di affaticamento», fascia della norma nei grafici e fabbisogno osservato | dopo un malessere il fabbisogno osservato riparte da capo (circa 3 settimane); l'avviso di affaticamento chiede sempre 5 giorni di HRV e 3 di FC a riposo nella base, anche senza malesseri |
+| 2 gen 2027 | — | Recupero muscolare: il tempo si accumula se alleni un muscolo non recuperato, conta l'abitudine allo sport, il dolore corregge per muscolo e sport; una sola domanda per muscolo | stato dei muscoli, consigli e domanda sul dolore |
 
 ## Dati disponibili
 
@@ -165,11 +166,11 @@ Carico per allenamento in «serie efficaci» per muscolo:
 - Altri sport: tabella sport → pesi per muscolo; serie efficaci = peso × min(10, minuti/10 × intensità), intensità = sforzo/10 limitata a 0,6–1,4. Sport non in tabella ≥ 10 min: si chiede all'utente.
 
 ```
-T = H × clamp(0,6 + serie/10, 0,6 … 1,6) × F_rec
+T = tempo dell'allenamento, vedi «Muscoli e DOMS» (48 h × quantità × abitudine, più l'accumulo)
 riposo = Π sui carichi di (1 − clamp(1 − ore_trascorse / T))      affaticamento = 1 − riposo
 ```
 
-H: 60 h (quadricipiti, femorali, glutei, petto, dorsali, alto e basso dorso), 36 h (bicipiti, tricipiti, avambracci, addominali, polpacci), 48 h (altri). F_rec: Recupero < 34 → 1,25; 34–66 → 1,0; ≥ 67 → 0,9. Tutti **[scelti]**. Stato: < 0,25 «Riposato», < 0,6 «In recupero», altrimenti «Affaticato». «Pronto» = non bloccato, affaticamento < 0,25 e meno di 10 serie in 7 giorni. Le ore rimanenti non si mostrano (principio 3). Infortuni in corso bloccano le zone. Le sessioni di recupero non cambiano il calcolo (principio 5).
+Stato: < 0,25 «Riposato», < 0,6 «In recupero», altrimenti «Affaticato». «Pronto» = non bloccato, affaticamento < 0,25 e meno di 10 serie in 7 giorni. Le ore rimanenti non si mostrano (principio 3). Infortuni in corso bloccano le zone. Le sessioni di recupero non cambiano il calcolo (principio 5).
 
 ## Carico settimanale (`TrainingLoad`)
 
@@ -253,11 +254,14 @@ Domanda «Com'è stato il sonno?»: 1-5, facoltativa, una al giorno, solo se è 
 
 Stima per muscolo, **[scelta]** nei numeri:
 ```
-T = 48 h × clamp(0,6 + E/10, 0,6…1,6) × P
+T = 48 h × clamp(0,6 + E/10, 0,6…1,6) × P × A
+T_effettivo = min(120 h, T + 0,5 × ore che mancavano quando è iniziato l'allenamento)
 ```
 - **48 h** per tutti i muscoli (prima 60/36/48 per grandezza, senza una base).
 - **E** = serie pesate. A cedimento o RPE ≥ 9,5: 1,25. RPE ≤ 7,5, o 1-3 ripetizioni con peso: 0,75. Altrimenti 1. I muscoli secondari contano metà. Se nessuna serie di Hevy ha RPE o cedimento, vale il voto all'allenamento: 5 → ×1,15, 1-2 → ×0,85. Le serie settimanali (obiettivo 10) contano come prima, non pesate.
-- **P** = correzione personale dal dolore (sotto), 1 finché non ci sono abbastanza episodi.
+- **Accumulo:** allenare un muscolo che non ha recuperato aggiunge metà del tempo che mancava.
+- **A, abitudine:** volte in cui quello sport ha lavorato il muscolo nelle 4 settimane prima: 0 → ×1,15, 4 → ×1, 8 o più → ×0,85. Senza 4 settimane di storico, ×1. La direzione (effetto della seduta ripetuta) ha base negli studi **[studio]**.
+- **P** = correzione personale dal dolore (sotto) per muscolo e sport, 1 finché non ci sono abbastanza episodi. I pesi (Hevy e forza) sono uno sport, ogni altro tipo di esercizio uno a sé.
 - Gli altri sport calcolano il carico come prima e usano la stessa base.
 - Il Recupero del giorno non cambia più i tempi (prima ×1,25 o ×0,9, senza una base).
 - Il sonno non entra: può ridurre la forza, ma niente dice di quante ore allungare.
@@ -267,15 +271,15 @@ Cosa dicono gli studi (piccoli, soprattutto uomini allenati): il cedimento e il 
 
 Le ore residue non sono mai mostrate (restano dato interno). Senza nessun carico negli ultimi 8 giorni la mappa dice «Nessun carico muscolare registrato di recente».
 
-**Domanda DOMS**: «Quanto sono indolenziti [muscolo] dopo [allenamento]?», 0-5, sul muscolo con più serie (almeno 3), mattina e sera (orari «Domanda del mattino» e «Diario del dolore») dal giorno dopo, finché rispondi 0 o 1, al massimo 4 giorni. Mai su un muscolo fermo per infortunio, al massimo 2 visibili insieme, dentro il budget del feedback. Notifica disattivabile.
+**Domanda DOMS**: «[Muscolo]: quanto dolore senti?», 0-5, una sola per muscolo, per i muscoli con più serie di ogni allenamento (almeno 3), mattina e sera (orari «Domanda del mattino» e «Diario del dolore») dal giorno dopo, finché rispondi 0 o 1, al massimo 4 giorni. Vale per tutti gli allenamenti fatti prima che il muscolo recuperasse. Mai su un muscolo fermo per infortunio, al massimo 2 visibili insieme, dentro il budget del feedback. Notifica disattivabile.
 
-**P, per muscolo**: un episodio è l'insieme delle risposte dopo un allenamento.
+**P, per muscolo e sport**: un episodio è la serie di allenamenti fatti prima del recupero, con le risposte date.
 ```
 +1  se dopo T faceva ancora male (3-5)
 −1  se era passato (0-1) entro 0,75 T
  0  altrimenti; nessun segnale se le risposte non bastano
 ```
-Con almeno 5 episodi: m = media dei segnali (il peso dimezza ogni 90 giorni), rampa = min(1, (n − 4) / 8), P = exp(ln(1,2) × m × rampa), quindi tra ×0,83 e ×1,20 (con 5 episodi al massimo ±2 %, pieno da 12). Si applica con «Usa la calibrazione per categoria» acceso; le risposte sono raccolte comunque.
+Un episodio con più sport conta per ciascuno in proporzione al carico. Con almeno 5 episodi (somma delle proporzioni) di uno sport su un muscolo: m = media dei segnali (il peso dimezza ogni 90 giorni), rampa = min(1, (n − 4) / 8), P = exp(ln(1,2) × m × rampa), quindi tra ×0,83 e ×1,20 (con 5 episodi al massimo ±2 %, pieno da 12). Si applica con «Usa la calibrazione per categoria» acceso; le risposte sono raccolte comunque.
 
 
 ## Calorie, peso e diario (passo 9)
