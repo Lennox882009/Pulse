@@ -340,7 +340,8 @@ private fun Trend(month: Period, inside: List<SleepNight>, target: Int, showScor
         // Gradini tondi: ore intere per la durata, decine per il punteggio.
         val unit = if (showScore) 10 else 60
         val lo = (minOf(points.minOf { it.second }, goal) / unit - 1).coerceAtLeast(0) * unit
-        val hi = (maxOf(points.maxOf { it.second }, goal) + unit - 1) / unit * unit
+        val ceiled = (maxOf(points.maxOf { it.second }, goal) + unit - 1) / unit * unit
+        val hi = if (showScore) minOf(ceiled, 100) else ceiled
         val measurer = rememberTextMeasurer()
         val line = topicText(C.sleep)
         val dim = C.dim
@@ -435,7 +436,10 @@ private fun GoalBar(height: Int, share: Float, goalShare: Float, color: Color?, 
                 Modifier.fillMaxWidth(0.85f).height((height * share.coerceIn(0f, 1f)).dp).clip(RoundedCornerShape(6.dp)).background(color),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                if (inside != null) Text(inside, color = insideColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, softWrap = false, modifier = Modifier.padding(top = 3.dp))
+                if (inside != null) Text(
+                    inside, color = insideColor, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center, softWrap = false, modifier = Modifier.padding(top = 3.dp),
+                )
             }
         }
     }
@@ -464,7 +468,7 @@ private fun MonthBars(year: Period, months: Map<Int, SleepTally>, target: Int, s
                 ) {
                     GoalBar(
                         130, (v ?: 0).toFloat() / top, goal.toFloat() / top, if (v == null) null else topicText(C.sleep),
-                        inside = v?.let { if (showScore) "$it" else hm(it) }, insideColor = onTopic(),
+                        inside = v?.let { if (showScore) "$it" else "${it / 60}h\n%02d".format(it % 60) }, insideColor = onTopic(),
                     )
                     Text(month.take(1).uppercase(), color = C.dim, fontSize = 11.sp, softWrap = false)
                 }
